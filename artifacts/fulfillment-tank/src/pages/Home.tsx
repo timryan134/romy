@@ -909,15 +909,25 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
             {ideaHistory.map((entry) => {
               const idea = ideas.find((i) => i.id === entry.ideaId);
               const def = EVENT_TYPES[entry.eventType as EventType];
+              const catEntry = idea?.categoryId ? catMap[idea.categoryId] : null;
+              const catColor = catEntry ? getCatColor(catEntry.colorIdx) : null;
               return (
                 <div
                   key={entry.id}
                   className="flex items-center gap-3 bg-white/3 border border-white/8 rounded-xl px-4 py-3"
                 >
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-white font-medium truncate">
-                      💡 {idea?.title ?? "Unknown idea"}
-                    </p>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-sm text-white font-medium truncate">
+                        💡 {idea?.title ?? "Unknown idea"}
+                      </p>
+                      {catEntry && catColor && (
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border ${catColor.bg} ${catColor.border} ${catColor.text} shrink-0`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${catColor.dot}`} />
+                          {catEntry.name}
+                        </span>
+                      )}
+                    </div>
                     <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                       <span
                         className="text-xs font-medium"
@@ -946,6 +956,7 @@ export default function Home() {
   const [tab, setTab] = useState<"tracker" | "ideas">("tracker");
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
+  const [categories, setCategories] = useState<IdeaCategory[]>([]);
   const [history, setHistory] = useState<DayRecord[]>([]);
   const [dataLoading, setDataLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState(todayString());
@@ -957,19 +968,21 @@ export default function Home() {
 
   useEffect(() => {
     if (!isAuthenticated) return;
-    Promise.all([api.getEntries(), api.getIdeas()])
-      .then(([loadedEntries, loadedIdeas]) => {
+    Promise.all([api.getEntries(), api.getIdeas(), api.getCategories()])
+      .then(([loadedEntries, loadedIdeas, loadedCats]) => {
         setEntries(loadedEntries);
         setHistory(calculateHistory(loadedEntries));
         setIdeas(loadedIdeas);
+        setCategories(loadedCats);
       })
       .finally(() => setDataLoading(false));
   }, [isAuthenticated]);
 
   const refreshIdeas = useCallback(async () => {
     if (tab === "tracker") {
-      const loadedIdeas = await api.getIdeas();
+      const [loadedIdeas, loadedCats] = await Promise.all([api.getIdeas(), api.getCategories()]);
       setIdeas(loadedIdeas);
+      setCategories(loadedCats);
     }
   }, [tab]);
 
@@ -1043,6 +1056,7 @@ export default function Home() {
   const selectedRecord = history.find((r) => r.date === selectedDate);
   const selectedEntries = entries.filter((e) => e.date === selectedDate);
   const chartData = history.map((r) => ({ date: r.date, level: r.level }));
+  const homeCatMap = Object.fromEntries(categories.map((c, i) => [c.id, { ...c, colorIdx: i }]));
 
   return (
     <div className="min-h-screen bg-[#0d1117] text-white">
@@ -1384,16 +1398,45 @@ export default function Home() {
                               {record.entries.length === 0 ? (
                                 <span className="text-gray-600 text-xs">—</span>
                               ) : (
-                                <div className="flex flex-wrap gap-1">
-                                  {record.entries.map((e) => (
-                                    <span
-                                      key={e.id}
-                                      className="text-xs px-1.5 py-0.5 rounded bg-white/5"
-                                      style={{ color: EVENT_TYPES[e.eventType]?.color ?? "#6b7280" }}
-                                    >
-                                      {EVENT_TYPES[e.eventType]?.short ?? e.eventType}
-                                    </span>
-                                  ))}
+                                <div className="flex flex-col gap-1">
+                                  <div className="flex flex-wrap gap-1">
+                                    {record.entries.map((e) => (
+                                      <span
+                                        key={e.id}
+                                        className="text-xs px-1.5 py-0.5 rounded bg-white/5"
+                                        style={{ color: EVENT_TYPES[e.eventType]?.color ?? "#6b7280" }}
+                                      >
+                                        {EVENT_TYPES[e.eventType]?.short ?? e.eventType}
+                                      </span>
+                                    ))}
+                                  </div>
+                                  {(() => {
+                                    const seen = new Set<string>();
+                                    const cats = record.entries
+                                      .filter((e) => e.ideaId)
+                                      .map((e) => {
+                                        const idea = ideas.find((i) => i.id === e.ideaId);
+                                        return idea?.categoryId ? homeCatMap[idea.categoryId] : null;
+                                      })
+                                      .filter((c): c is NonNullable<typeof c> => !!c && !seen.has(c.id) && !!seen.add(c.id));
+                                    if (cats.length === 0) return null;
+                                    return (
+                                      <div className="flex flex-wrap gap-1">
+                                        {cats.map((cat) => {
+                                          const color = getCatColor(cat.colorIdx);
+                                          return (
+                                            <span
+                                              key={cat.id}
+                                              className={`inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-md border ${color.bg} ${color.border} ${color.text}`}
+                                            >
+                                              <span className={`w-1 h-1 rounded-full ${color.dot}`} />
+                                              {cat.name}
+                                            </span>
+                                          );
+                                        })}
+                                      </div>
+                                    );
+                                  })()}
                                 </div>
                               )}
                             </td>
