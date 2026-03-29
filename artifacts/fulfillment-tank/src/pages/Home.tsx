@@ -488,6 +488,9 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // top-level view toggle
+  const [view, setView] = useState<"history" | "ideas">("history");
+
   // filter: null = All, "none" = Uncategorized, else categoryId
   const [selectedCat, setSelectedCat] = useState<string | null>(null);
 
@@ -635,6 +638,88 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
 
   return (
     <div>
+      {/* ── View Toggle ── */}
+      <div className="flex gap-1 bg-white/3 border border-white/8 rounded-2xl p-1 mb-4">
+        <button
+          onClick={() => setView("history")}
+          className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
+            view === "history"
+              ? "bg-[#1e2740] text-white shadow-sm border border-white/10"
+              : "text-gray-500 hover:text-gray-300"
+          }`}
+        >
+          Idea History
+        </button>
+        <button
+          onClick={() => setView("ideas")}
+          className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
+            view === "ideas"
+              ? "bg-[#1e2740] text-white shadow-sm border border-white/10"
+              : "text-gray-500 hover:text-gray-300"
+          }`}
+        >
+          All Ideas
+        </button>
+      </div>
+
+      {/* ── HISTORY VIEW ── */}
+      {view === "history" && (
+        <div>
+          {ideaHistory.length === 0 ? (
+            <div className="bg-[#13182a] border border-white/8 rounded-2xl p-12 text-center">
+              <p className="text-4xl mb-3">📖</p>
+              <p className="text-gray-400 text-sm font-medium">No idea history yet</p>
+              <p className="text-gray-600 text-xs mt-1">Link an idea to an event in the Tracker to start building history.</p>
+            </div>
+          ) : (
+            <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
+              <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">
+                Idea Usage History ({ideaHistory.length})
+              </p>
+              <div className="flex flex-col gap-2">
+                {ideaHistory.map((entry) => {
+                  const idea = ideas.find((i) => i.id === entry.ideaId);
+                  const def = EVENT_TYPES[entry.eventType as EventType];
+                  const catEntry = idea?.categoryId ? catMap[idea.categoryId] : null;
+                  const catColor = catEntry ? getCatColor(catEntry.colorIdx) : null;
+                  return (
+                    <div
+                      key={entry.id}
+                      className="flex items-center gap-3 bg-white/3 border border-white/8 rounded-xl px-4 py-3"
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-sm text-white font-medium truncate">
+                            💡 {idea?.title ?? "Unknown idea"}
+                          </p>
+                          {catEntry && catColor && (
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border ${catColor.bg} ${catColor.border} ${catColor.text} shrink-0`}>
+                              <span className={`w-1.5 h-1.5 rounded-full ${catColor.dot}`} />
+                              {catEntry.name}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                          <span className="text-xs font-medium" style={{ color: def?.color ?? "#6b7280" }}>
+                            {def?.short ?? entry.eventType}
+                          </span>
+                          <span className="text-gray-700 text-xs">·</span>
+                          <span className="text-xs text-gray-500">{formatDate(entry.date)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── ALL IDEAS VIEW ── */}
+      {view === "ideas" && (
+      <div>
+
       {/* ── Category Filter Bar ── */}
       <div className="bg-[#13182a] border border-white/8 rounded-2xl p-4 mb-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -899,52 +984,9 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
         )}
       </div>
 
-      {/* ── Idea History ── */}
-      {ideaHistory.length > 0 && (
-        <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6 mt-4">
-          <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">
-            Idea Usage History ({ideaHistory.length})
-          </p>
-          <div className="flex flex-col gap-2">
-            {ideaHistory.map((entry) => {
-              const idea = ideas.find((i) => i.id === entry.ideaId);
-              const def = EVENT_TYPES[entry.eventType as EventType];
-              const catEntry = idea?.categoryId ? catMap[idea.categoryId] : null;
-              const catColor = catEntry ? getCatColor(catEntry.colorIdx) : null;
-              return (
-                <div
-                  key={entry.id}
-                  className="flex items-center gap-3 bg-white/3 border border-white/8 rounded-xl px-4 py-3"
-                >
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="text-sm text-white font-medium truncate">
-                        💡 {idea?.title ?? "Unknown idea"}
-                      </p>
-                      {catEntry && catColor && (
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border ${catColor.bg} ${catColor.border} ${catColor.text} shrink-0`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${catColor.dot}`} />
-                          {catEntry.name}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                      <span
-                        className="text-xs font-medium"
-                        style={{ color: def?.color ?? "#6b7280" }}
-                      >
-                        {def?.short ?? entry.eventType}
-                      </span>
-                      <span className="text-gray-700 text-xs">·</span>
-                      <span className="text-xs text-gray-500">{formatDate(entry.date)}</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+      </div>
       )}
+
     </div>
   );
 }
