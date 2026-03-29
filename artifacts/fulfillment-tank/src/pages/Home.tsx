@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { useAuth } from "@workspace/replit-auth-web";
+import { useAuth } from "@/lib/useAuth";
 import {
   LogEntry,
   EventType,
@@ -115,22 +115,53 @@ function formatShort(dateStr: string): string {
 
 // ─── Login Screen ─────────────────────────────────────────────────────────────
 
-function LoginScreen({ login }: { login: () => void }) {
+function LoginScreen({ login }: { login: (passphrase: string) => Promise<boolean> }) {
+  const [value, setValue] = useState("");
+  const [error, setError] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!value.trim()) return;
+    setLoading(true);
+    setError(false);
+    const ok = await login(value.trim());
+    if (!ok) {
+      setError(true);
+      setValue("");
+    }
+    setLoading(false);
+  };
+
   return (
     <div className="min-h-screen bg-[#0d1117] flex flex-col items-center justify-center px-4">
-      <div className="text-center max-w-sm">
+      <div className="text-center max-w-sm w-full">
         <h1 className="text-4xl font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent mb-3">
           Fulfillment Tank
         </h1>
-        <p className="text-gray-400 text-sm mb-8 leading-relaxed">
-          Track your intimacy &amp; connection over time. Your data is private and saved across all your devices.
+        <p className="text-gray-500 text-sm mb-8">
+          Enter your passphrase to continue.
         </p>
-        <button
-          onClick={login}
-          className="px-8 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-2xl font-medium transition-colors shadow-lg shadow-purple-900/30"
-        >
-          Log in to get started
-        </button>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <input
+            type="password"
+            value={value}
+            onChange={(e) => { setValue(e.target.value); setError(false); }}
+            placeholder="Passphrase…"
+            autoFocus
+            className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-3 text-white text-center text-lg focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+          />
+          {error && (
+            <p className="text-red-400 text-sm">Incorrect passphrase — try again.</p>
+          )}
+          <button
+            type="submit"
+            disabled={loading || !value.trim()}
+            className="px-8 py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-2xl font-medium transition-colors shadow-lg shadow-purple-900/30"
+          >
+            {loading ? "Checking…" : "Unlock"}
+          </button>
+        </form>
       </div>
     </div>
   );
@@ -527,7 +558,7 @@ function IdeasBankTab() {
 // ─── Main Home Component ──────────────────────────────────────────────────────
 
 export default function Home() {
-  const { user, isLoading: authLoading, isAuthenticated, login, logout } = useAuth();
+  const { isLoading: authLoading, isAuthenticated, login, logout } = useAuth();
   const [tab, setTab] = useState<"tracker" | "ideas">("tracker");
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
@@ -662,7 +693,6 @@ export default function Home() {
             <button
               onClick={logout}
               className="text-xs text-gray-500 hover:text-white border border-white/10 hover:border-white/20 px-3 py-1.5 rounded-lg transition-all"
-              title={user?.firstName ? `Logged in as ${user.firstName}` : "Logged in"}
             >
               Log out
             </button>
