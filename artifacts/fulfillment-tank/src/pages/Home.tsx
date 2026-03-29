@@ -1,14 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
+import { useAuth } from "@workspace/replit-auth-web";
 import {
   LogEntry,
   EventType,
   DayRecord,
   Idea,
   EVENT_TYPES,
-  loadEntries,
-  saveEntries,
-  loadIdeas,
-  saveIdeas,
   generateId,
   todayString,
   calculateHistory,
@@ -26,7 +23,78 @@ import {
   ResponsiveContainer,
 } from "recharts";
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
+// ─── API helpers ─────────────────────────────────────────────────────────────
+
+const api = {
+  async getEntries(): Promise<LogEntry[]> {
+    const res = await fetch("/api/entries", { credentials: "include" });
+    if (!res.ok) throw new Error("Failed to load entries");
+    const data = await res.json();
+    return data.entries;
+  },
+  async createEntry(entry: LogEntry): Promise<LogEntry> {
+    const res = await fetch("/api/entries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(entry),
+    });
+    if (!res.ok) throw new Error("Failed to create entry");
+    return res.json();
+  },
+  async updateEntry(entry: LogEntry): Promise<LogEntry> {
+    const res = await fetch(`/api/entries/${entry.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(entry),
+    });
+    if (!res.ok) throw new Error("Failed to update entry");
+    return res.json();
+  },
+  async deleteEntry(id: string): Promise<void> {
+    const res = await fetch(`/api/entries/${id}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (!res.ok) throw new Error("Failed to delete entry");
+  },
+  async getIdeas(): Promise<Idea[]> {
+    const res = await fetch("/api/ideas", { credentials: "include" });
+    if (!res.ok) throw new Error("Failed to load ideas");
+    const data = await res.json();
+    return data.ideas;
+  },
+  async createIdea(idea: Idea): Promise<Idea> {
+    const res = await fetch("/api/ideas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(idea),
+    });
+    if (!res.ok) throw new Error("Failed to create idea");
+    return res.json();
+  },
+  async updateIdea(idea: Idea): Promise<Idea> {
+    const res = await fetch(`/api/ideas/${idea.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(idea),
+    });
+    if (!res.ok) throw new Error("Failed to update idea");
+    return res.json();
+  },
+  async deleteIdea(id: string): Promise<void> {
+    const res = await fetch(`/api/ideas/${id}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (!res.ok) throw new Error("Failed to delete idea");
+  },
+};
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function formatDate(dateStr: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
@@ -45,7 +113,30 @@ function formatShort(dateStr: string): string {
   });
 }
 
-// ─── Tank Visual ────────────────────────────────────────────────────────────
+// ─── Login Screen ─────────────────────────────────────────────────────────────
+
+function LoginScreen({ login }: { login: () => void }) {
+  return (
+    <div className="min-h-screen bg-[#0d1117] flex flex-col items-center justify-center px-4">
+      <div className="text-center max-w-sm">
+        <h1 className="text-4xl font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent mb-3">
+          Fulfillment Tank
+        </h1>
+        <p className="text-gray-400 text-sm mb-8 leading-relaxed">
+          Track your intimacy &amp; connection over time. Your data is private and saved across all your devices.
+        </p>
+        <button
+          onClick={login}
+          className="px-8 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-2xl font-medium transition-colors shadow-lg shadow-purple-900/30"
+        >
+          Log in to get started
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Tank Visual ─────────────────────────────────────────────────────────────
 
 function TankVisual({ level }: { level: number }) {
   const status = getStatus(level);
@@ -79,7 +170,7 @@ function TankVisual({ level }: { level: number }) {
   );
 }
 
-// ─── Custom Chart Tooltip ────────────────────────────────────────────────────
+// ─── Custom Chart Tooltip ─────────────────────────────────────────────────────
 
 const CustomTooltip = ({
   active,
@@ -103,7 +194,7 @@ const CustomTooltip = ({
   return null;
 };
 
-// ─── Edit Entry Modal ────────────────────────────────────────────────────────
+// ─── Edit Entry Modal ─────────────────────────────────────────────────────────
 
 function EditModal({
   entry,
@@ -209,7 +300,7 @@ function EditModal({
   );
 }
 
-// ─── Ideas Picker Modal ──────────────────────────────────────────────────────
+// ─── Ideas Picker Modal ───────────────────────────────────────────────────────
 
 function IdeasPickerModal({
   ideas,
@@ -269,10 +360,11 @@ function IdeasPickerModal({
   );
 }
 
-// ─── Ideas Bank Tab ──────────────────────────────────────────────────────────
+// ─── Ideas Bank Tab ───────────────────────────────────────────────────────────
 
 function IdeasBankTab() {
   const [ideas, setIdeas] = useState<Idea[]>([]);
+  const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState("");
   const [details, setDetails] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -280,15 +372,10 @@ function IdeasBankTab() {
   const [editDetails, setEditDetails] = useState("");
 
   useEffect(() => {
-    setIdeas(loadIdeas());
+    api.getIdeas().then(setIdeas).finally(() => setLoading(false));
   }, []);
 
-  const updateIdeas = (next: Idea[]) => {
-    saveIdeas(next);
-    setIdeas(next);
-  };
-
-  const addIdea = () => {
+  const addIdea = async () => {
     if (!title.trim()) return;
     const idea: Idea = {
       id: generateId(),
@@ -296,7 +383,8 @@ function IdeasBankTab() {
       details: details.trim() || undefined,
       createdAt: Date.now(),
     };
-    updateIdeas([idea, ...ideas]);
+    const saved = await api.createIdea(idea);
+    setIdeas((prev) => [saved, ...prev]);
     setTitle("");
     setDetails("");
   };
@@ -307,19 +395,24 @@ function IdeasBankTab() {
     setEditDetails(idea.details || "");
   };
 
-  const saveEdit = (id: string) => {
+  const saveEdit = async (id: string) => {
     if (!editTitle.trim()) return;
-    updateIdeas(
-      ideas.map((i) =>
-        i.id === id ? { ...i, title: editTitle.trim(), details: editDetails.trim() || undefined } : i,
-      ),
-    );
+    const original = ideas.find((i) => i.id === id);
+    if (!original) return;
+    const updated = { ...original, title: editTitle.trim(), details: editDetails.trim() || undefined };
+    const saved = await api.updateIdea(updated);
+    setIdeas((prev) => prev.map((i) => (i.id === id ? saved : i)));
     setEditingId(null);
   };
 
-  const deleteIdea = (id: string) => {
-    updateIdeas(ideas.filter((i) => i.id !== id));
+  const deleteIdea = async (id: string) => {
+    await api.deleteIdea(id);
+    setIdeas((prev) => prev.filter((i) => i.id !== id));
   };
+
+  if (loading) {
+    return <div className="text-center py-20 text-gray-500 text-sm">Loading…</div>;
+  }
 
   return (
     <div>
@@ -431,13 +524,15 @@ function IdeasBankTab() {
   );
 }
 
-// ─── Main Home Component ─────────────────────────────────────────────────────
+// ─── Main Home Component ──────────────────────────────────────────────────────
 
 export default function Home() {
+  const { user, isLoading: authLoading, isAuthenticated, login, logout } = useAuth();
   const [tab, setTab] = useState<"tracker" | "ideas">("tracker");
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [history, setHistory] = useState<DayRecord[]>([]);
+  const [dataLoading, setDataLoading] = useState(true);
   const [selectedDate, setSelectedDate] = useState(todayString());
   const [editingEntry, setEditingEntry] = useState<LogEntry | null>(null);
   const [noteInput, setNoteInput] = useState("");
@@ -445,24 +540,28 @@ export default function Home() {
   const [showIdeaPicker, setShowIdeaPicker] = useState(false);
 
   useEffect(() => {
-    const loaded = loadEntries();
-    setEntries(loaded);
-    setHistory(calculateHistory(loaded));
-    setIdeas(loadIdeas());
-  }, []);
+    if (!isAuthenticated) return;
+    Promise.all([api.getEntries(), api.getIdeas()])
+      .then(([loadedEntries, loadedIdeas]) => {
+        setEntries(loadedEntries);
+        setHistory(calculateHistory(loadedEntries));
+        setIdeas(loadedIdeas);
+      })
+      .finally(() => setDataLoading(false));
+  }, [isAuthenticated]);
 
-  // Sync ideas when switching to tracker (in case user added ideas)
-  useEffect(() => {
-    if (tab === "tracker") setIdeas(loadIdeas());
+  const refreshIdeas = useCallback(async () => {
+    if (tab === "tracker") {
+      const loadedIdeas = await api.getIdeas();
+      setIdeas(loadedIdeas);
+    }
   }, [tab]);
 
-  const updateEntries = useCallback((newEntries: LogEntry[]) => {
-    saveEntries(newEntries);
-    setEntries(newEntries);
-    setHistory(calculateHistory(newEntries));
-  }, []);
+  useEffect(() => {
+    if (tab === "tracker" && isAuthenticated) refreshIdeas();
+  }, [tab, isAuthenticated, refreshIdeas]);
 
-  const addEntry = (type: EventType) => {
+  const addEntry = async (type: EventType) => {
     const def = EVENT_TYPES[type];
     const entry: LogEntry = {
       id: generateId(),
@@ -472,19 +571,32 @@ export default function Home() {
       value: def.value,
       note: noteInput.trim() || undefined,
     };
-    updateEntries([...entries, entry]);
+    const saved = await api.createEntry(entry);
+    const next = [...entries, saved];
+    setEntries(next);
+    setHistory(calculateHistory(next));
     setNoteInput("");
   };
 
-  const deleteEntry = (id: string) => updateEntries(entries.filter((e) => e.id !== id));
+  const deleteEntry = async (id: string) => {
+    await api.deleteEntry(id);
+    const next = entries.filter((e) => e.id !== id);
+    setEntries(next);
+    setHistory(calculateHistory(next));
+  };
 
-  const saveEdit = (updated: LogEntry) => {
-    updateEntries(entries.map((e) => (e.id === updated.id ? updated : e)));
+  const saveEdit = async (updated: LogEntry) => {
+    const saved = await api.updateEntry(updated);
+    const next = entries.map((e) => (e.id === saved.id ? saved : e));
+    setEntries(next);
+    setHistory(calculateHistory(next));
     setEditingEntry(null);
   };
 
-  const resetAll = () => {
-    updateEntries([]);
+  const resetAll = async () => {
+    await Promise.all(entries.map((e) => api.deleteEntry(e.id)));
+    setEntries([]);
+    setHistory(calculateHistory([]));
     setConfirmReset(false);
   };
 
@@ -492,6 +604,18 @@ export default function Home() {
     setNoteInput(idea.title + (idea.details ? ` — ${idea.details}` : ""));
     setShowIdeaPicker(false);
   };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-[#0d1117] flex items-center justify-center">
+        <div className="text-gray-500 text-sm">Loading…</div>
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LoginScreen login={login} />;
+  }
 
   const today = todayString();
   const currentLevel = history.find((r) => r.date === today)?.level ?? 50;
@@ -524,16 +648,25 @@ export default function Home() {
             <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent">
               Fulfillment Tank
             </h1>
-            <p className="text-gray-500 text-sm mt-1">Track your intimacy & connection over time</p>
+            <p className="text-gray-500 text-sm mt-1">Track your intimacy &amp; connection over time</p>
           </div>
-          {tab === "tracker" && (
+          <div className="flex items-center gap-3">
+            {tab === "tracker" && (
+              <button
+                onClick={() => setConfirmReset(true)}
+                className="text-xs text-gray-500 hover:text-red-400 border border-white/10 hover:border-red-500/30 px-3 py-1.5 rounded-lg transition-all"
+              >
+                Reset All
+              </button>
+            )}
             <button
-              onClick={() => setConfirmReset(true)}
-              className="text-xs text-gray-500 hover:text-red-400 border border-white/10 hover:border-red-500/30 px-3 py-1.5 rounded-lg transition-all"
+              onClick={logout}
+              className="text-xs text-gray-500 hover:text-white border border-white/10 hover:border-white/20 px-3 py-1.5 rounded-lg transition-all"
+              title={user?.firstName ? `Logged in as ${user.firstName}` : "Logged in"}
             >
-              Reset All
+              Log out
             </button>
-          )}
+          </div>
         </div>
 
         {/* Tab Switcher */}
@@ -555,306 +688,310 @@ export default function Home() {
 
         {/* ── TRACKER TAB ── */}
         {tab === "tracker" && (
-          <>
-            {confirmReset && (
-              <div className="mb-6 bg-red-900/20 border border-red-500/30 rounded-2xl p-4 flex items-center justify-between">
-                <p className="text-red-300 text-sm">This will delete all your data. Are you sure?</p>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setConfirmReset(false)}
-                    className="text-xs px-3 py-1.5 border border-white/10 rounded-lg hover:border-white/20 text-gray-400"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={resetAll}
-                    className="text-xs px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-lg"
-                  >
-                    Delete Everything
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Tank + Chart */}
-            <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-6 mb-8">
-              <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6 flex flex-col items-center gap-2">
-                <p className="text-xs text-gray-500 uppercase tracking-widest mb-2">Today's Level</p>
-                <TankVisual level={currentLevel} />
-                <p className="text-xs text-gray-500 mt-2">−{DECAY_PER_DAY}/day decay</p>
-              </div>
-
-              <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
-                <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">Tank History</p>
-                {chartData.length > 0 ? (
-                  <ResponsiveContainer width="100%" height={200}>
-                    <LineChart data={chartData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
-                      <XAxis
-                        dataKey="date"
-                        tickFormatter={formatShort}
-                        tick={{ fill: "#6b7280", fontSize: 11 }}
-                        axisLine={false}
-                        tickLine={false}
-                        interval="preserveStartEnd"
-                      />
-                      <YAxis
-                        domain={[0, 100]}
-                        tick={{ fill: "#6b7280", fontSize: 11 }}
-                        axisLine={false}
-                        tickLine={false}
-                      />
-                      <Tooltip content={<CustomTooltip />} />
-                      <ReferenceLine y={80} stroke="#22d3ee22" strokeDasharray="4 4" />
-                      <ReferenceLine y={50} stroke="#a855f722" strokeDasharray="4 4" />
-                      <ReferenceLine y={20} stroke="#ef444422" strokeDasharray="4 4" />
-                      <Line
-                        type="monotone"
-                        dataKey="level"
-                        stroke="url(#tankGradient)"
-                        strokeWidth={2.5}
-                        dot={false}
-                        activeDot={{ r: 5, fill: "#a855f7" }}
-                      />
-                      <defs>
-                        <linearGradient id="tankGradient" x1="0" y1="0" x2="1" y2="0">
-                          <stop offset="0%" stopColor="#a855f7" />
-                          <stop offset="100%" stopColor="#22d3ee" />
-                        </linearGradient>
-                      </defs>
-                    </LineChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div className="h-48 flex items-center justify-center text-gray-600 text-sm">
-                    No data yet — log an event to see your chart
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Log + Selected Day */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-              {/* Log Panel */}
-              <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
-                <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">Log an Event</p>
-
-                <div className="mb-4">
-                  <label className="text-xs text-gray-500 block mb-1">Select Date</label>
-                  <input
-                    type="date"
-                    value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    max={today}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors [color-scheme:dark]"
-                  />
-                </div>
-
-                <div className="mb-4">
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-xs text-gray-500">Note (optional)</label>
+          dataLoading ? (
+            <div className="text-center py-20 text-gray-500 text-sm">Loading your data…</div>
+          ) : (
+            <>
+              {confirmReset && (
+                <div className="mb-6 bg-red-900/20 border border-red-500/30 rounded-2xl p-4 flex items-center justify-between">
+                  <p className="text-red-300 text-sm">This will delete all your data. Are you sure?</p>
+                  <div className="flex gap-2">
                     <button
-                      onClick={() => setShowIdeaPicker(true)}
-                      className={`text-xs border px-2 py-0.5 rounded-lg transition-all ${
-                        ideas.length > 0
-                          ? "text-cyan-400 border-cyan-500/30 hover:border-cyan-400/60 hover:text-cyan-300"
-                          : "text-gray-600 border-white/10 cursor-default"
-                      }`}
-                      title={ideas.length === 0 ? "Add ideas in the Ideas Bank tab" : "Pick an idea"}
+                      onClick={() => setConfirmReset(false)}
+                      className="text-xs px-3 py-1.5 border border-white/10 rounded-lg hover:border-white/20 text-gray-400"
                     >
-                      💡 {ideas.length > 0 ? "Pick Idea" : "Ideas Bank"}
+                      Cancel
+                    </button>
+                    <button
+                      onClick={resetAll}
+                      className="text-xs px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-lg"
+                    >
+                      Delete Everything
                     </button>
                   </div>
-                  <input
-                    type="text"
-                    value={noteInput}
-                    onChange={(e) => setNoteInput(e.target.value)}
-                    placeholder="Add a note or pick from your Ideas Bank..."
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
-                  />
+                </div>
+              )}
+
+              {/* Tank + Chart */}
+              <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-6 mb-8">
+                <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6 flex flex-col items-center gap-2">
+                  <p className="text-xs text-gray-500 uppercase tracking-widest mb-2">Today's Level</p>
+                  <TankVisual level={currentLevel} />
+                  <p className="text-xs text-gray-500 mt-2">−{DECAY_PER_DAY}/day decay</p>
                 </div>
 
-                <div className="flex flex-col gap-2">
-                  {(Object.entries(EVENT_TYPES) as [EventType, (typeof EVENT_TYPES)[EventType]][]).map(
-                    ([key, def]) => (
-                      <button
-                        key={key}
-                        onClick={() => addEntry(key)}
-                        className="flex items-start justify-between px-4 py-3 rounded-xl border border-white/8 bg-white/3 hover:bg-white/8 hover:border-white/15 transition-all text-left group"
-                      >
-                        <div className="flex-1 min-w-0 pr-2">
-                          <p className="text-sm text-gray-200 group-hover:text-white transition-colors font-medium leading-snug">
-                            {def.label}
-                          </p>
-                          <p className="text-xs text-gray-500 mt-0.5 leading-snug">{def.description}</p>
-                        </div>
-                        <span className="text-sm font-bold shrink-0 mt-0.5" style={{ color: def.color }}>
-                          {def.value > 0 ? "+" : ""}{def.value}
-                        </span>
-                      </button>
-                    ),
+                <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
+                  <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">Tank History</p>
+                  {chartData.length > 0 ? (
+                    <ResponsiveContainer width="100%" height={200}>
+                      <LineChart data={chartData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+                        <XAxis
+                          dataKey="date"
+                          tickFormatter={formatShort}
+                          tick={{ fill: "#6b7280", fontSize: 11 }}
+                          axisLine={false}
+                          tickLine={false}
+                          interval="preserveStartEnd"
+                        />
+                        <YAxis
+                          domain={[0, 100]}
+                          tick={{ fill: "#6b7280", fontSize: 11 }}
+                          axisLine={false}
+                          tickLine={false}
+                        />
+                        <Tooltip content={<CustomTooltip />} />
+                        <ReferenceLine y={80} stroke="#22d3ee22" strokeDasharray="4 4" />
+                        <ReferenceLine y={50} stroke="#a855f722" strokeDasharray="4 4" />
+                        <ReferenceLine y={20} stroke="#ef444422" strokeDasharray="4 4" />
+                        <Line
+                          type="monotone"
+                          dataKey="level"
+                          stroke="url(#tankGradient)"
+                          strokeWidth={2.5}
+                          dot={false}
+                          activeDot={{ r: 5, fill: "#a855f7" }}
+                        />
+                        <defs>
+                          <linearGradient id="tankGradient" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stopColor="#a855f7" />
+                            <stop offset="100%" stopColor="#22d3ee" />
+                          </linearGradient>
+                        </defs>
+                      </LineChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <div className="h-48 flex items-center justify-center text-gray-600 text-sm">
+                      No data yet — log an event to see your chart
+                    </div>
                   )}
                 </div>
               </div>
 
-              {/* Selected Day Panel */}
-              <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
-                <p className="text-xs text-gray-500 uppercase tracking-widest mb-1">
-                  {formatDate(selectedDate)}
-                </p>
-                {selectedRecord ? (
-                  <div className="mb-4 flex items-center gap-3">
-                    <span className="text-2xl font-bold text-white">{selectedRecord.level}</span>
-                    <span
-                      className={`text-sm font-medium ${
-                        selectedRecord.level >= 80
-                          ? "text-cyan-400"
-                          : selectedRecord.level >= 50
-                            ? "text-purple-400"
-                            : selectedRecord.level >= 20
-                              ? "text-indigo-400"
-                              : "text-red-400"
-                      }`}
-                    >
-                      {selectedRecord.status}
-                    </span>
-                    {selectedRecord.totalAdded !== 0 && (
-                      <span className={`text-xs ${selectedRecord.totalAdded > 0 ? "text-green-400" : "text-red-400"}`}>
-                        {selectedRecord.totalAdded > 0 ? "+" : ""}
-                        {selectedRecord.totalAdded} that day
-                      </span>
+              {/* Log + Selected Day */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+                {/* Log Panel */}
+                <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
+                  <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">Log an Event</p>
+
+                  <div className="mb-4">
+                    <label className="text-xs text-gray-500 block mb-1">Select Date</label>
+                    <input
+                      type="date"
+                      value={selectedDate}
+                      onChange={(e) => setSelectedDate(e.target.value)}
+                      max={today}
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors [color-scheme:dark]"
+                    />
+                  </div>
+
+                  <div className="mb-4">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs text-gray-500">Note (optional)</label>
+                      <button
+                        onClick={() => setShowIdeaPicker(true)}
+                        className={`text-xs border px-2 py-0.5 rounded-lg transition-all ${
+                          ideas.length > 0
+                            ? "text-cyan-400 border-cyan-500/30 hover:border-cyan-400/60 hover:text-cyan-300"
+                            : "text-gray-600 border-white/10 cursor-default"
+                        }`}
+                        title={ideas.length === 0 ? "Add ideas in the Ideas Bank tab" : "Pick an idea"}
+                      >
+                        💡 {ideas.length > 0 ? "Pick Idea" : "Ideas Bank"}
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      value={noteInput}
+                      onChange={(e) => setNoteInput(e.target.value)}
+                      placeholder="Add a note or pick from your Ideas Bank..."
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    {(Object.entries(EVENT_TYPES) as [EventType, (typeof EVENT_TYPES)[EventType]][]).map(
+                      ([key, def]) => (
+                        <button
+                          key={key}
+                          onClick={() => addEntry(key)}
+                          className="flex items-start justify-between px-4 py-3 rounded-xl border border-white/8 bg-white/3 hover:bg-white/8 hover:border-white/15 transition-all text-left group"
+                        >
+                          <div className="flex-1 min-w-0 pr-2">
+                            <p className="text-sm text-gray-200 group-hover:text-white transition-colors font-medium leading-snug">
+                              {def.label}
+                            </p>
+                            <p className="text-xs text-gray-500 mt-0.5 leading-snug">{def.description}</p>
+                          </div>
+                          <span className="text-sm font-bold shrink-0 mt-0.5" style={{ color: def.color }}>
+                            {def.value > 0 ? "+" : ""}{def.value}
+                          </span>
+                        </button>
+                      ),
                     )}
                   </div>
-                ) : (
-                  <p className="text-sm text-gray-600 mb-4">No data for this date yet</p>
-                )}
+                </div>
 
-                {selectedEntries.length === 0 ? (
-                  <p className="text-sm text-gray-600 italic">No events logged for this date</p>
-                ) : (
-                  <div className="flex flex-col gap-2">
-                    {selectedEntries.map((entry) => {
-                      const def = EVENT_TYPES[entry.eventType];
-                      return (
-                        <div
-                          key={entry.id}
-                          className="flex items-start justify-between bg-white/3 border border-white/8 rounded-xl px-4 py-3 gap-2"
-                        >
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-xs font-bold" style={{ color: def?.color ?? "#6b7280" }}>
-                                {(def?.value ?? 0) > 0 ? "+" : ""}{def?.value ?? 0}
-                              </span>
-                              <span className="text-sm text-gray-300 truncate">{entry.label}</span>
-                            </div>
-                            {entry.note && (
-                              <p className="text-xs text-gray-500 mt-0.5 truncate">{entry.note}</p>
-                            )}
-                          </div>
-                          <div className="flex gap-1 shrink-0">
-                            <button
-                              onClick={() => setEditingEntry(entry)}
-                              className="text-xs text-gray-500 hover:text-cyan-400 px-2 py-1 rounded-lg hover:bg-cyan-400/10 transition-all"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              onClick={() => deleteEntry(entry.id)}
-                              className="text-xs text-gray-500 hover:text-red-400 px-2 py-1 rounded-lg hover:bg-red-400/10 transition-all"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
+                {/* Selected Day Panel */}
+                <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
+                  <p className="text-xs text-gray-500 uppercase tracking-widest mb-1">
+                    {formatDate(selectedDate)}
+                  </p>
+                  {selectedRecord ? (
+                    <div className="mb-4 flex items-center gap-3">
+                      <span className="text-2xl font-bold text-white">{selectedRecord.level}</span>
+                      <span
+                        className={`text-sm font-medium ${
+                          selectedRecord.level >= 80
+                            ? "text-cyan-400"
+                            : selectedRecord.level >= 50
+                              ? "text-purple-400"
+                              : selectedRecord.level >= 20
+                                ? "text-indigo-400"
+                                : "text-red-400"
+                        }`}
+                      >
+                        {selectedRecord.status}
+                      </span>
+                      {selectedRecord.totalAdded !== 0 && (
+                        <span className={`text-xs ${selectedRecord.totalAdded > 0 ? "text-green-400" : "text-red-400"}`}>
+                          {selectedRecord.totalAdded > 0 ? "+" : ""}
+                          {selectedRecord.totalAdded} that day
+                        </span>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-gray-600 mb-4">No data for this date yet</p>
+                  )}
 
-            {/* History Table */}
-            <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
-              <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">
-                Full History ({history.length} days)
-              </p>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left border-b border-white/8">
-                      <th className="pb-3 text-xs text-gray-500 font-medium">Date</th>
-                      <th className="pb-3 text-xs text-gray-500 font-medium">Events</th>
-                      <th className="pb-3 text-xs text-gray-500 font-medium text-right">Added</th>
-                      <th className="pb-3 text-xs text-gray-500 font-medium text-right">Level</th>
-                      <th className="pb-3 text-xs text-gray-500 font-medium text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[...history].reverse().map((record) => {
-                      const isToday = record.date === today;
-                      return (
-                        <tr
-                          key={record.date}
-                          onClick={() => setSelectedDate(record.date)}
-                          className={`border-b border-white/5 cursor-pointer transition-colors hover:bg-white/3 ${
-                            record.date === selectedDate ? "bg-purple-500/10" : ""
-                          } ${isToday ? "font-medium" : ""}`}
-                        >
-                          <td className="py-2.5 pr-4">
-                            <span className={isToday ? "text-cyan-400" : "text-gray-300"}>
-                              {formatShort(record.date)}
-                              {isToday && <span className="ml-1.5 text-xs text-cyan-500/70">today</span>}
-                            </span>
-                          </td>
-                          <td className="py-2.5 pr-4">
-                            {record.entries.length === 0 ? (
-                              <span className="text-gray-600 text-xs">—</span>
-                            ) : (
-                              <div className="flex flex-wrap gap-1">
-                                {record.entries.map((e) => (
-                                  <span
-                                    key={e.id}
-                                    className="text-xs px-1.5 py-0.5 rounded bg-white/5"
-                                    style={{ color: EVENT_TYPES[e.eventType]?.color ?? "#6b7280" }}
-                                  >
-                                    {EVENT_TYPES[e.eventType]?.short ?? e.eventType}
-                                  </span>
-                                ))}
+                  {selectedEntries.length === 0 ? (
+                    <p className="text-sm text-gray-600 italic">No events logged for this date</p>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      {selectedEntries.map((entry) => {
+                        const def = EVENT_TYPES[entry.eventType];
+                        return (
+                          <div
+                            key={entry.id}
+                            className="flex items-start justify-between bg-white/3 border border-white/8 rounded-xl px-4 py-3 gap-2"
+                          >
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-bold" style={{ color: def?.color ?? "#6b7280" }}>
+                                  {(def?.value ?? 0) > 0 ? "+" : ""}{def?.value ?? 0}
+                                </span>
+                                <span className="text-sm text-gray-300 truncate">{entry.label}</span>
                               </div>
-                            )}
-                          </td>
-                          <td className="py-2.5 pr-4 text-right">
-                            {record.totalAdded !== 0 ? (
-                              <span className={record.totalAdded > 0 ? "text-green-400" : "text-red-400"}>
-                                {record.totalAdded > 0 ? "+" : ""}{record.totalAdded}
-                              </span>
-                            ) : (
-                              <span className="text-gray-600">—</span>
-                            )}
-                          </td>
-                          <td className="py-2.5 pr-4 text-right font-bold">{record.level}</td>
-                          <td className="py-2.5 text-right">
-                            <span
-                              className={`text-xs ${
-                                record.status === "Satisfied"
-                                  ? "text-cyan-400"
-                                  : record.status === "Stable"
-                                    ? "text-purple-400"
-                                    : record.status === "Low"
-                                      ? "text-indigo-400"
-                                      : "text-red-400"
-                              }`}
-                            >
-                              {record.status}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                              {entry.note && (
+                                <p className="text-xs text-gray-500 mt-0.5 truncate">{entry.note}</p>
+                              )}
+                            </div>
+                            <div className="flex gap-1 shrink-0">
+                              <button
+                                onClick={() => setEditingEntry(entry)}
+                                className="text-xs text-gray-500 hover:text-cyan-400 px-2 py-1 rounded-lg hover:bg-cyan-400/10 transition-all"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                onClick={() => deleteEntry(entry.id)}
+                                className="text-xs text-gray-500 hover:text-red-400 px-2 py-1 rounded-lg hover:bg-red-400/10 transition-all"
+                              >
+                                Delete
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          </>
+
+              {/* History Table */}
+              <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
+                <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">
+                  Full History ({history.length} days)
+                </p>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left border-b border-white/8">
+                        <th className="pb-3 text-xs text-gray-500 font-medium">Date</th>
+                        <th className="pb-3 text-xs text-gray-500 font-medium">Events</th>
+                        <th className="pb-3 text-xs text-gray-500 font-medium text-right">Added</th>
+                        <th className="pb-3 text-xs text-gray-500 font-medium text-right">Level</th>
+                        <th className="pb-3 text-xs text-gray-500 font-medium text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[...history].reverse().map((record) => {
+                        const isToday = record.date === today;
+                        return (
+                          <tr
+                            key={record.date}
+                            onClick={() => setSelectedDate(record.date)}
+                            className={`border-b border-white/5 cursor-pointer transition-colors hover:bg-white/3 ${
+                              record.date === selectedDate ? "bg-purple-500/10" : ""
+                            } ${isToday ? "font-medium" : ""}`}
+                          >
+                            <td className="py-2.5 pr-4">
+                              <span className={isToday ? "text-cyan-400" : "text-gray-300"}>
+                                {formatShort(record.date)}
+                                {isToday && <span className="ml-1.5 text-xs text-cyan-500/70">today</span>}
+                              </span>
+                            </td>
+                            <td className="py-2.5 pr-4">
+                              {record.entries.length === 0 ? (
+                                <span className="text-gray-600 text-xs">—</span>
+                              ) : (
+                                <div className="flex flex-wrap gap-1">
+                                  {record.entries.map((e) => (
+                                    <span
+                                      key={e.id}
+                                      className="text-xs px-1.5 py-0.5 rounded bg-white/5"
+                                      style={{ color: EVENT_TYPES[e.eventType]?.color ?? "#6b7280" }}
+                                    >
+                                      {EVENT_TYPES[e.eventType]?.short ?? e.eventType}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 pr-4 text-right">
+                              {record.totalAdded !== 0 ? (
+                                <span className={record.totalAdded > 0 ? "text-green-400" : "text-red-400"}>
+                                  {record.totalAdded > 0 ? "+" : ""}{record.totalAdded}
+                                </span>
+                              ) : (
+                                <span className="text-gray-600">—</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 pr-4 text-right font-bold">{record.level}</td>
+                            <td className="py-2.5 text-right">
+                              <span
+                                className={`text-xs ${
+                                  record.status === "Satisfied"
+                                    ? "text-cyan-400"
+                                    : record.status === "Stable"
+                                      ? "text-purple-400"
+                                      : record.status === "Low"
+                                        ? "text-indigo-400"
+                                        : "text-red-400"
+                                }`}
+                              >
+                                {record.status}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )
         )}
 
         {/* ── IDEAS BANK TAB ── */}
