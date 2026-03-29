@@ -963,9 +963,9 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
               ) : (
                 <div
                   key={idea.id}
-                  className="flex items-start justify-between bg-white/3 border border-white/8 rounded-2xl px-4 py-4 gap-3 group hover:border-white/12 transition-colors"
+                  className="relative bg-white/3 border border-white/8 rounded-2xl px-4 py-4 group hover:border-white/12 transition-colors"
                 >
-                  <div className="flex-1 min-w-0">
+                  <div className="min-w-0 pr-2">
                     <p className="text-sm font-medium text-white">{idea.title}</p>
                     {idea.details && (
                       <p className="text-xs text-gray-500 mt-1 leading-relaxed">{idea.details}</p>
@@ -984,7 +984,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
                       )}
                     </div>
                   </div>
-                  <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="absolute top-2.5 right-2.5 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity bg-[#13182a]/90 rounded-xl px-1 py-0.5 backdrop-blur-sm">
                     <button
                       onClick={() => markUsed(idea)}
                       title={idea.usedAt ? "Update last used to today" : "Mark as used today"}
