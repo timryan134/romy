@@ -40,8 +40,7 @@ router.patch("/ideas/:id/use", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id } = req.params;
-  const { entryDate } = req.body; // "YYYY-MM-DD"
-  const usedAt = entryDate ? new Date(entryDate).getTime() : Date.now();
+  const usedAt = Date.now();
   const [idea] = await db
     .update(ideasTable)
     .set({ usedAt })

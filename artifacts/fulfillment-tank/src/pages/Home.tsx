@@ -593,6 +593,12 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
     setIdeas((prev) => prev.filter((i) => i.id !== id));
   };
 
+  const markUsed = async (idea: Idea) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const updated = await api.markIdeaUsed(idea.id, today);
+    setIdeas((prev) => prev.map((i) => (i.id === idea.id ? { ...i, usedAt: updated.usedAt } : i)));
+  };
+
   // ── Filtering ──────────────────────────────────────────────────────────────
 
   const usedIdeas = [...ideas].filter((i) => i.usedAt).sort((a, b) => (b.usedAt ?? 0) - (a.usedAt ?? 0));
@@ -876,6 +882,13 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
                     </div>
                   </div>
                   <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button
+                      onClick={() => markUsed(idea)}
+                      title={idea.usedAt ? "Update last used to today" : "Mark as used today"}
+                      className="text-xs text-gray-500 hover:text-amber-400 px-2 py-1 rounded-lg hover:bg-amber-400/10 transition-all"
+                    >
+                      {idea.usedAt ? "↻ Used" : "✓ Used"}
+                    </button>
                     <button onClick={() => startEdit(idea)} className="text-xs text-gray-500 hover:text-cyan-400 px-2 py-1 rounded-lg hover:bg-cyan-400/10 transition-all">Edit</button>
                     <button onClick={() => deleteIdea(idea.id)} className="text-xs text-gray-500 hover:text-red-400 px-2 py-1 rounded-lg hover:bg-red-400/10 transition-all">Delete</button>
                   </div>
