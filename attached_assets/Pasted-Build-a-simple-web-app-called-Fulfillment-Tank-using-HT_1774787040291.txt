@@ -1,0 +1,73 @@
+Build a simple web app called “Fulfillment Tank” using HTML, CSS, and JavaScript in a single file.
+
+The app should model a tank from 0 to 100 that represents fulfillment. It should start at 50. The tank must visually fill vertically and display the current level as a number and status.
+
+Main requirement:
+I need to be able to log events on specific calendar days, not just click buttons for “right now.”
+
+Features:
+
+Show a simple calendar or date picker at the top
+Let me choose a specific date
+Have buttons that add fulfillment to the selected date
+Event types:
+“Intense / very passionate / mutual / novel” = +50
+“Good mutual sex” = +30
+“Low connection / solo / weak” = +10
+“Rejection / bad disconnect” = -20
+“No intimacy day” = 0, but still log the day
+When I click a button, it should create a log entry for that selected day
+I should be able to log multiple events on the same day
+Show a list of logged events by date
+
+Tank behavior:
+
+The tank should not just instantly stay full forever
+It should decay over time day by day
+The app should calculate the tank level across time based on the logged entries and daily decay
+Use a decay model like minus 12 per day
+Cap at 100 and floor at 0
+If I log 3 strong days in a row, the future days should show the tank gradually dropping
+
+Visualization:
+
+Show the current tank level for today
+Show a line chart of tank level by date over time
+When I log something on a past day, recalculate all future days
+Also show a daily timeline or table with:
+date
+events logged that day
+total added that day
+resulting tank level after decay and additions
+
+UI:
+
+Dark modern design
+Black/navy background
+Purple and cyan accents
+Smooth tank animation
+Clean buttons and cards
+Mobile friendly
+
+Data:
+
+Save everything in localStorage
+Persist the event log and recalculated tank history on refresh
+
+Extra helpful features:
+
+Reset all data button
+Edit or delete logged entries
+A small text status for each day’s tank:
+80–100 = Satisfied
+50–79 = Stable
+20–49 = Low
+0–19 = Empty
+
+Important:
+
+Build it so the source of truth is the dated event log
+The tank history should be derived from those logs, not manually stored
+Recalculate the whole history whenever an entry is added, edited, or deleted
+
+Keep the code organized and readable, but still in one HTML file.

@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Fulfillment Tank"
+version = "1.0.0"
+id = "artifacts/fulfillment-tank"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 21641
+
+[services.development]
+run = "pnpm --filter @workspace/fulfillment-tank run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/fulfillment-tank", "run", "build" ]
+publicDir = "artifacts/fulfillment-tank/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "21641"
+BASE_PATH = "/"
