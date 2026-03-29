@@ -97,6 +97,21 @@ export interface IdeaCategory {
   createdAt: number;
 }
 
+export interface Story {
+  id: string;
+  title: string;
+  body: string;
+  categoryId?: string | null;
+  createdAt: number;
+  updatedAt?: number | null;
+}
+
+export interface StoryCategory {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
 export const IDEAS_STORAGE_KEY = "fulfillment_tank_ideas";
 
 export function loadIdeas(): Idea[] {

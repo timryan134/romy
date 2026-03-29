@@ -4,6 +4,8 @@ import authRouter from "./auth";
 import entriesRouter from "./entries";
 import ideasRouter from "./ideas";
 import categoriesRouter from "./categories";
+import storiesRouter from "./stories";
+import storyCategoriesRouter from "./storyCategories";
 
 const router: IRouter = Router();
 
@@ -12,5 +14,7 @@ router.use(authRouter);
 router.use(entriesRouter);
 router.use(ideasRouter);
 router.use(categoriesRouter);
+router.use(storiesRouter);
+router.use(storyCategoriesRouter);
 
 export default router;

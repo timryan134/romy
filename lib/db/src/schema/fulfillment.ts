@@ -36,3 +36,26 @@ export const ideasTable = pgTable("ideas", {
 
 export type Idea = typeof ideasTable.$inferSelect;
 export type InsertIdea = typeof ideasTable.$inferInsert;
+
+export const storyCategoriesTable = pgTable("story_categories", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  name: text("name").notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+});
+
+export type StoryCategory = typeof storyCategoriesTable.$inferSelect;
+export type InsertStoryCategory = typeof storyCategoriesTable.$inferInsert;
+
+export const storiesTable = pgTable("stories", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  categoryId: text("category_id"),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }),
+});
+
+export type Story = typeof storiesTable.$inferSelect;
+export type InsertStory = typeof storiesTable.$inferInsert;

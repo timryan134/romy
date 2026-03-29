@@ -6,6 +6,8 @@ import {
   DayRecord,
   Idea,
   IdeaCategory,
+  Story,
+  StoryCategory,
   EVENT_TYPES,
   generateId,
   todayString,
@@ -1009,11 +1011,412 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
   );
 }
 
+// ─── Stories Tab ──────────────────────────────────────────────────────────────
+
+function StoriesTab() {
+  const [stories, setStories] = useState<Story[]>([]);
+  const [categories, setCategories] = useState<StoryCategory[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [selectedCat, setSelectedCat] = useState<string | null>(null);
+  const [reading, setReading] = useState<Story | null>(null);
+
+  // add/edit form
+  const [editing, setEditing] = useState<Story | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [formTitle, setFormTitle] = useState("");
+  const [formBody, setFormBody] = useState("");
+  const [formCatId, setFormCatId] = useState("");
+
+  // inline category management
+  const [showAddCat, setShowAddCat] = useState(false);
+  const [newCatName, setNewCatName] = useState("");
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editCatName, setEditCatName] = useState("");
+
+  const BASE = import.meta.env.BASE_URL;
+
+  const load = useCallback(async () => {
+    const [sRes, cRes] = await Promise.all([
+      fetch(`${BASE}api/stories`, { credentials: "include" }),
+      fetch(`${BASE}api/story-categories`, { credentials: "include" }),
+    ]);
+    if (sRes.ok && cRes.ok) {
+      const { stories: s } = await sRes.json();
+      const { categories: c } = await cRes.json();
+      setStories(s.sort((a: Story, b: Story) => b.createdAt - a.createdAt));
+      setCategories(c.sort((a: StoryCategory, b: StoryCategory) => a.createdAt - b.createdAt));
+    }
+    setLoading(false);
+  }, [BASE]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const catMap = Object.fromEntries(
+    categories.map((c, idx) => [c.id, { ...c, colorIdx: idx }])
+  );
+
+  const visibleStories = selectedCat === null
+    ? stories
+    : selectedCat === "none"
+      ? stories.filter((s) => !s.categoryId)
+      : stories.filter((s) => s.categoryId === selectedCat);
+
+  function openNew() {
+    setEditing(null);
+    setFormTitle("");
+    setFormBody("");
+    setFormCatId("");
+    setShowForm(true);
+  }
+
+  function openEdit(story: Story) {
+    setEditing(story);
+    setFormTitle(story.title);
+    setFormBody(story.body);
+    setFormCatId(story.categoryId ?? "");
+    setReading(null);
+    setShowForm(true);
+  }
+
+  async function saveStory() {
+    if (!formTitle.trim() || !formBody.trim()) return;
+    if (editing) {
+      const res = await fetch(`${BASE}api/stories/${editing.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ title: formTitle.trim(), body: formBody.trim(), categoryId: formCatId || null }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setStories((prev) => prev.map((s) => s.id === updated.id ? updated : s));
+      }
+    } else {
+      const res = await fetch(`${BASE}api/stories`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ id: generateId(), title: formTitle.trim(), body: formBody.trim(), categoryId: formCatId || null, createdAt: Date.now() }),
+      });
+      if (res.ok) {
+        const created = await res.json();
+        setStories((prev) => [created, ...prev]);
+      }
+    }
+    setShowForm(false);
+    setEditing(null);
+  }
+
+  async function deleteStory(id: string) {
+    await fetch(`${BASE}api/stories/${id}`, { method: "DELETE", credentials: "include" });
+    setStories((prev) => prev.filter((s) => s.id !== id));
+    if (reading?.id === id) setReading(null);
+  }
+
+  async function addCategory() {
+    if (!newCatName.trim()) return;
+    const cat: StoryCategory = { id: generateId(), name: newCatName.trim(), createdAt: Date.now() };
+    const res = await fetch(`${BASE}api/story-categories`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+      body: JSON.stringify(cat),
+    });
+    if (res.ok) {
+      setCategories((prev) => [...prev, cat]);
+      setNewCatName(""); setShowAddCat(false);
+    }
+  }
+
+  async function saveEditCat(id: string) {
+    if (!editCatName.trim()) return;
+    const res = await fetch(`${BASE}api/story-categories/${id}`, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, credentials: "include",
+      body: JSON.stringify({ name: editCatName.trim() }),
+    });
+    if (res.ok) {
+      setCategories((prev) => prev.map((c) => c.id === id ? { ...c, name: editCatName.trim() } : c));
+      setEditingCatId(null);
+    }
+  }
+
+  async function deleteCategory(id: string) {
+    await fetch(`${BASE}api/story-categories/${id}`, { method: "DELETE", credentials: "include" });
+    setCategories((prev) => prev.filter((c) => c.id !== id));
+    setStories((prev) => prev.map((s) => s.categoryId === id ? { ...s, categoryId: null } : s));
+    if (selectedCat === id) setSelectedCat(null);
+  }
+
+  if (loading) {
+    return <div className="text-center py-20 text-gray-500 text-sm">Loading stories…</div>;
+  }
+
+  // ── READER VIEW ──
+  if (reading) {
+    const catEntry = reading.categoryId ? catMap[reading.categoryId] : null;
+    const color = catEntry ? getCatColor(catEntry.colorIdx) : null;
+    return (
+      <div className="max-w-2xl mx-auto">
+        <button
+          onClick={() => setReading(null)}
+          className="flex items-center gap-2 text-gray-400 hover:text-white text-sm mb-6 transition-colors group"
+        >
+          <span className="group-hover:-translate-x-0.5 transition-transform">←</span> Back to Stories
+        </button>
+        <div className="bg-[#13182a] border border-white/8 rounded-2xl p-8">
+          <div className="flex items-start justify-between gap-4 mb-2">
+            <h2 className="text-xl font-bold text-white leading-snug flex-1">{reading.title}</h2>
+            <div className="flex gap-2 shrink-0">
+              <button onClick={() => openEdit(reading)} className="text-xs text-gray-500 hover:text-cyan-400 px-3 py-1.5 rounded-lg hover:bg-cyan-400/10 transition-all">Edit</button>
+              <button onClick={() => { deleteStory(reading.id); }} className="text-xs text-gray-500 hover:text-red-400 px-3 py-1.5 rounded-lg hover:bg-red-400/10 transition-all">Delete</button>
+            </div>
+          </div>
+          {catEntry && color && (
+            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border mb-6 ${color.bg} ${color.border} ${color.text}`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${color.dot}`} />
+              {catEntry.name}
+            </span>
+          )}
+          <div className="text-gray-300 text-sm leading-relaxed whitespace-pre-wrap">{reading.body}</div>
+          <p className="text-xs text-gray-600 mt-8">
+            Written {formatDate(new Date(reading.createdAt).toISOString().slice(0, 10))}
+            {reading.updatedAt ? ` · edited ${formatDate(new Date(reading.updatedAt).toISOString().slice(0, 10))}` : ""}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // ── WRITE / EDIT FORM VIEW ──
+  if (showForm) {
+    return (
+      <div className="max-w-2xl mx-auto">
+        <button
+          onClick={() => { setShowForm(false); setEditing(null); }}
+          className="flex items-center gap-2 text-gray-400 hover:text-white text-sm mb-6 transition-colors group"
+        >
+          <span className="group-hover:-translate-x-0.5 transition-transform">←</span> Back to Stories
+        </button>
+        <div className="bg-[#13182a] border border-white/8 rounded-2xl p-8">
+          <p className="text-xs text-gray-500 uppercase tracking-widest mb-6">
+            {editing ? "Edit Story" : "Write a New Story"}
+          </p>
+          <div className="flex flex-col gap-4">
+            <input
+              type="text"
+              value={formTitle}
+              onChange={(e) => setFormTitle(e.target.value)}
+              placeholder="Story title…"
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-base text-white font-medium focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+            />
+            {categories.length > 0 && (
+              <select
+                value={formCatId}
+                onChange={(e) => setFormCatId(e.target.value)}
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors [color-scheme:dark]"
+              >
+                <option value="">No category</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            )}
+            <textarea
+              value={formBody}
+              onChange={(e) => setFormBody(e.target.value)}
+              placeholder="Write your story here…"
+              rows={16}
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-y focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-relaxed"
+            />
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => { setShowForm(false); setEditing(null); }}
+                className="text-sm text-gray-500 hover:text-white px-4 py-2 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={saveStory}
+                disabled={!formTitle.trim() || !formBody.trim()}
+                className="px-6 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-medium transition-colors"
+              >
+                {editing ? "Save Changes" : "Publish Story"}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── LIST VIEW ──
+  return (
+    <div>
+      {/* ── Category Filter Bar ── */}
+      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-4 mb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setSelectedCat(null)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+              selectedCat === null
+                ? "bg-white/15 border-white/25 text-white"
+                : "bg-white/3 border-white/10 text-gray-400 hover:text-white hover:border-white/20"
+            }`}
+          >
+            All ({stories.length})
+          </button>
+
+          {stories.some((s) => !s.categoryId) && (
+            <button
+              onClick={() => setSelectedCat("none")}
+              className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                selectedCat === "none"
+                  ? "bg-white/15 border-white/25 text-white"
+                  : "bg-white/3 border-white/10 text-gray-400 hover:text-white hover:border-white/20"
+              }`}
+            >
+              Uncategorized ({stories.filter((s) => !s.categoryId).length})
+            </button>
+          )}
+
+          {categories.map((cat, idx) => {
+            const color = getCatColor(idx);
+            const count = stories.filter((s) => s.categoryId === cat.id).length;
+            const isActive = selectedCat === cat.id;
+            return (
+              <div key={cat.id} className="flex items-center gap-0.5 group">
+                {editingCatId === cat.id ? (
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={editCatName}
+                      onChange={(e) => setEditCatName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") saveEditCat(cat.id);
+                        if (e.key === "Escape") setEditingCatId(null);
+                      }}
+                      autoFocus
+                      className="bg-white/10 border border-white/20 rounded-lg px-2 py-1 text-xs text-white w-28 focus:outline-none focus:border-purple-400"
+                    />
+                    <button onClick={() => saveEditCat(cat.id)} className="text-xs text-green-400 hover:text-green-300 px-1">✓</button>
+                    <button onClick={() => setEditingCatId(null)} className="text-xs text-gray-500 hover:text-white px-1">✕</button>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      onClick={() => setSelectedCat(cat.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all flex items-center gap-1.5 ${
+                        isActive
+                          ? `${color.bg} ${color.border} ${color.text}`
+                          : "bg-white/3 border-white/10 text-gray-400 hover:text-white hover:border-white/20"
+                      }`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${color.dot} opacity-80`} />
+                      {cat.name} ({count})
+                    </button>
+                    <div className="hidden group-hover:flex">
+                      <button onClick={() => { setEditingCatId(cat.id); setEditCatName(cat.name); }} className="text-gray-600 hover:text-cyan-400 px-1 py-1 text-xs transition-colors" title="Rename">✎</button>
+                      <button onClick={() => deleteCategory(cat.id)} className="text-gray-600 hover:text-red-400 px-1 py-1 text-xs transition-colors" title="Delete">✕</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })}
+
+          {showAddCat ? (
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={newCatName}
+                onChange={(e) => setNewCatName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") addCategory();
+                  if (e.key === "Escape") { setShowAddCat(false); setNewCatName(""); }
+                }}
+                autoFocus
+                placeholder="Category name…"
+                className="bg-white/5 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white w-36 focus:outline-none focus:border-purple-500 placeholder:text-gray-600"
+              />
+              <button onClick={addCategory} disabled={!newCatName.trim()} className="text-xs bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white px-3 py-1.5 rounded-xl transition-colors">Add</button>
+              <button onClick={() => { setShowAddCat(false); setNewCatName(""); }} className="text-xs text-gray-500 hover:text-white px-2 py-1.5">✕</button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setShowAddCat(true)}
+              className="px-3 py-1.5 rounded-xl text-xs font-medium border border-dashed border-white/15 text-gray-500 hover:text-white hover:border-white/30 transition-all"
+            >
+              + Category
+            </button>
+          )}
+
+          <div className="ml-auto">
+            <button
+              onClick={openNew}
+              className="px-4 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-medium transition-colors"
+            >
+              + Write Story
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Story Cards ── */}
+      {visibleStories.length === 0 ? (
+        <div className="text-center py-20">
+          <p className="text-4xl mb-3">📖</p>
+          <p className="text-gray-400 text-sm font-medium">No stories yet</p>
+          <p className="text-gray-600 text-xs mt-1">Write something for her to read.</p>
+          <button onClick={openNew} className="mt-4 px-5 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-medium transition-colors">
+            Write a Story
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {visibleStories.map((story) => {
+            const catEntry = story.categoryId ? catMap[story.categoryId] : null;
+            const color = catEntry ? getCatColor(catEntry.colorIdx) : null;
+            const preview = story.body.length > 160 ? story.body.slice(0, 160).trimEnd() + "…" : story.body;
+            return (
+              <div
+                key={story.id}
+                className="relative bg-[#13182a] border border-white/8 rounded-2xl px-5 py-5 group hover:border-white/15 transition-colors cursor-pointer"
+                onClick={() => setReading(story)}
+              >
+                <div className="flex items-start gap-3 mb-2">
+                  <h3 className="text-base font-semibold text-white flex-1 leading-snug">{story.title}</h3>
+                  {catEntry && color && (
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border shrink-0 ${color.bg} ${color.border} ${color.text}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${color.dot}`} />
+                      {catEntry.name}
+                    </span>
+                  )}
+                </div>
+                <p className="text-sm text-gray-500 leading-relaxed">{preview}</p>
+                <p className="text-xs text-gray-600 mt-3">
+                  {formatDate(new Date(story.createdAt).toISOString().slice(0, 10))}
+                  {story.updatedAt ? " · edited" : ""}
+                </p>
+                <div
+                  className="absolute top-3 right-3 hidden group-hover:flex gap-1 bg-[#13182a]/95 rounded-xl px-1 py-0.5"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button onClick={() => openEdit(story)} className="text-xs text-gray-500 hover:text-cyan-400 px-2 py-1 rounded-lg hover:bg-cyan-400/10 transition-all">Edit</button>
+                  <button onClick={() => deleteStory(story.id)} className="text-xs text-gray-500 hover:text-red-400 px-2 py-1 rounded-lg hover:bg-red-400/10 transition-all">Delete</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Main Home Component ──────────────────────────────────────────────────────
 
 export default function Home() {
   const { isLoading: authLoading, isAuthenticated, login, logout } = useAuth();
-  const [tab, setTab] = useState<"tracker" | "ideas">("tracker");
+  const [tab, setTab] = useState<"tracker" | "ideas" | "stories">("tracker");
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
@@ -1166,7 +1569,7 @@ export default function Home() {
 
         {/* Tab Switcher */}
         <div className="flex gap-1 mb-8 bg-white/5 border border-white/8 rounded-2xl p-1 w-fit">
-          {(["tracker", "ideas"] as const).map((t) => (
+          {(["tracker", "ideas", "stories"] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -1176,7 +1579,7 @@ export default function Home() {
                   : "text-gray-400 hover:text-white"
               }`}
             >
-              {t === "tracker" ? "📊 Tracker" : "💡 Ideas Bank"}
+              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : "📖 Stories"}
             </button>
           ))}
         </div>
@@ -1539,6 +1942,7 @@ export default function Home() {
 
         {/* ── IDEAS BANK TAB ── */}
         {tab === "ideas" && <IdeasBankTab entries={entries} />}
+        {tab === "stories" && <StoriesTab />}
       </div>
     </div>
   );
