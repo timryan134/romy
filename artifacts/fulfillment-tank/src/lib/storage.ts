@@ -5,6 +5,7 @@ export interface LogEntry {
   label: string;
   value: number;
   note?: string;
+  ideaId?: string | null;
 }
 
 export type EventType =

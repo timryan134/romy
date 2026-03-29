@@ -8,6 +8,7 @@ export const entriesTable = pgTable("entries", {
   label: text("label").notNull(),
   value: integer("value").notNull(),
   note: text("note"),
+  ideaId: text("idea_id"),
 });
 
 export type Entry = typeof entriesTable.$inferSelect;

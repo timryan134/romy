@@ -285,19 +285,24 @@ function EditModal({
   const [eventType, setEventType] = useState<EventType>(entry.eventType);
   const [note, setNote] = useState(entry.note || "");
   const [showPicker, setShowPicker] = useState(false);
-  const [pickedIdeaId, setPickedIdeaId] = useState<string | null>(null);
+  const [linkedIdea, setLinkedIdea] = useState<Idea | null>(
+    ideas.find((i) => i.id === entry.ideaId) ?? null
+  );
 
-  const handleSave = async () => {
+  const handleSave = () => {
     const def = EVENT_TYPES[eventType];
-    if (pickedIdeaId) {
-      api.markIdeaUsed(pickedIdeaId, entry.date).catch(() => {});
-    }
-    onSave({ ...entry, eventType, label: def.label, value: def.value, note: note.trim() || undefined });
+    onSave({
+      ...entry,
+      eventType,
+      label: def.label,
+      value: def.value,
+      note: note.trim() || undefined,
+      ideaId: linkedIdea?.id ?? null,
+    });
   };
 
   const pickIdea = (idea: Idea) => {
-    setNote(idea.title + (idea.details ? ` — ${idea.details}` : ""));
-    setPickedIdeaId(idea.id);
+    setLinkedIdea(idea);
     setShowPicker(false);
   };
 
@@ -327,21 +332,40 @@ function EditModal({
           </div>
         </div>
 
-        <div className="mb-5">
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-xs text-gray-400 uppercase tracking-wide">Note (optional)</p>
-            {ideas.length > 0 && (
+        {/* Idea */}
+        <div className="mb-4">
+          <p className="text-xs text-gray-400 uppercase tracking-wide mb-2">Idea (optional)</p>
+          {linkedIdea ? (
+            <div className="flex items-center gap-2 bg-cyan-500/10 border border-cyan-500/30 rounded-xl px-3 py-2.5 mb-2">
+              <span className="text-sm text-cyan-300 font-medium flex-1 min-w-0 truncate">💡 {linkedIdea.title}</span>
               <button
-                onClick={() => setShowPicker(!showPicker)}
-                className="text-xs text-cyan-400 hover:text-cyan-300 border border-cyan-500/30 hover:border-cyan-400/50 px-2 py-0.5 rounded-lg transition-all"
-              >
-                💡 Ideas Bank
-              </button>
-            )}
-          </div>
-
-          {showPicker && (
-            <div className="mb-2 bg-[#0d1117] border border-white/10 rounded-xl max-h-40 overflow-y-auto">
+                onClick={() => setLinkedIdea(null)}
+                className="text-gray-500 hover:text-red-400 text-xs shrink-0 transition-colors px-1"
+              >✕</button>
+              {ideas.length > 0 && (
+                <button
+                  onClick={() => setShowPicker(!showPicker)}
+                  className="text-xs text-gray-500 hover:text-cyan-300 border border-white/10 hover:border-cyan-500/40 px-2 py-0.5 rounded-lg transition-all shrink-0"
+                >
+                  Change
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              onClick={() => setShowPicker(!showPicker)}
+              disabled={ideas.length === 0}
+              className={`w-full text-left text-sm border border-dashed rounded-xl px-3 py-2.5 transition-all mb-2 ${
+                ideas.length > 0
+                  ? "text-gray-400 border-white/15 hover:border-cyan-500/40 hover:text-cyan-400"
+                  : "text-gray-600 border-white/8 cursor-default"
+              }`}
+            >
+              {ideas.length > 0 ? "💡 Pick from Ideas Bank…" : "No ideas yet"}
+            </button>
+          )}
+          {showPicker && ideas.length > 0 && (
+            <div className="bg-[#0d1117] border border-white/10 rounded-xl max-h-40 overflow-y-auto">
               {ideas.map((idea) => (
                 <button
                   key={idea.id}
@@ -354,7 +378,11 @@ function EditModal({
               ))}
             </div>
           )}
+        </div>
 
+        {/* Note */}
+        <div className="mb-5">
+          <p className="text-xs text-gray-400 uppercase tracking-wide mb-2">Note (optional)</p>
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
@@ -455,7 +483,7 @@ function getCatColor(idx: number) {
   return CAT_COLORS[idx % CAT_COLORS.length];
 }
 
-function IdeasBankTab() {
+function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -581,6 +609,17 @@ function IdeasBankTab() {
   function fmtUsedDate(ts: number): string {
     return new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
   }
+
+  function daysAgo(ts: number): string {
+    const d = Math.floor((Date.now() - ts) / (1000 * 60 * 60 * 24));
+    if (d === 0) return "today";
+    if (d === 1) return "1 day ago";
+    return `${d} days ago`;
+  }
+
+  const ideaHistory = [...entries]
+    .filter((e) => e.ideaId)
+    .sort((a, b) => b.date.localeCompare(a.date));
 
   const catMap = Object.fromEntries(categories.map((c, i) => [c.id, { ...c, colorIdx: i }]));
 
@@ -831,7 +870,7 @@ function IdeasBankTab() {
                       )}
                       {idea.usedAt && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border bg-amber-500/10 border-amber-500/25 text-amber-400">
-                          ✓ Used {fmtUsedDate(idea.usedAt)}
+                          ✓ Used {fmtUsedDate(idea.usedAt)} · {daysAgo(idea.usedAt)}
                         </span>
                       )}
                     </div>
@@ -846,6 +885,43 @@ function IdeasBankTab() {
           </div>
         )}
       </div>
+
+      {/* ── Idea History ── */}
+      {ideaHistory.length > 0 && (
+        <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6 mt-4">
+          <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">
+            Idea Usage History ({ideaHistory.length})
+          </p>
+          <div className="flex flex-col gap-2">
+            {ideaHistory.map((entry) => {
+              const idea = ideas.find((i) => i.id === entry.ideaId);
+              const def = EVENT_TYPES[entry.eventType as EventType];
+              return (
+                <div
+                  key={entry.id}
+                  className="flex items-center gap-3 bg-white/3 border border-white/8 rounded-xl px-4 py-3"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-white font-medium truncate">
+                      💡 {idea?.title ?? "Unknown idea"}
+                    </p>
+                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                      <span
+                        className="text-xs font-medium"
+                        style={{ color: def?.color ?? "#6b7280" }}
+                      >
+                        {def?.short ?? entry.eventType}
+                      </span>
+                      <span className="text-gray-700 text-xs">·</span>
+                      <span className="text-xs text-gray-500">{formatDate(entry.date)}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -864,7 +940,7 @@ export default function Home() {
   const [noteInput, setNoteInput] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const [showIdeaPicker, setShowIdeaPicker] = useState(false);
-  const [pickedIdeaId, setPickedIdeaId] = useState<string | null>(null);
+  const [pickedIdea, setPickedIdea] = useState<Idea | null>(null);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -897,16 +973,16 @@ export default function Home() {
       label: def.label,
       value: def.value,
       note: noteInput.trim() || undefined,
+      ideaId: pickedIdea?.id ?? null,
     };
     const saved = await api.createEntry(entry);
     const next = [...entries, saved];
     setEntries(next);
     setHistory(calculateHistory(next));
     setNoteInput("");
-    if (pickedIdeaId) {
-      const updatedIdea = await api.markIdeaUsed(pickedIdeaId, entry.date).catch(() => null);
-      if (updatedIdea) setIdeas((prev) => prev.map((i) => (i.id === updatedIdea.id ? updatedIdea : i)));
-      setPickedIdeaId(null);
+    if (pickedIdea) {
+      setIdeas((prev) => prev.map((i) => (i.id === pickedIdea.id ? { ...i, usedAt: Date.now() } : i)));
+      setPickedIdea(null);
     }
   };
 
@@ -933,8 +1009,7 @@ export default function Home() {
   };
 
   const pickIdea = (idea: Idea) => {
-    setNoteInput(idea.title + (idea.details ? ` — ${idea.details}` : ""));
-    setPickedIdeaId(idea.id);
+    setPickedIdea(idea);
     setShowIdeaPicker(false);
   };
 
@@ -1117,26 +1192,39 @@ export default function Home() {
                     />
                   </div>
 
-                  <div className="mb-4">
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs text-gray-500">Note (optional)</label>
+                  {/* Idea */}
+                  <div className="mb-3">
+                    <label className="text-xs text-gray-500 block mb-1.5">Idea (optional)</label>
+                    {pickedIdea ? (
+                      <div className="flex items-center gap-2 bg-cyan-500/10 border border-cyan-500/30 rounded-xl px-3 py-2.5">
+                        <span className="text-sm text-cyan-300 font-medium flex-1 min-w-0 truncate">💡 {pickedIdea.title}</span>
+                        <button
+                          onClick={() => setPickedIdea(null)}
+                          className="text-gray-500 hover:text-red-400 text-xs shrink-0 transition-colors px-1"
+                        >✕</button>
+                      </div>
+                    ) : (
                       <button
-                        onClick={() => setShowIdeaPicker(true)}
-                        className={`text-xs border px-2 py-0.5 rounded-lg transition-all ${
+                        onClick={() => ideas.length > 0 && setShowIdeaPicker(true)}
+                        className={`w-full text-left text-sm border border-dashed rounded-xl px-3 py-2.5 transition-all ${
                           ideas.length > 0
-                            ? "text-cyan-400 border-cyan-500/30 hover:border-cyan-400/60 hover:text-cyan-300"
-                            : "text-gray-600 border-white/10 cursor-default"
+                            ? "text-gray-400 border-white/15 hover:border-cyan-500/40 hover:text-cyan-400"
+                            : "text-gray-600 border-white/8 cursor-default"
                         }`}
-                        title={ideas.length === 0 ? "Add ideas in the Ideas Bank tab" : "Pick an idea"}
                       >
-                        💡 {ideas.length > 0 ? "Pick Idea" : "Ideas Bank"}
+                        {ideas.length > 0 ? "💡 Pick from Ideas Bank…" : "No ideas yet — add some in Ideas Bank"}
                       </button>
-                    </div>
+                    )}
+                  </div>
+
+                  {/* Note */}
+                  <div className="mb-4">
+                    <label className="text-xs text-gray-500 block mb-1.5">Note (optional)</label>
                     <input
                       type="text"
                       value={noteInput}
                       onChange={(e) => setNoteInput(e.target.value)}
-                      placeholder="Add a note or pick from your Ideas Bank..."
+                      placeholder="Add a note..."
                       className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
                     />
                   </div>
@@ -1202,6 +1290,7 @@ export default function Home() {
                     <div className="flex flex-col gap-2">
                       {selectedEntries.map((entry) => {
                         const def = EVENT_TYPES[entry.eventType];
+                        const linkedIdea = entry.ideaId ? ideas.find((i) => i.id === entry.ideaId) : null;
                         return (
                           <div
                             key={entry.id}
@@ -1214,6 +1303,11 @@ export default function Home() {
                                 </span>
                                 <span className="text-sm text-gray-300 truncate">{entry.label}</span>
                               </div>
+                              {linkedIdea && (
+                                <div className="mt-1.5 flex items-center gap-1 bg-cyan-500/8 border border-cyan-500/20 rounded-lg px-2.5 py-1 w-fit max-w-full">
+                                  <span className="text-xs text-cyan-400 truncate">💡 {linkedIdea.title}</span>
+                                </div>
+                              )}
                               {entry.note && (
                                 <p className="text-xs text-gray-500 mt-0.5 truncate">{entry.note}</p>
                               )}
@@ -1327,7 +1421,7 @@ export default function Home() {
         )}
 
         {/* ── IDEAS BANK TAB ── */}
-        {tab === "ideas" && <IdeasBankTab />}
+        {tab === "ideas" && <IdeasBankTab entries={entries} />}
       </div>
     </div>
   );
