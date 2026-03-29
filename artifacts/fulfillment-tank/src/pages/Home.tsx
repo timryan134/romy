@@ -818,7 +818,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
                       <span className={`w-1.5 h-1.5 rounded-full ${color.dot} opacity-80`} />
                       {cat.name} ({count})
                     </button>
-                    <div className="flex opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="hidden group-hover:flex">
                       <button
                         onClick={() => startEditCat(cat)}
                         className="text-gray-600 hover:text-cyan-400 px-1 py-1 text-xs transition-colors"
