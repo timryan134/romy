@@ -5,6 +5,7 @@ import {
   EventType,
   DayRecord,
   Idea,
+  IdeaCategory,
   EVENT_TYPES,
   generateId,
   todayString,
@@ -91,6 +92,39 @@ const api = {
       credentials: "include",
     });
     if (!res.ok) throw new Error("Failed to delete idea");
+  },
+  async getCategories(): Promise<IdeaCategory[]> {
+    const res = await fetch("/api/categories", { credentials: "include" });
+    if (!res.ok) throw new Error("Failed to load categories");
+    const data = await res.json();
+    return data.categories;
+  },
+  async createCategory(cat: IdeaCategory): Promise<IdeaCategory> {
+    const res = await fetch("/api/categories", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify(cat),
+    });
+    if (!res.ok) throw new Error("Failed to create category");
+    return res.json();
+  },
+  async renameCategory(id: string, name: string): Promise<IdeaCategory> {
+    const res = await fetch(`/api/categories/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ name }),
+    });
+    if (!res.ok) throw new Error("Failed to rename category");
+    return res.json();
+  },
+  async deleteCategory(id: string): Promise<void> {
+    const res = await fetch(`/api/categories/${id}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (!res.ok) throw new Error("Failed to delete category");
   },
 };
 
@@ -393,18 +427,85 @@ function IdeasPickerModal({
 
 // ─── Ideas Bank Tab ───────────────────────────────────────────────────────────
 
+const CAT_COLORS = [
+  { bg: "bg-purple-500/20", border: "border-purple-500/40", text: "text-purple-300", dot: "bg-purple-400" },
+  { bg: "bg-cyan-500/20", border: "border-cyan-500/40", text: "text-cyan-300", dot: "bg-cyan-400" },
+  { bg: "bg-pink-500/20", border: "border-pink-500/40", text: "text-pink-300", dot: "bg-pink-400" },
+  { bg: "bg-amber-500/20", border: "border-amber-500/40", text: "text-amber-300", dot: "bg-amber-400" },
+  { bg: "bg-green-500/20", border: "border-green-500/40", text: "text-green-300", dot: "bg-green-400" },
+  { bg: "bg-blue-500/20", border: "border-blue-500/40", text: "text-blue-300", dot: "bg-blue-400" },
+];
+
+function getCatColor(idx: number) {
+  return CAT_COLORS[idx % CAT_COLORS.length];
+}
+
 function IdeasBankTab() {
   const [ideas, setIdeas] = useState<Idea[]>([]);
+  const [categories, setCategories] = useState<IdeaCategory[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // filter: null = All, "none" = Uncategorized, else categoryId
+  const [selectedCat, setSelectedCat] = useState<string | null>(null);
+
+  // add idea form
   const [title, setTitle] = useState("");
   const [details, setDetails] = useState("");
+  const [newCatId, setNewCatId] = useState<string>("");
+
+  // edit idea
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDetails, setEditDetails] = useState("");
+  const [editCatId, setEditCatId] = useState<string>("");
+
+  // category management
+  const [showAddCat, setShowAddCat] = useState(false);
+  const [newCatName, setNewCatName] = useState("");
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editCatName, setEditCatName] = useState("");
 
   useEffect(() => {
-    api.getIdeas().then(setIdeas).finally(() => setLoading(false));
+    Promise.all([api.getIdeas(), api.getCategories()])
+      .then(([loadedIdeas, loadedCats]) => {
+        setIdeas(loadedIdeas);
+        setCategories(loadedCats);
+      })
+      .finally(() => setLoading(false));
   }, []);
+
+  // ── Category CRUD ──────────────────────────────────────────────────────────
+
+  const addCategory = async () => {
+    if (!newCatName.trim()) return;
+    const cat: IdeaCategory = { id: generateId(), name: newCatName.trim(), createdAt: Date.now() };
+    const saved = await api.createCategory(cat);
+    setCategories((prev) => [...prev, saved]);
+    setNewCatName("");
+    setShowAddCat(false);
+    setSelectedCat(saved.id);
+  };
+
+  const startEditCat = (cat: IdeaCategory) => {
+    setEditingCatId(cat.id);
+    setEditCatName(cat.name);
+  };
+
+  const saveEditCat = async (id: string) => {
+    if (!editCatName.trim()) return;
+    const saved = await api.renameCategory(id, editCatName.trim());
+    setCategories((prev) => prev.map((c) => (c.id === id ? saved : c)));
+    setEditingCatId(null);
+  };
+
+  const deleteCategory = async (id: string) => {
+    await api.deleteCategory(id);
+    setCategories((prev) => prev.filter((c) => c.id !== id));
+    setIdeas((prev) => prev.map((i) => (i.categoryId === id ? { ...i, categoryId: null } : i)));
+    if (selectedCat === id) setSelectedCat(null);
+  };
+
+  // ── Idea CRUD ──────────────────────────────────────────────────────────────
 
   const addIdea = async () => {
     if (!title.trim()) return;
@@ -412,25 +513,33 @@ function IdeasBankTab() {
       id: generateId(),
       title: title.trim(),
       details: details.trim() || undefined,
+      categoryId: newCatId || null,
       createdAt: Date.now(),
     };
     const saved = await api.createIdea(idea);
     setIdeas((prev) => [saved, ...prev]);
     setTitle("");
     setDetails("");
+    setNewCatId("");
   };
 
   const startEdit = (idea: Idea) => {
     setEditingId(idea.id);
     setEditTitle(idea.title);
     setEditDetails(idea.details || "");
+    setEditCatId(idea.categoryId ?? "");
   };
 
   const saveEdit = async (id: string) => {
     if (!editTitle.trim()) return;
     const original = ideas.find((i) => i.id === id);
     if (!original) return;
-    const updated = { ...original, title: editTitle.trim(), details: editDetails.trim() || undefined };
+    const updated = {
+      ...original,
+      title: editTitle.trim(),
+      details: editDetails.trim() || undefined,
+      categoryId: editCatId || null,
+    };
     const saved = await api.updateIdea(updated);
     setIdeas((prev) => prev.map((i) => (i.id === id ? saved : i)));
     setEditingId(null);
@@ -441,13 +550,137 @@ function IdeasBankTab() {
     setIdeas((prev) => prev.filter((i) => i.id !== id));
   };
 
+  // ── Filtering ──────────────────────────────────────────────────────────────
+
+  const visibleIdeas =
+    selectedCat === null
+      ? ideas
+      : selectedCat === "none"
+        ? ideas.filter((i) => !i.categoryId)
+        : ideas.filter((i) => i.categoryId === selectedCat);
+
+  const catMap = Object.fromEntries(categories.map((c, i) => [c.id, { ...c, colorIdx: i }]));
+
   if (loading) {
     return <div className="text-center py-20 text-gray-500 text-sm">Loading…</div>;
   }
 
   return (
     <div>
-      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6 mb-6">
+      {/* ── Category Filter Bar ── */}
+      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-4 mb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* All */}
+          <button
+            onClick={() => setSelectedCat(null)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+              selectedCat === null
+                ? "bg-white/15 border-white/25 text-white"
+                : "bg-white/3 border-white/10 text-gray-400 hover:text-white hover:border-white/20"
+            }`}
+          >
+            All ({ideas.length})
+          </button>
+
+          {/* Uncategorized */}
+          {ideas.some((i) => !i.categoryId) && (
+            <button
+              onClick={() => setSelectedCat("none")}
+              className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                selectedCat === "none"
+                  ? "bg-white/15 border-white/25 text-white"
+                  : "bg-white/3 border-white/10 text-gray-400 hover:text-white hover:border-white/20"
+              }`}
+            >
+              Uncategorized ({ideas.filter((i) => !i.categoryId).length})
+            </button>
+          )}
+
+          {/* Category pills */}
+          {categories.map((cat, idx) => {
+            const color = getCatColor(idx);
+            const count = ideas.filter((i) => i.categoryId === cat.id).length;
+            const isActive = selectedCat === cat.id;
+            return (
+              <div key={cat.id} className="flex items-center gap-0.5 group">
+                {editingCatId === cat.id ? (
+                  <div className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={editCatName}
+                      onChange={(e) => setEditCatName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") saveEditCat(cat.id);
+                        if (e.key === "Escape") setEditingCatId(null);
+                      }}
+                      autoFocus
+                      className="bg-white/10 border border-white/20 rounded-lg px-2 py-1 text-xs text-white w-28 focus:outline-none focus:border-purple-400"
+                    />
+                    <button onClick={() => saveEditCat(cat.id)} className="text-xs text-green-400 hover:text-green-300 px-1">✓</button>
+                    <button onClick={() => setEditingCatId(null)} className="text-xs text-gray-500 hover:text-white px-1">✕</button>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      onClick={() => setSelectedCat(cat.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all flex items-center gap-1.5 ${
+                        isActive
+                          ? `${color.bg} ${color.border} ${color.text}`
+                          : "bg-white/3 border-white/10 text-gray-400 hover:text-white hover:border-white/20"
+                      }`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${color.dot} opacity-80`} />
+                      {cat.name} ({count})
+                    </button>
+                    <div className="flex opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button
+                        onClick={() => startEditCat(cat)}
+                        className="text-gray-600 hover:text-cyan-400 px-1 py-1 text-xs transition-colors"
+                        title="Rename"
+                      >✎</button>
+                      <button
+                        onClick={() => deleteCategory(cat.id)}
+                        className="text-gray-600 hover:text-red-400 px-1 py-1 text-xs transition-colors"
+                        title="Delete category"
+                      >✕</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })}
+
+          {/* Add category */}
+          {showAddCat ? (
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={newCatName}
+                onChange={(e) => setNewCatName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") addCategory();
+                  if (e.key === "Escape") { setShowAddCat(false); setNewCatName(""); }
+                }}
+                autoFocus
+                placeholder="Category name…"
+                className="bg-white/5 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white w-36 focus:outline-none focus:border-purple-500 placeholder:text-gray-600"
+              />
+              <button onClick={addCategory} disabled={!newCatName.trim()} className="text-xs bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white px-3 py-1.5 rounded-xl transition-colors">Add</button>
+              <button onClick={() => { setShowAddCat(false); setNewCatName(""); }} className="text-xs text-gray-500 hover:text-white px-2 py-1.5">✕</button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setShowAddCat(true)}
+              className="px-3 py-1.5 rounded-xl text-xs font-medium border border-dashed border-white/15 text-gray-500 hover:text-white hover:border-white/30 transition-all"
+            >
+              + Category
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ── Add Idea Form ── */}
+      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6 mb-4">
         <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">Add New Idea</p>
         <div className="flex flex-col gap-3">
           <input
@@ -465,6 +698,18 @@ function IdeasBankTab() {
             rows={2}
             className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white resize-none focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
           />
+          {categories.length > 0 && (
+            <select
+              value={newCatId}
+              onChange={(e) => setNewCatId(e.target.value)}
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors [color-scheme:dark]"
+            >
+              <option value="">No category</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          )}
           <button
             onClick={addIdea}
             disabled={!title.trim()}
@@ -475,21 +720,28 @@ function IdeasBankTab() {
         </div>
       </div>
 
+      {/* ── Ideas List ── */}
       <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
         <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">
-          Saved Ideas ({ideas.length})
+          {selectedCat === null
+            ? `All Ideas (${ideas.length})`
+            : selectedCat === "none"
+              ? `Uncategorized (${visibleIdeas.length})`
+              : `${categories.find((c) => c.id === selectedCat)?.name ?? ""} (${visibleIdeas.length})`}
         </p>
 
-        {ideas.length === 0 ? (
+        {visibleIdeas.length === 0 ? (
           <div className="text-center py-12">
             <p className="text-4xl mb-3">💡</p>
-            <p className="text-gray-500 text-sm">Your ideas bank is empty.</p>
-            <p className="text-gray-600 text-xs mt-1">Add your first idea above.</p>
+            <p className="text-gray-500 text-sm">No ideas here yet.</p>
+            <p className="text-gray-600 text-xs mt-1">Add one above.</p>
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            {ideas.map((idea) =>
-              editingId === idea.id ? (
+            {visibleIdeas.map((idea) => {
+              const catEntry = idea.categoryId ? catMap[idea.categoryId] : null;
+              const color = catEntry ? getCatColor(catEntry.colorIdx) : null;
+              return editingId === idea.id ? (
                 <div key={idea.id} className="bg-white/5 border border-purple-500/40 rounded-2xl p-4">
                   <div className="flex flex-col gap-2 mb-3">
                     <input
@@ -504,20 +756,20 @@ function IdeasBankTab() {
                       rows={2}
                       className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white resize-none focus:outline-none focus:border-purple-500"
                     />
+                    <select
+                      value={editCatId}
+                      onChange={(e) => setEditCatId(e.target.value)}
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 [color-scheme:dark]"
+                    >
+                      <option value="">No category</option>
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
                   </div>
                   <div className="flex gap-2 justify-end">
-                    <button
-                      onClick={() => setEditingId(null)}
-                      className="text-xs text-gray-500 hover:text-white px-3 py-1.5 transition-colors"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      onClick={() => saveEdit(idea.id)}
-                      className="text-xs bg-purple-600 hover:bg-purple-500 text-white px-4 py-1.5 rounded-lg transition-colors"
-                    >
-                      Save
-                    </button>
+                    <button onClick={() => setEditingId(null)} className="text-xs text-gray-500 hover:text-white px-3 py-1.5 transition-colors">Cancel</button>
+                    <button onClick={() => saveEdit(idea.id)} className="text-xs bg-purple-600 hover:bg-purple-500 text-white px-4 py-1.5 rounded-lg transition-colors">Save</button>
                   </div>
                 </div>
               ) : (
@@ -530,24 +782,20 @@ function IdeasBankTab() {
                     {idea.details && (
                       <p className="text-xs text-gray-500 mt-1 leading-relaxed">{idea.details}</p>
                     )}
+                    {catEntry && color && (
+                      <span className={`inline-flex items-center gap-1 mt-2 px-2 py-0.5 rounded-lg text-xs border ${color.bg} ${color.border} ${color.text}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${color.dot}`} />
+                        {catEntry.name}
+                      </span>
+                    )}
                   </div>
                   <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button
-                      onClick={() => startEdit(idea)}
-                      className="text-xs text-gray-500 hover:text-cyan-400 px-2 py-1 rounded-lg hover:bg-cyan-400/10 transition-all"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => deleteIdea(idea.id)}
-                      className="text-xs text-gray-500 hover:text-red-400 px-2 py-1 rounded-lg hover:bg-red-400/10 transition-all"
-                    >
-                      Delete
-                    </button>
+                    <button onClick={() => startEdit(idea)} className="text-xs text-gray-500 hover:text-cyan-400 px-2 py-1 rounded-lg hover:bg-cyan-400/10 transition-all">Edit</button>
+                    <button onClick={() => deleteIdea(idea.id)} className="text-xs text-gray-500 hover:text-red-400 px-2 py-1 rounded-lg hover:bg-red-400/10 transition-all">Delete</button>
                   </div>
                 </div>
-              ),
-            )}
+              );
+            })}
           </div>
         )}
       </div>

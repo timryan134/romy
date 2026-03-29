@@ -4,6 +4,16 @@
 
 pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
 
+## Fulfillment Tank App
+
+Dark, modern single-page React app for tracking intimacy/fulfillment levels. Two tabs:
+- **Tracker**: Visual tank + line chart, 7 event types, -8/day decay, history table with CRUD
+- **Ideas Bank**: Idea cards with categories — category filter pills, inline category CRUD (create, rename, delete), idea-to-category assignment, colored badges
+
+Auth: passphrase-based ("mango"), stored as `APP_PASSPHRASE` env var, POST /api/auth/login
+DB tables: `entries`, `categories`, `ideas` (with `category_id` FK column)
+API routes: `/api/entries`, `/api/ideas`, `/api/categories` (all authenticated, userId="shared")
+
 ## Stack
 
 - **Monorepo tool**: pnpm workspaces

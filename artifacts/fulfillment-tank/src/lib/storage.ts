@@ -85,6 +85,13 @@ export interface Idea {
   id: string;
   title: string;
   details?: string;
+  categoryId?: string | null;
+  createdAt: number;
+}
+
+export interface IdeaCategory {
+  id: string;
+  name: string;
   createdAt: number;
 }
 

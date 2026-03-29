@@ -13,11 +13,22 @@ export const entriesTable = pgTable("entries", {
 export type Entry = typeof entriesTable.$inferSelect;
 export type InsertEntry = typeof entriesTable.$inferInsert;
 
+export const categoriesTable = pgTable("categories", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  name: text("name").notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+});
+
+export type Category = typeof categoriesTable.$inferSelect;
+export type InsertCategory = typeof categoriesTable.$inferInsert;
+
 export const ideasTable = pgTable("ideas", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
   title: text("title").notNull(),
   details: text("details"),
+  categoryId: text("category_id"),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
 });
 
