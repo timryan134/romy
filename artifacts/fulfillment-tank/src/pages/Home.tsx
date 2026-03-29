@@ -126,6 +126,16 @@ const api = {
     });
     if (!res.ok) throw new Error("Failed to delete category");
   },
+  async markIdeaUsed(ideaId: string, entryDate: string): Promise<Idea> {
+    const res = await fetch(`/api/ideas/${ideaId}/use`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ entryDate }),
+    });
+    if (!res.ok) throw new Error("Failed to mark idea used");
+    return res.json();
+  },
 };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -275,14 +285,19 @@ function EditModal({
   const [eventType, setEventType] = useState<EventType>(entry.eventType);
   const [note, setNote] = useState(entry.note || "");
   const [showPicker, setShowPicker] = useState(false);
+  const [pickedIdeaId, setPickedIdeaId] = useState<string | null>(null);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const def = EVENT_TYPES[eventType];
+    if (pickedIdeaId) {
+      api.markIdeaUsed(pickedIdeaId, entry.date).catch(() => {});
+    }
     onSave({ ...entry, eventType, label: def.label, value: def.value, note: note.trim() || undefined });
   };
 
   const pickIdea = (idea: Idea) => {
     setNote(idea.title + (idea.details ? ` — ${idea.details}` : ""));
+    setPickedIdeaId(idea.id);
     setShowPicker(false);
   };
 
@@ -552,12 +567,20 @@ function IdeasBankTab() {
 
   // ── Filtering ──────────────────────────────────────────────────────────────
 
+  const usedIdeas = [...ideas].filter((i) => i.usedAt).sort((a, b) => (b.usedAt ?? 0) - (a.usedAt ?? 0));
+
   const visibleIdeas =
     selectedCat === null
       ? ideas
       : selectedCat === "none"
         ? ideas.filter((i) => !i.categoryId)
-        : ideas.filter((i) => i.categoryId === selectedCat);
+        : selectedCat === "used"
+          ? usedIdeas
+          : ideas.filter((i) => i.categoryId === selectedCat);
+
+  function fmtUsedDate(ts: number): string {
+    return new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  }
 
   const catMap = Object.fromEntries(categories.map((c, i) => [c.id, { ...c, colorIdx: i }]));
 
@@ -581,6 +604,21 @@ function IdeasBankTab() {
           >
             All ({ideas.length})
           </button>
+
+          {/* Recently Used */}
+          {usedIdeas.length > 0 && (
+            <button
+              onClick={() => setSelectedCat("used")}
+              className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all flex items-center gap-1.5 ${
+                selectedCat === "used"
+                  ? "bg-amber-500/20 border-amber-500/40 text-amber-300"
+                  : "bg-white/3 border-white/10 text-gray-400 hover:text-white hover:border-white/20"
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 opacity-80" />
+              Recently Used ({usedIdeas.length})
+            </button>
+          )}
 
           {/* Uncategorized */}
           {ideas.some((i) => !i.categoryId) && (
@@ -727,7 +765,9 @@ function IdeasBankTab() {
             ? `All Ideas (${ideas.length})`
             : selectedCat === "none"
               ? `Uncategorized (${visibleIdeas.length})`
-              : `${categories.find((c) => c.id === selectedCat)?.name ?? ""} (${visibleIdeas.length})`}
+              : selectedCat === "used"
+                ? `Recently Used (${visibleIdeas.length})`
+                : `${categories.find((c) => c.id === selectedCat)?.name ?? ""} (${visibleIdeas.length})`}
         </p>
 
         {visibleIdeas.length === 0 ? (
@@ -782,12 +822,19 @@ function IdeasBankTab() {
                     {idea.details && (
                       <p className="text-xs text-gray-500 mt-1 leading-relaxed">{idea.details}</p>
                     )}
-                    {catEntry && color && (
-                      <span className={`inline-flex items-center gap-1 mt-2 px-2 py-0.5 rounded-lg text-xs border ${color.bg} ${color.border} ${color.text}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${color.dot}`} />
-                        {catEntry.name}
-                      </span>
-                    )}
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {catEntry && color && (
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border ${color.bg} ${color.border} ${color.text}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${color.dot}`} />
+                          {catEntry.name}
+                        </span>
+                      )}
+                      {idea.usedAt && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border bg-amber-500/10 border-amber-500/25 text-amber-400">
+                          ✓ Used {fmtUsedDate(idea.usedAt)}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                     <button onClick={() => startEdit(idea)} className="text-xs text-gray-500 hover:text-cyan-400 px-2 py-1 rounded-lg hover:bg-cyan-400/10 transition-all">Edit</button>
@@ -817,6 +864,7 @@ export default function Home() {
   const [noteInput, setNoteInput] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
   const [showIdeaPicker, setShowIdeaPicker] = useState(false);
+  const [pickedIdeaId, setPickedIdeaId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -855,6 +903,11 @@ export default function Home() {
     setEntries(next);
     setHistory(calculateHistory(next));
     setNoteInput("");
+    if (pickedIdeaId) {
+      const updatedIdea = await api.markIdeaUsed(pickedIdeaId, entry.date).catch(() => null);
+      if (updatedIdea) setIdeas((prev) => prev.map((i) => (i.id === updatedIdea.id ? updatedIdea : i)));
+      setPickedIdeaId(null);
+    }
   };
 
   const deleteEntry = async (id: string) => {
@@ -881,6 +934,7 @@ export default function Home() {
 
   const pickIdea = (idea: Idea) => {
     setNoteInput(idea.title + (idea.details ? ` — ${idea.details}` : ""));
+    setPickedIdeaId(idea.id);
     setShowIdeaPicker(false);
   };
 

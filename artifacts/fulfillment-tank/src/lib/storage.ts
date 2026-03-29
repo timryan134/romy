@@ -86,6 +86,7 @@ export interface Idea {
   title: string;
   details?: string;
   categoryId?: string | null;
+  usedAt?: number | null;
   createdAt: number;
 }
 
