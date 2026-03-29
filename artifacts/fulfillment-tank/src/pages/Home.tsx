@@ -203,6 +203,43 @@ function renderStoryBody(body: string, base: string): ReactNode {
   return <>{nodes}</>;
 }
 
+type StoryBlock =
+  | { id: string; type: "text"; content: string }
+  | { id: string; type: "image"; objectPath: string };
+
+function parseBodyToBlocks(body: string): StoryBlock[] {
+  const segments = body.split(/(\[image:\/objects\/[^\]]+\])/);
+  const blocks: StoryBlock[] = [];
+  for (const seg of segments) {
+    const m = seg.match(/^\[image:(\/objects\/[^\]]+)\]$/);
+    if (m) {
+      blocks.push({ id: generateId(), type: "image", objectPath: m[1] });
+    } else {
+      blocks.push({ id: generateId(), type: "text", content: seg.replace(/^\n+|\n+$/g, "") });
+    }
+  }
+  const filtered = blocks.filter((b, i) => {
+    if (b.type === "text" && b.content === "") {
+      const prev = blocks[i - 1];
+      const next = blocks[i + 1];
+      if (prev?.type === "image" || next?.type === "image") return false;
+    }
+    return true;
+  });
+  if (filtered.length === 0) return [{ id: generateId(), type: "text", content: "" }];
+  if (filtered[0].type === "image") filtered.unshift({ id: generateId(), type: "text", content: "" });
+  if (filtered[filtered.length - 1].type === "image") filtered.push({ id: generateId(), type: "text", content: "" });
+  return filtered;
+}
+
+function serializeBlocksToBody(blocks: StoryBlock[]): string {
+  return blocks
+    .map((b) => (b.type === "image" ? `[image:${b.objectPath}]` : b.content))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function formatShort(dateStr: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("en-US", {
@@ -1063,7 +1100,6 @@ function StoriesTab() {
   const [showForm, setShowForm] = useState(false);
   const [formTitle, setFormTitle] = useState("");
   const [formDescription, setFormDescription] = useState("");
-  const [formBody, setFormBody] = useState("");
   const [formCatId, setFormCatId] = useState("");
 
   // inline category management
@@ -1073,9 +1109,46 @@ function StoriesTab() {
   const [editCatName, setEditCatName] = useState("");
 
   const BASE = import.meta.env.BASE_URL;
+
+  // block editor
+  const [blocks, setBlocks] = useState<StoryBlock[]>([{ id: generateId(), type: "text", content: "" }]);
+  const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
-  const bodyTextareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const imageInsertAfterRef = useRef<number>(-1);
+
+  function updateBlockContent(idx: number, content: string) {
+    setBlocks((prev) => prev.map((b, i) => i === idx && b.type === "text" ? { ...b, content } : b));
+  }
+
+  function removeBlock(idx: number) {
+    setBlocks((prev) => {
+      const next = prev.filter((_, i) => i !== idx);
+      if (next.length === 0) return [{ id: generateId(), type: "text", content: "" }];
+      if (next[0].type === "image") next.unshift({ id: generateId(), type: "text", content: "" });
+      if (next[next.length - 1].type === "image") next.push({ id: generateId(), type: "text", content: "" });
+      return next;
+    });
+  }
+
+  function handleDrop(targetIdx: number) {
+    if (draggedIdx === null || draggedIdx === targetIdx) return;
+    setBlocks((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(draggedIdx, 1);
+      const insertAt = draggedIdx < targetIdx ? targetIdx - 1 : targetIdx;
+      next.splice(insertAt, 0, moved);
+      return next;
+    });
+    setDraggedIdx(null);
+    setDragOverIdx(null);
+  }
+
+  function triggerImageUpload(insertAfterIdx: number) {
+    imageInsertAfterRef.current = insertAfterIdx;
+    fileInputRef.current?.click();
+  }
 
   async function uploadImage(file: File) {
     if (!file.type.startsWith("image/")) return;
@@ -1089,24 +1162,16 @@ function StoriesTab() {
       });
       if (!metaRes.ok) throw new Error("Failed to get upload URL");
       const { uploadURL, objectPath } = await metaRes.json();
-      const putRes = await fetch(uploadURL, {
-        method: "PUT",
-        body: file,
-        headers: { "Content-Type": file.type },
-      });
+      const putRes = await fetch(uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
       if (!putRes.ok) throw new Error("Upload failed");
-      const marker = `[image:${objectPath}]`;
-      const ta = bodyTextareaRef.current;
-      if (ta) {
-        const start = ta.selectionStart ?? ta.value.length;
-        const before = ta.value.slice(0, start);
-        const after = ta.value.slice(start);
-        const prefix = before.length > 0 && !before.endsWith("\n") ? "\n" : "";
-        const suffix = after.length > 0 && !after.startsWith("\n") ? "\n" : "";
-        setFormBody(before + prefix + marker + suffix + after);
-      } else {
-        setFormBody((prev) => prev + "\n" + marker + "\n");
-      }
+      const insertAfter = imageInsertAfterRef.current;
+      setBlocks((prev) => {
+        const next = [...prev];
+        const imgBlock: StoryBlock = { id: generateId(), type: "image", objectPath };
+        const textBlock: StoryBlock = { id: generateId(), type: "text", content: "" };
+        next.splice(insertAfter + 1, 0, imgBlock, textBlock);
+        return next;
+      });
     } catch {
     } finally {
       setIsUploadingImage(false);
@@ -1144,7 +1209,7 @@ function StoriesTab() {
     setEditing(null);
     setFormTitle("");
     setFormDescription("");
-    setFormBody("");
+    setBlocks([{ id: generateId(), type: "text", content: "" }]);
     setFormCatId("");
     setShowForm(true);
   }
@@ -1153,20 +1218,21 @@ function StoriesTab() {
     setEditing(story);
     setFormTitle(story.title);
     setFormDescription(story.description ?? "");
-    setFormBody(story.body);
+    setBlocks(parseBodyToBlocks(story.body));
     setFormCatId(story.categoryId ?? "");
     setReading(null);
     setShowForm(true);
   }
 
   async function saveStory() {
-    if (!formTitle.trim() || !formBody.trim()) return;
+    const body = serializeBlocksToBody(blocks);
+    if (!formTitle.trim() || !body) return;
     if (editing) {
       const res = await fetch(`${BASE}api/stories/${editing.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ title: formTitle.trim(), description: formDescription.trim() || null, body: formBody.trim(), categoryId: formCatId || null }),
+        body: JSON.stringify({ title: formTitle.trim(), description: formDescription.trim() || null, body, categoryId: formCatId || null }),
       });
       if (res.ok) {
         const updated = await res.json();
@@ -1177,7 +1243,7 @@ function StoriesTab() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ id: generateId(), title: formTitle.trim(), description: formDescription.trim() || null, body: formBody.trim(), categoryId: formCatId || null, createdAt: Date.now() }),
+        body: JSON.stringify({ id: generateId(), title: formTitle.trim(), description: formDescription.trim() || null, body, categoryId: formCatId || null, createdAt: Date.now() }),
       });
       if (res.ok) {
         const created = await res.json();
@@ -1312,40 +1378,128 @@ function StoriesTab() {
                 ))}
               </select>
             )}
-            <div className="relative">
-              <textarea
-                ref={bodyTextareaRef}
-                value={formBody}
-                onChange={(e) => setFormBody(e.target.value)}
-                placeholder="Write your story here…"
-                rows={16}
-                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-y focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-relaxed"
-              />
-              <div className="absolute top-2 right-2">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadImage(f); }}
-                />
+            {/* hidden file input for image uploads */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadImage(f); }}
+            />
+
+            {/* Block editor */}
+            <div className="flex flex-col">
+              {blocks.map((block, idx) => (
+                <div key={block.id}>
+                  {/* Insert-image button between blocks (shown above each block after idx 0) */}
+                  {idx > 0 && (
+                    <div className="flex items-center gap-2 my-1 group/ins">
+                      <div className="flex-1 h-px bg-white/5 group-hover/ins:bg-purple-500/30 transition-colors" />
+                      <button
+                        type="button"
+                        onClick={() => triggerImageUpload(idx - 1)}
+                        disabled={isUploadingImage}
+                        className="flex items-center gap-1 px-2.5 py-1 text-xs text-gray-600 hover:text-purple-400 bg-transparent hover:bg-purple-500/10 rounded-lg transition-all opacity-0 group-hover/ins:opacity-100 disabled:opacity-30"
+                      >
+                        <span>🖼</span> insert image
+                      </button>
+                      <div className="flex-1 h-px bg-white/5 group-hover/ins:bg-purple-500/30 transition-colors" />
+                    </div>
+                  )}
+
+                  {/* Block card */}
+                  <div
+                    draggable
+                    onDragStart={() => setDraggedIdx(idx)}
+                    onDragOver={(e) => { e.preventDefault(); setDragOverIdx(idx); }}
+                    onDrop={() => handleDrop(idx)}
+                    onDragEnd={() => { setDraggedIdx(null); setDragOverIdx(null); }}
+                    className={`group/block flex items-start gap-2 rounded-xl transition-all ${draggedIdx === idx ? "opacity-30" : ""} ${dragOverIdx === idx && draggedIdx !== idx ? "ring-2 ring-purple-500/60 ring-offset-1 ring-offset-[#0e1220]" : ""}`}
+                  >
+                    {/* Drag handle */}
+                    <div
+                      className="mt-3 flex flex-col gap-0.5 px-1 py-2 cursor-grab active:cursor-grabbing text-gray-700 hover:text-gray-400 transition-colors opacity-0 group-hover/block:opacity-100 shrink-0"
+                      title="Drag to reorder"
+                    >
+                      <span className="block w-3.5 h-px bg-current" />
+                      <span className="block w-3.5 h-px bg-current mt-1" />
+                      <span className="block w-3.5 h-px bg-current mt-1" />
+                    </div>
+
+                    {/* Block content */}
+                    {block.type === "text" ? (
+                      <textarea
+                        value={block.content}
+                        onChange={(e) => {
+                          updateBlockContent(idx, e.target.value);
+                          const ta = e.target;
+                          ta.style.height = "auto";
+                          ta.style.height = `${ta.scrollHeight}px`;
+                        }}
+                        onFocus={(e) => {
+                          const ta = e.target;
+                          ta.style.height = "auto";
+                          ta.style.height = `${ta.scrollHeight}px`;
+                        }}
+                        placeholder={idx === 0 ? "Write your story here…" : "Continue writing…"}
+                        rows={4}
+                        className="flex-1 min-h-[96px] bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-none overflow-hidden focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-relaxed"
+                      />
+                    ) : (
+                      <div className="flex-1 relative rounded-xl overflow-hidden border border-white/10 bg-black/20">
+                        <img
+                          src={`${BASE}api/storage${block.objectPath}`}
+                          alt="story image"
+                          className="w-full max-h-96 object-contain"
+                          loading="lazy"
+                        />
+                        <div className="absolute top-2 right-2 flex gap-1.5 opacity-0 group-hover/block:opacity-100 transition-opacity">
+                          <button
+                            type="button"
+                            onClick={() => removeBlock(idx)}
+                            className="flex items-center gap-1 px-2 py-1 text-xs bg-black/70 text-red-400 hover:text-red-300 rounded-lg border border-red-500/30 hover:border-red-400/50 transition-all"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Remove text block */}
+                    {block.type === "text" && blocks.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeBlock(idx)}
+                        className="mt-3 shrink-0 w-6 h-6 flex items-center justify-center text-gray-700 hover:text-red-400 rounded transition-colors opacity-0 group-hover/block:opacity-100 text-xs"
+                        title="Remove text block"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+
+              {/* Add image at the very end */}
+              <div className="flex items-center gap-2 mt-2 group/ins">
+                <div className="flex-1 h-px bg-white/5 group-hover/ins:bg-purple-500/30 transition-colors" />
                 <button
                   type="button"
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => triggerImageUpload(blocks.length - 1)}
                   disabled={isUploadingImage}
-                  title="Insert image"
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-gray-500 hover:text-purple-400 bg-white/3 hover:bg-purple-500/10 border border-white/8 hover:border-purple-500/30 rounded-lg transition-all disabled:opacity-40"
                 >
                   {isUploadingImage ? (
-                    <span className="animate-spin text-base">⟳</span>
+                    <><span className="animate-spin inline-block">⟳</span> Uploading…</>
                   ) : (
-                    <span className="text-base">🖼</span>
+                    <><span>🖼</span> Add image</>
                   )}
-                  {isUploadingImage ? "Uploading…" : "Image"}
                 </button>
+                <div className="flex-1 h-px bg-white/5 group-hover/ins:bg-purple-500/30 transition-colors" />
               </div>
             </div>
-            <div className="flex gap-3 justify-end">
+
+            <div className="flex gap-3 justify-end pt-2">
               <button
                 onClick={() => { setShowForm(false); setEditing(null); }}
                 className="text-sm text-gray-500 hover:text-white px-4 py-2 transition-colors"
@@ -1354,7 +1508,7 @@ function StoriesTab() {
               </button>
               <button
                 onClick={saveStory}
-                disabled={!formTitle.trim() || !formBody.trim()}
+                disabled={!formTitle.trim() || !serializeBlocksToBody(blocks)}
                 className="px-6 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-medium transition-colors"
               >
                 {editing ? "Save Changes" : "Publish Story"}
