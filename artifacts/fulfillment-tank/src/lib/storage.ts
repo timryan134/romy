@@ -103,7 +103,7 @@ export function saveIdeas(ideas: Idea[]): void {
   localStorage.setItem(IDEAS_STORAGE_KEY, JSON.stringify(ideas));
 }
 
-export const DECAY_PER_DAY = 12;
+export const DECAY_PER_DAY = 8;
 export const INITIAL_LEVEL = 50;
 export const STORAGE_KEY = "fulfillment_tank_entries";
 
