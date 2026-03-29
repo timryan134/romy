@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
 import { useAuth } from "@/lib/useAuth";
 import {
   LogEntry,
@@ -164,6 +164,43 @@ function timeSinceDate(dateStr: string): string {
   const remDays = diffDays - months * 30;
   if (remDays === 0) return `${months} month${months > 1 ? "s" : ""} ago`;
   return `${months} month${months > 1 ? "s" : ""} ${remDays} day${remDays > 1 ? "s" : ""} ago`;
+}
+
+const IMAGE_MARKER_RE = /^\[image:(\/objects\/[^\]]+)\]$/;
+
+function renderStoryBody(body: string, base: string): ReactNode {
+  const lines = body.split("\n");
+  const nodes: ReactNode[] = [];
+  let textBuffer: string[] = [];
+
+  function flushText() {
+    if (textBuffer.length === 0) return;
+    nodes.push(
+      <span key={nodes.length} className="whitespace-pre-wrap">{textBuffer.join("\n")}</span>
+    );
+    textBuffer = [];
+  }
+
+  for (const line of lines) {
+    const m = line.match(IMAGE_MARKER_RE);
+    if (m) {
+      flushText();
+      const src = `${base}api/storage${m[1]}`;
+      nodes.push(
+        <img
+          key={nodes.length}
+          src={src}
+          alt="story image"
+          className="max-w-full rounded-xl my-4 border border-white/10"
+          loading="lazy"
+        />
+      );
+    } else {
+      textBuffer.push(line);
+    }
+  }
+  flushText();
+  return <>{nodes}</>;
 }
 
 function formatShort(dateStr: string): string {
@@ -1036,6 +1073,46 @@ function StoriesTab() {
   const [editCatName, setEditCatName] = useState("");
 
   const BASE = import.meta.env.BASE_URL;
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const bodyTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  async function uploadImage(file: File) {
+    if (!file.type.startsWith("image/")) return;
+    setIsUploadingImage(true);
+    try {
+      const metaRes = await fetch(`${BASE}api/storage/uploads/request-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
+      });
+      if (!metaRes.ok) throw new Error("Failed to get upload URL");
+      const { uploadURL, objectPath } = await metaRes.json();
+      const putRes = await fetch(uploadURL, {
+        method: "PUT",
+        body: file,
+        headers: { "Content-Type": file.type },
+      });
+      if (!putRes.ok) throw new Error("Upload failed");
+      const marker = `[image:${objectPath}]`;
+      const ta = bodyTextareaRef.current;
+      if (ta) {
+        const start = ta.selectionStart ?? ta.value.length;
+        const before = ta.value.slice(0, start);
+        const after = ta.value.slice(start);
+        const prefix = before.length > 0 && !before.endsWith("\n") ? "\n" : "";
+        const suffix = after.length > 0 && !after.startsWith("\n") ? "\n" : "";
+        setFormBody(before + prefix + marker + suffix + after);
+      } else {
+        setFormBody((prev) => prev + "\n" + marker + "\n");
+      }
+    } catch {
+    } finally {
+      setIsUploadingImage(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
 
   const load = useCallback(async () => {
     const [sRes, cRes] = await Promise.all([
@@ -1182,7 +1259,9 @@ function StoriesTab() {
           {reading.description && (
             <p className="text-gray-400 text-sm italic mb-6 leading-relaxed">{reading.description}</p>
           )}
-          <div className="text-gray-300 text-sm leading-relaxed whitespace-pre-wrap">{reading.body}</div>
+          <div className="text-gray-300 text-sm leading-relaxed">
+            {renderStoryBody(reading.body, BASE)}
+          </div>
           <p className="text-xs text-gray-600 mt-8">
             Written {formatDate(new Date(reading.createdAt).toISOString().slice(0, 10))}
             {reading.updatedAt ? ` · edited ${formatDate(new Date(reading.updatedAt).toISOString().slice(0, 10))}` : ""}
@@ -1233,13 +1312,39 @@ function StoriesTab() {
                 ))}
               </select>
             )}
-            <textarea
-              value={formBody}
-              onChange={(e) => setFormBody(e.target.value)}
-              placeholder="Write your story here…"
-              rows={16}
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-y focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-relaxed"
-            />
+            <div className="relative">
+              <textarea
+                ref={bodyTextareaRef}
+                value={formBody}
+                onChange={(e) => setFormBody(e.target.value)}
+                placeholder="Write your story here…"
+                rows={16}
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-y focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-relaxed"
+              />
+              <div className="absolute top-2 right-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadImage(f); }}
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isUploadingImage}
+                  title="Insert image"
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isUploadingImage ? (
+                    <span className="animate-spin text-base">⟳</span>
+                  ) : (
+                    <span className="text-base">🖼</span>
+                  )}
+                  {isUploadingImage ? "Uploading…" : "Image"}
+                </button>
+              </div>
+            </div>
             <div className="flex gap-3 justify-end">
               <button
                 onClick={() => { setShowForm(false); setEditing(null); }}

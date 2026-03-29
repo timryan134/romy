@@ -14,6 +14,7 @@ Dark, modern single-page React app for tracking intimacy/fulfillment levels. Thr
 Auth: passphrase-based ("mango"), stored as `APP_PASSPHRASE` env var, POST /api/auth/login
 DB tables: `entries`, `categories`, `ideas`, `story_categories`, `stories`
 API routes: `/api/entries`, `/api/ideas`, `/api/categories`, `/api/stories`, `/api/story-categories` (all authenticated, userId="shared")
+Object storage: GCS bucket via Replit App Storage. `/api/storage/uploads/request-url` (POST presigned URL), `/api/storage/objects/*` (serve). Stories support `[image:/objects/uploads/xxx]` markers rendered as `<img>` in reader view.
 
 ## Stack
 
