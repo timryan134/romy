@@ -1007,7 +1007,8 @@ export default function Home() {
     setHistory(calculateHistory(next));
     setNoteInput("");
     if (pickedIdea) {
-      setIdeas((prev) => prev.map((i) => (i.id === pickedIdea.id ? { ...i, usedAt: Date.now() } : i)));
+      const usedAt = new Date(selectedDate + "T12:00:00").getTime();
+      setIdeas((prev) => prev.map((i) => (i.id === pickedIdea.id ? { ...i, usedAt } : i)));
       setPickedIdea(null);
     }
   };

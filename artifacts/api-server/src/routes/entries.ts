@@ -20,7 +20,8 @@ router.post("/entries", async (req, res) => {
     .values({ id, userId, date, eventType, label, value, note: note ?? null, ideaId: ideaId ?? null })
     .returning();
   if (ideaId) {
-    await db.update(ideasTable).set({ usedAt: Date.now() }).where(and(eq(ideasTable.id, ideaId), eq(ideasTable.userId, userId)));
+    const usedAt = new Date(date + "T12:00:00").getTime();
+    await db.update(ideasTable).set({ usedAt }).where(and(eq(ideasTable.id, ideaId), eq(ideasTable.userId, userId)));
   }
   res.status(201).json(entry);
 });
@@ -37,7 +38,8 @@ router.put("/entries/:id", async (req, res) => {
     .returning();
   if (!entry) { res.status(404).json({ error: "Not found" }); return; }
   if (ideaId) {
-    await db.update(ideasTable).set({ usedAt: Date.now() }).where(and(eq(ideasTable.id, ideaId), eq(ideasTable.userId, userId)));
+    const usedAt = new Date(date + "T12:00:00").getTime();
+    await db.update(ideasTable).set({ usedAt }).where(and(eq(ideasTable.id, ideaId), eq(ideasTable.userId, userId)));
   }
   res.json(entry);
 });
