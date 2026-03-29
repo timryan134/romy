@@ -8,11 +8,13 @@ export interface LogEntry {
 }
 
 export type EventType =
+  | "extreme"
   | "intense"
   | "good"
   | "low"
-  | "rejection"
-  | "none";
+  | "none"
+  | "softmiss"
+  | "rejection";
 
 export interface DayRecord {
   date: string;
@@ -24,12 +26,59 @@ export interface DayRecord {
 
 export type TankStatus = "Satisfied" | "Stable" | "Low" | "Empty";
 
-export const EVENT_TYPES: Record<EventType, { label: string; value: number; color: string }> = {
-  intense: { label: "Intense / Very Passionate / Mutual / Novel", value: 50, color: "#a855f7" },
-  good: { label: "Good Mutual", value: 30, color: "#22d3ee" },
-  low: { label: "Low Connection / Solo / Weak", value: 10, color: "#6366f1" },
-  rejection: { label: "Rejection / Bad Disconnect", value: -20, color: "#ef4444" },
-  none: { label: "No Intimacy Day", value: 0, color: "#6b7280" },
+export const EVENT_TYPES: Record<
+  EventType,
+  { label: string; description: string; value: number; color: string; short: string }
+> = {
+  extreme: {
+    label: "Extreme / Peak / Highly Novel Experience",
+    description: "Extremely intense, highly novel, especially memorable, or \"next-level\" shared experiences. Real life experiences.",
+    value: 100,
+    color: "#f0abfc",
+    short: "Extreme",
+  },
+  intense: {
+    label: "Intense / Very Passionate / Mutual / Novel",
+    description: "Passionate, extremely connective sex, or novel experiences, or fantasy nights.",
+    value: 50,
+    color: "#a855f7",
+    short: "Intense",
+  },
+  good: {
+    label: "Good Mutual",
+    description: "Mutual, connective sex.",
+    value: 30,
+    color: "#22d3ee",
+    short: "Good",
+  },
+  low: {
+    label: "Low Connection / Solo / Weak",
+    description: "Solo release, or lower-impact experiences.",
+    value: 10,
+    color: "#6366f1",
+    short: "Low",
+  },
+  none: {
+    label: "No Intimacy Day",
+    description: "Use for neutral days with no intimacy event.",
+    value: 0,
+    color: "#6b7280",
+    short: "None",
+  },
+  softmiss: {
+    label: "Soft Miss / Mismatch",
+    description: "Missed connection without major emotional damage, like one person being tired or it just not lining up.",
+    value: -10,
+    color: "#fb923c",
+    short: "Soft Miss",
+  },
+  rejection: {
+    label: "Rejection / Disconnect",
+    description: "Emotionally negative, distancing, or painful disconnect experiences.",
+    value: -30,
+    color: "#ef4444",
+    short: "Rejection",
+  },
 };
 
 export const DECAY_PER_DAY = 12;

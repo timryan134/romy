@@ -380,13 +380,16 @@ export default function Home() {
                   <button
                     key={key}
                     onClick={() => addEntry(key)}
-                    className="flex items-center justify-between px-4 py-3 rounded-xl border border-white/8 bg-white/3 hover:bg-white/8 hover:border-white/15 transition-all text-left group"
+                    className="flex items-start justify-between px-4 py-3 rounded-xl border border-white/8 bg-white/3 hover:bg-white/8 hover:border-white/15 transition-all text-left group"
                   >
-                    <span className="text-sm text-gray-300 group-hover:text-white transition-colors">
-                      {def.label}
-                    </span>
+                    <div className="flex-1 min-w-0 pr-2">
+                      <p className="text-sm text-gray-200 group-hover:text-white transition-colors font-medium leading-snug">
+                        {def.label}
+                      </p>
+                      <p className="text-xs text-gray-500 mt-0.5 leading-snug">{def.description}</p>
+                    </div>
                     <span
-                      className="text-sm font-bold ml-2 shrink-0"
+                      className="text-sm font-bold shrink-0 mt-0.5"
                       style={{ color: def.color }}
                     >
                       {def.value > 0 ? "+" : ""}
@@ -522,17 +525,9 @@ export default function Home() {
                               <span
                                 key={e.id}
                                 className="text-xs px-1.5 py-0.5 rounded bg-white/5"
-                                style={{ color: EVENT_TYPES[e.eventType].color }}
+                                style={{ color: EVENT_TYPES[e.eventType]?.color ?? "#6b7280" }}
                               >
-                                {e.eventType === "intense"
-                                  ? "Intense"
-                                  : e.eventType === "good"
-                                    ? "Good"
-                                    : e.eventType === "low"
-                                      ? "Low"
-                                      : e.eventType === "rejection"
-                                        ? "Rejection"
-                                        : "None"}
+                                {EVENT_TYPES[e.eventType]?.short ?? e.eventType}
                               </span>
                             ))}
                           </div>
