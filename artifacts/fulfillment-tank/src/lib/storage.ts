@@ -81,6 +81,28 @@ export const EVENT_TYPES: Record<
   },
 };
 
+export interface Idea {
+  id: string;
+  title: string;
+  details?: string;
+  createdAt: number;
+}
+
+export const IDEAS_STORAGE_KEY = "fulfillment_tank_ideas";
+
+export function loadIdeas(): Idea[] {
+  try {
+    const raw = localStorage.getItem(IDEAS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveIdeas(ideas: Idea[]): void {
+  localStorage.setItem(IDEAS_STORAGE_KEY, JSON.stringify(ideas));
+}
+
 export const DECAY_PER_DAY = 12;
 export const INITIAL_LEVEL = 50;
 export const STORAGE_KEY = "fulfillment_tank_entries";
