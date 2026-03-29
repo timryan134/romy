@@ -1025,6 +1025,7 @@ function StoriesTab() {
   const [editing, setEditing] = useState<Story | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [formTitle, setFormTitle] = useState("");
+  const [formDescription, setFormDescription] = useState("");
   const [formBody, setFormBody] = useState("");
   const [formCatId, setFormCatId] = useState("");
 
@@ -1065,6 +1066,7 @@ function StoriesTab() {
   function openNew() {
     setEditing(null);
     setFormTitle("");
+    setFormDescription("");
     setFormBody("");
     setFormCatId("");
     setShowForm(true);
@@ -1073,6 +1075,7 @@ function StoriesTab() {
   function openEdit(story: Story) {
     setEditing(story);
     setFormTitle(story.title);
+    setFormDescription(story.description ?? "");
     setFormBody(story.body);
     setFormCatId(story.categoryId ?? "");
     setReading(null);
@@ -1086,7 +1089,7 @@ function StoriesTab() {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ title: formTitle.trim(), body: formBody.trim(), categoryId: formCatId || null }),
+        body: JSON.stringify({ title: formTitle.trim(), description: formDescription.trim() || null, body: formBody.trim(), categoryId: formCatId || null }),
       });
       if (res.ok) {
         const updated = await res.json();
@@ -1097,7 +1100,7 @@ function StoriesTab() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ id: generateId(), title: formTitle.trim(), body: formBody.trim(), categoryId: formCatId || null, createdAt: Date.now() }),
+        body: JSON.stringify({ id: generateId(), title: formTitle.trim(), description: formDescription.trim() || null, body: formBody.trim(), categoryId: formCatId || null, createdAt: Date.now() }),
       });
       if (res.ok) {
         const created = await res.json();
@@ -1171,10 +1174,13 @@ function StoriesTab() {
             </div>
           </div>
           {catEntry && color && (
-            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border mb-6 ${color.bg} ${color.border} ${color.text}`}>
+            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border mb-4 ${color.bg} ${color.border} ${color.text}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${color.dot}`} />
               {catEntry.name}
             </span>
+          )}
+          {reading.description && (
+            <p className="text-gray-400 text-sm italic mb-6 leading-relaxed">{reading.description}</p>
           )}
           <div className="text-gray-300 text-sm leading-relaxed whitespace-pre-wrap">{reading.body}</div>
           <p className="text-xs text-gray-600 mt-8">
@@ -1207,6 +1213,13 @@ function StoriesTab() {
               onChange={(e) => setFormTitle(e.target.value)}
               placeholder="Story title…"
               className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-base text-white font-medium focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+            />
+            <input
+              type="text"
+              value={formDescription}
+              onChange={(e) => setFormDescription(e.target.value)}
+              placeholder="Short description or tagline (optional)…"
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
             />
             {categories.length > 0 && (
               <select
@@ -1382,7 +1395,7 @@ function StoriesTab() {
                 className="relative bg-[#13182a] border border-white/8 rounded-2xl px-5 py-5 group hover:border-white/15 transition-colors cursor-pointer"
                 onClick={() => setReading(story)}
               >
-                <div className="flex items-start gap-3 mb-2">
+                <div className="flex items-start gap-3 mb-1">
                   <h3 className="text-base font-semibold text-white flex-1 leading-snug">{story.title}</h3>
                   {catEntry && color && (
                     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border shrink-0 ${color.bg} ${color.border} ${color.text}`}>
@@ -1391,6 +1404,9 @@ function StoriesTab() {
                     </span>
                   )}
                 </div>
+                {story.description && (
+                  <p className="text-xs text-gray-400 italic mb-2 leading-relaxed">{story.description}</p>
+                )}
                 <p className="text-sm text-gray-500 leading-relaxed">{preview}</p>
                 <p className="text-xs text-gray-600 mt-3">
                   {formatDate(new Date(story.createdAt).toISOString().slice(0, 10))}

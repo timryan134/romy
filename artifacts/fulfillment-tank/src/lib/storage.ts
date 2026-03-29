@@ -100,6 +100,7 @@ export interface IdeaCategory {
 export interface Story {
   id: string;
   title: string;
+  description?: string | null;
   body: string;
   categoryId?: string | null;
   createdAt: number;

@@ -51,6 +51,7 @@ export const storiesTable = pgTable("stories", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
   title: text("title").notNull(),
+  description: text("description"),
   body: text("body").notNull(),
   categoryId: text("category_id"),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
