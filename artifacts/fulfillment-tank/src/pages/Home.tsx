@@ -149,6 +149,21 @@ function formatDate(dateStr: string): string {
   });
 }
 
+function timeSinceDate(dateStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const past = new Date(y, m - 1, d);
+  const now = new Date();
+  const nowMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.floor((nowMidnight.getTime() - past.getTime()) / 86400000);
+  if (diffDays <= 0) return "Today";
+  if (diffDays === 1) return "1 day ago";
+  if (diffDays < 30) return `${diffDays} days ago`;
+  const months = Math.floor(diffDays / 30);
+  const remDays = diffDays - months * 30;
+  if (remDays === 0) return `${months} month${months > 1 ? "s" : ""} ago`;
+  return `${months} month${months > 1 ? "s" : ""} ${remDays} day${remDays > 1 ? "s" : ""} ago`;
+}
+
 function formatShort(dateStr: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("en-US", {
@@ -706,6 +721,9 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
                           <span className="text-gray-700 text-xs">·</span>
                           <span className="text-xs text-gray-500">{formatDate(entry.date)}</span>
                         </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <span className="text-xs text-gray-500 whitespace-nowrap">{timeSinceDate(entry.date)}</span>
                       </div>
                     </div>
                   );
