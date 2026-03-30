@@ -8,6 +8,7 @@ import {
   IdeaCategory,
   Story,
   StoryCategory,
+  VideoLink,
   EVENT_TYPES,
   generateId,
   todayString,
@@ -1687,11 +1688,282 @@ function StoriesTab() {
   );
 }
 
+// ─── Videos Tab ───────────────────────────────────────────────────────────────
+
+const LINK_GRADIENTS = [
+  "from-purple-700/50 to-blue-700/50",
+  "from-pink-700/50 to-purple-700/50",
+  "from-cyan-700/50 to-teal-700/50",
+  "from-orange-700/50 to-red-700/50",
+  "from-emerald-700/50 to-cyan-700/50",
+  "from-yellow-700/50 to-orange-700/50",
+  "from-blue-700/50 to-indigo-700/50",
+  "from-rose-700/50 to-pink-700/50",
+];
+
+function linkGradient(title: string) {
+  let h = 0;
+  for (let i = 0; i < title.length; i++) h = (h * 31 + title.charCodeAt(i)) & 0xffffffff;
+  return LINK_GRADIENTS[Math.abs(h) % LINK_GRADIENTS.length];
+}
+
+function extractDomain(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+function VideosTab() {
+  const [links, setLinks] = useState<VideoLink[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<VideoLink | null>(null);
+  const [formTitle, setFormTitle] = useState("");
+  const [formUrl, setFormUrl] = useState("");
+  const [formDescription, setFormDescription] = useState("");
+  const [formThumbnailPath, setFormThumbnailPath] = useState<string | null>(null);
+  const [isUploadingThumb, setIsUploadingThumb] = useState(false);
+  const thumbInputRef = useRef<HTMLInputElement>(null);
+
+  const BASE = import.meta.env.BASE_URL;
+
+  const load = useCallback(async () => {
+    const res = await fetch(`${BASE}api/links`, { credentials: "include" });
+    if (res.ok) {
+      const { links: l } = await res.json();
+      setLinks(l.sort((a: VideoLink, b: VideoLink) => b.createdAt - a.createdAt));
+    }
+    setLoading(false);
+  }, [BASE]);
+
+  useEffect(() => { load(); }, [load]);
+
+  function openNew() {
+    setEditing(null);
+    setFormTitle("");
+    setFormUrl("");
+    setFormDescription("");
+    setFormThumbnailPath(null);
+    setShowForm(true);
+  }
+
+  function openEdit(link: VideoLink, e: React.MouseEvent) {
+    e.stopPropagation();
+    setEditing(link);
+    setFormTitle(link.title);
+    setFormUrl(link.url);
+    setFormDescription(link.description ?? "");
+    setFormThumbnailPath(link.thumbnailPath ?? null);
+    setShowForm(true);
+  }
+
+  async function uploadThumbnail(file: File) {
+    if (!file.type.startsWith("image/")) return;
+    setIsUploadingThumb(true);
+    try {
+      const metaRes = await fetch(`${BASE}api/storage/uploads/request-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
+      });
+      if (!metaRes.ok) return;
+      const { uploadURL, objectPath } = await metaRes.json();
+      const put = await fetch(uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
+      if (put.ok) setFormThumbnailPath(objectPath);
+    } finally {
+      setIsUploadingThumb(false);
+      if (thumbInputRef.current) thumbInputRef.current.value = "";
+    }
+  }
+
+  async function save() {
+    if (!formTitle.trim() || !formUrl.trim()) return;
+    const url = formUrl.trim().startsWith("http") ? formUrl.trim() : `https://${formUrl.trim()}`;
+    if (editing) {
+      const res = await fetch(`${BASE}api/links/${editing.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ title: formTitle.trim(), url, description: formDescription.trim() || null, thumbnailPath: formThumbnailPath }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setLinks((prev) => prev.map((l) => l.id === updated.id ? updated : l));
+      }
+    } else {
+      const res = await fetch(`${BASE}api/links`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ id: generateId(), title: formTitle.trim(), url, description: formDescription.trim() || null, thumbnailPath: formThumbnailPath, createdAt: Date.now() }),
+      });
+      if (res.ok) {
+        const created = await res.json();
+        setLinks((prev) => [created, ...prev]);
+      }
+    }
+    setShowForm(false);
+    setEditing(null);
+  }
+
+  async function deleteLink(id: string, e: React.MouseEvent) {
+    e.stopPropagation();
+    await fetch(`${BASE}api/links/${id}`, { method: "DELETE", credentials: "include" });
+    setLinks((prev) => prev.filter((l) => l.id !== id));
+  }
+
+  if (loading) return <div className="text-center py-20 text-gray-600 text-sm">Loading…</div>;
+
+  return (
+    <div>
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h2 className="text-lg font-semibold text-white">Videos & Links</h2>
+          <p className="text-xs text-gray-500 mt-0.5">{links.length} saved {links.length === 1 ? "link" : "links"}</p>
+        </div>
+        <button
+          onClick={openNew}
+          className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-medium transition-colors"
+        >
+          <span>+</span> Add Link
+        </button>
+      </div>
+
+      {/* Add / Edit Form */}
+      {showForm && (
+        <div className="bg-[#13182a] border border-white/10 rounded-2xl p-6 mb-6">
+          <p className="text-xs text-gray-500 uppercase tracking-widest mb-5">
+            {editing ? "Edit Link" : "Add New Link"}
+          </p>
+          <div className="flex flex-col gap-4">
+            <input
+              type="text"
+              value={formTitle}
+              onChange={(e) => setFormTitle(e.target.value)}
+              placeholder="Title…"
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+            />
+            <input
+              type="url"
+              value={formUrl}
+              onChange={(e) => setFormUrl(e.target.value)}
+              placeholder="URL (https://…)"
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 font-mono"
+            />
+            <textarea
+              value={formDescription}
+              onChange={(e) => setFormDescription(e.target.value)}
+              placeholder="Description or notes (optional)…"
+              rows={2}
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-none focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-relaxed"
+            />
+            {/* Thumbnail */}
+            <div className="flex items-center gap-4">
+              <input ref={thumbInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadThumbnail(f); }} />
+              <button
+                type="button"
+                onClick={() => thumbInputRef.current?.click()}
+                disabled={isUploadingThumb}
+                className="flex items-center gap-2 px-3 py-2 text-xs text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl transition-all disabled:opacity-50"
+              >
+                {isUploadingThumb ? <><span className="animate-spin inline-block">⟳</span> Uploading…</> : <><span>🖼</span> {formThumbnailPath ? "Change thumbnail" : "Upload thumbnail"}</>}
+              </button>
+              {formThumbnailPath && (
+                <div className="flex items-center gap-2">
+                  <img src={`${BASE}api/storage${formThumbnailPath}`} alt="" className="w-12 h-8 object-cover rounded-lg border border-white/10" />
+                  <button type="button" onClick={() => setFormThumbnailPath(null)} className="text-xs text-red-400 hover:text-red-300">Remove</button>
+                </div>
+              )}
+            </div>
+            <div className="flex gap-3 justify-end">
+              <button onClick={() => { setShowForm(false); setEditing(null); }} className="text-sm text-gray-500 hover:text-white px-4 py-2 transition-colors">Cancel</button>
+              <button
+                onClick={save}
+                disabled={!formTitle.trim() || !formUrl.trim() || isUploadingThumb}
+                className="px-6 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-medium transition-colors"
+              >
+                {editing ? "Save Changes" : "Add Link"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Link Cards Grid */}
+      {links.length === 0 && !showForm ? (
+        <div className="text-center py-20 text-gray-600">
+          <p className="text-4xl mb-4">🔗</p>
+          <p className="text-sm">No links saved yet.</p>
+          <button onClick={openNew} className="mt-4 text-sm text-purple-400 hover:text-purple-300 transition-colors">Add your first link →</button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {links.map((link) => (
+            <div
+              key={link.id}
+              onClick={() => window.open(link.url, "_blank", "noopener,noreferrer")}
+              className="group relative bg-[#13182a] border border-white/8 rounded-2xl overflow-hidden hover:border-white/20 hover:shadow-lg hover:shadow-black/30 transition-all cursor-pointer"
+            >
+              {/* Thumbnail */}
+              <div className="w-full h-44 overflow-hidden">
+                {link.thumbnailPath ? (
+                  <img
+                    src={`${BASE}api/storage${link.thumbnailPath}`}
+                    alt={link.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    loading="lazy"
+                  />
+                ) : (
+                  <div className={`w-full h-full bg-gradient-to-br ${linkGradient(link.title)} flex items-center justify-center`}>
+                    <span className="text-4xl opacity-40">🔗</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Info */}
+              <div className="px-4 py-3">
+                <h3 className="text-sm font-semibold text-white leading-snug mb-1 line-clamp-2">{link.title}</h3>
+                <p className="text-xs text-purple-400/80 font-mono truncate mb-1">{extractDomain(link.url)}</p>
+                {link.description && (
+                  <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed">{link.description}</p>
+                )}
+              </div>
+
+              {/* Hover action buttons */}
+              <div className="absolute top-2 right-2 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button
+                  onClick={(e) => openEdit(link, e)}
+                  className="px-2 py-1 text-xs bg-black/70 text-gray-300 hover:text-white rounded-lg border border-white/10 hover:border-white/30 backdrop-blur-sm transition-all"
+                >
+                  Edit
+                </button>
+                <button
+                  onClick={(e) => deleteLink(link.id, e)}
+                  className="px-2 py-1 text-xs bg-black/70 text-red-400 hover:text-red-300 rounded-lg border border-red-500/20 hover:border-red-400/50 backdrop-blur-sm transition-all"
+                >
+                  Delete
+                </button>
+              </div>
+
+              {/* External link indicator */}
+              <div className="absolute bottom-2 right-3 text-gray-700 group-hover:text-gray-500 transition-colors text-xs">↗</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Main Home Component ──────────────────────────────────────────────────────
 
 export default function Home() {
   const { isLoading: authLoading, isAuthenticated, login, logout } = useAuth();
-  const [tab, setTab] = useState<"tracker" | "ideas" | "stories">("tracker");
+  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos">("tracker");
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
@@ -1844,7 +2116,7 @@ export default function Home() {
 
         {/* Tab Switcher */}
         <div className="flex gap-1 mb-8 bg-white/5 border border-white/8 rounded-2xl p-1 w-fit">
-          {(["tracker", "ideas", "stories"] as const).map((t) => (
+          {(["tracker", "ideas", "stories", "videos"] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -1854,7 +2126,7 @@ export default function Home() {
                   : "text-gray-400 hover:text-white"
               }`}
             >
-              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : "📖 Stories"}
+              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : "🎬 Videos"}
             </button>
           ))}
         </div>
@@ -2218,6 +2490,7 @@ export default function Home() {
         {/* ── IDEAS BANK TAB ── */}
         {tab === "ideas" && <IdeasBankTab entries={entries} />}
         {tab === "stories" && <StoriesTab />}
+        {tab === "videos" && <VideosTab />}
       </div>
     </div>
   );

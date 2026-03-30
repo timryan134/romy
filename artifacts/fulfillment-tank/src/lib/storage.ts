@@ -1,3 +1,14 @@
+export interface VideoLink {
+  id: string;
+  userId: string;
+  title: string;
+  url: string;
+  description: string | null;
+  thumbnailPath: string | null;
+  createdAt: number;
+  updatedAt: number | null;
+}
+
 export interface LogEntry {
   id: string;
   date: string;

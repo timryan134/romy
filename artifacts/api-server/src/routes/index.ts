@@ -7,6 +7,7 @@ import categoriesRouter from "./categories";
 import storiesRouter from "./stories";
 import storyCategoriesRouter from "./storyCategories";
 import storageRouter from "./storage";
+import linksRouter from "./links";
 
 const router: IRouter = Router();
 
@@ -18,5 +19,6 @@ router.use(categoriesRouter);
 router.use(storiesRouter);
 router.use(storyCategoriesRouter);
 router.use(storageRouter);
+router.use(linksRouter);
 
 export default router;
