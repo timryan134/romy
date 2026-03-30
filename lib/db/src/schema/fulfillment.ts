@@ -61,12 +61,24 @@ export const storiesTable = pgTable("stories", {
 export type Story = typeof storiesTable.$inferSelect;
 export type InsertStory = typeof storiesTable.$inferInsert;
 
+export const linkCategoriesTable = pgTable("link_categories", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  name: text("name").notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+});
+
+export type LinkCategory = typeof linkCategoriesTable.$inferSelect;
+export type InsertLinkCategory = typeof linkCategoriesTable.$inferInsert;
+
 export const linksTable = pgTable("links", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
   title: text("title").notNull(),
   url: text("url").notNull(),
   description: text("description"),
+  body: text("body"),
+  categoryId: text("category_id"),
   thumbnailPath: text("thumbnail_path"),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }),

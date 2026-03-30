@@ -14,10 +14,10 @@ router.get("/links", async (req, res) => {
 router.post("/links", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
-  const { id, title, url, description, thumbnailPath, createdAt } = req.body;
+  const { id, title, url, description, body, categoryId, thumbnailPath, createdAt } = req.body;
   const [link] = await db
     .insert(linksTable)
-    .values({ id, userId, title, url, description: description ?? null, thumbnailPath: thumbnailPath ?? null, createdAt })
+    .values({ id, userId, title, url, description: description ?? null, body: body ?? null, categoryId: categoryId ?? null, thumbnailPath: thumbnailPath ?? null, createdAt })
     .returning();
   res.status(201).json(link);
 });
@@ -26,11 +26,11 @@ router.put("/links/:id", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id } = req.params;
-  const { title, url, description, thumbnailPath } = req.body;
+  const { title, url, description, body, categoryId, thumbnailPath } = req.body;
   const updatedAt = Date.now();
   const [link] = await db
     .update(linksTable)
-    .set({ title, url, description: description ?? null, thumbnailPath: thumbnailPath ?? null, updatedAt })
+    .set({ title, url, description: description ?? null, body: body ?? null, categoryId: categoryId ?? null, thumbnailPath: thumbnailPath ?? null, updatedAt })
     .where(and(eq(linksTable.id, id), eq(linksTable.userId, userId)))
     .returning();
   if (!link) { res.status(404).json({ error: "Not found" }); return; }

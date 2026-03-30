@@ -4,9 +4,17 @@ export interface VideoLink {
   title: string;
   url: string;
   description: string | null;
+  body: string | null;
+  categoryId: string | null;
   thumbnailPath: string | null;
   createdAt: number;
   updatedAt: number | null;
+}
+
+export interface LinkCategory {
+  id: string;
+  name: string;
+  createdAt: number;
 }
 
 export interface LogEntry {

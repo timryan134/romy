@@ -9,6 +9,7 @@ import {
   Story,
   StoryCategory,
   VideoLink,
+  LinkCategory,
   EVENT_TYPES,
   generateId,
   todayString,
@@ -1716,47 +1717,114 @@ function extractDomain(url: string): string {
 }
 
 function VideosTab() {
+  const BASE = import.meta.env.BASE_URL;
+
+  // ── data state ──────────────────────────────────────────────────────────────
   const [links, setLinks] = useState<VideoLink[]>([]);
+  const [categories, setCategories] = useState<LinkCategory[]>([]);
   const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
+
+  // ── view state: "list" | "reader" | "form" ──────────────────────────────────
+  const [view, setView] = useState<"list" | "reader" | "form">("list");
+  const [reading, setReading] = useState<VideoLink | null>(null);
   const [editing, setEditing] = useState<VideoLink | null>(null);
+
+  // ── filter ───────────────────────────────────────────────────────────────────
+  const [selectedCat, setSelectedCat] = useState<string | null>(null);
+
+  // ── category management ──────────────────────────────────────────────────────
+  const [showCatManager, setShowCatManager] = useState(false);
+  const [newCatName, setNewCatName] = useState("");
+  const [editCatId, setEditCatId] = useState<string | null>(null);
+  const [editCatName, setEditCatName] = useState("");
+
+  // ── form fields ──────────────────────────────────────────────────────────────
   const [formTitle, setFormTitle] = useState("");
   const [formUrl, setFormUrl] = useState("");
   const [formDescription, setFormDescription] = useState("");
+  const [formBody, setFormBody] = useState("");
+  const [formCatId, setFormCatId] = useState<string | null>(null);
   const [formThumbnailPath, setFormThumbnailPath] = useState<string | null>(null);
   const [isUploadingThumb, setIsUploadingThumb] = useState(false);
   const thumbInputRef = useRef<HTMLInputElement>(null);
 
-  const BASE = import.meta.env.BASE_URL;
-
+  // ── load ─────────────────────────────────────────────────────────────────────
   const load = useCallback(async () => {
-    const res = await fetch(`${BASE}api/links`, { credentials: "include" });
-    if (res.ok) {
-      const { links: l } = await res.json();
+    const [linksRes, catsRes] = await Promise.all([
+      fetch(`${BASE}api/links`, { credentials: "include" }),
+      fetch(`${BASE}api/link-categories`, { credentials: "include" }),
+    ]);
+    if (linksRes.ok) {
+      const { links: l } = await linksRes.json();
       setLinks(l.sort((a: VideoLink, b: VideoLink) => b.createdAt - a.createdAt));
+    }
+    if (catsRes.ok) {
+      const { categories: c } = await catsRes.json();
+      setCategories(c.sort((a: LinkCategory, b: LinkCategory) => a.createdAt - b.createdAt));
     }
     setLoading(false);
   }, [BASE]);
 
   useEffect(() => { load(); }, [load]);
 
-  function openNew() {
-    setEditing(null);
-    setFormTitle("");
-    setFormUrl("");
-    setFormDescription("");
-    setFormThumbnailPath(null);
-    setShowForm(true);
+  // ── category CRUD ─────────────────────────────────────────────────────────────
+  async function addCat() {
+    const name = newCatName.trim();
+    if (!name) return;
+    const res = await fetch(`${BASE}api/link-categories`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ id: generateId(), name, createdAt: Date.now() }),
+    });
+    if (res.ok) {
+      const cat = await res.json();
+      setCategories((prev) => [...prev, cat]);
+      setNewCatName("");
+    }
   }
 
-  function openEdit(link: VideoLink, e: React.MouseEvent) {
+  async function saveCat(id: string) {
+    const name = editCatName.trim();
+    if (!name) return;
+    const res = await fetch(`${BASE}api/link-categories/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ name }),
+    });
+    if (res.ok) {
+      const updated = await res.json();
+      setCategories((prev) => prev.map((c) => c.id === id ? updated : c));
+      setEditCatId(null);
+    }
+  }
+
+  async function deleteCat(id: string) {
+    await fetch(`${BASE}api/link-categories/${id}`, { method: "DELETE", credentials: "include" });
+    setCategories((prev) => prev.filter((c) => c.id !== id));
+    setLinks((prev) => prev.map((l) => l.categoryId === id ? { ...l, categoryId: null } : l));
+    if (selectedCat === id) setSelectedCat(null);
+  }
+
+  // ── link CRUD ─────────────────────────────────────────────────────────────────
+  function openNew() {
+    setEditing(null);
+    setFormTitle(""); setFormUrl(""); setFormDescription(""); setFormBody("");
+    setFormCatId(null); setFormThumbnailPath(null);
+    setView("form");
+  }
+
+  function openEdit(link: VideoLink, e: { stopPropagation: () => void }) {
     e.stopPropagation();
     setEditing(link);
     setFormTitle(link.title);
     setFormUrl(link.url);
     setFormDescription(link.description ?? "");
+    setFormBody(link.body ?? "");
+    setFormCatId(link.categoryId ?? null);
     setFormThumbnailPath(link.thumbnailPath ?? null);
-    setShowForm(true);
+    setView("form");
   }
 
   async function uploadThumbnail(file: File) {
@@ -1782,45 +1850,222 @@ function VideosTab() {
   async function save() {
     if (!formTitle.trim() || !formUrl.trim()) return;
     const url = formUrl.trim().startsWith("http") ? formUrl.trim() : `https://${formUrl.trim()}`;
+    const payload = {
+      title: formTitle.trim(),
+      url,
+      description: formDescription.trim() || null,
+      body: formBody.trim() || null,
+      categoryId: formCatId || null,
+      thumbnailPath: formThumbnailPath,
+    };
     if (editing) {
       const res = await fetch(`${BASE}api/links/${editing.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ title: formTitle.trim(), url, description: formDescription.trim() || null, thumbnailPath: formThumbnailPath }),
+        body: JSON.stringify(payload),
       });
       if (res.ok) {
         const updated = await res.json();
         setLinks((prev) => prev.map((l) => l.id === updated.id ? updated : l));
+        if (reading?.id === updated.id) setReading(updated);
       }
     } else {
       const res = await fetch(`${BASE}api/links`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ id: generateId(), title: formTitle.trim(), url, description: formDescription.trim() || null, thumbnailPath: formThumbnailPath, createdAt: Date.now() }),
+        body: JSON.stringify({ id: generateId(), ...payload, createdAt: Date.now() }),
       });
       if (res.ok) {
         const created = await res.json();
         setLinks((prev) => [created, ...prev]);
       }
     }
-    setShowForm(false);
+    setView("list");
     setEditing(null);
   }
 
-  async function deleteLink(id: string, e: React.MouseEvent) {
+  async function deleteLink(id: string, e: { stopPropagation: () => void }) {
     e.stopPropagation();
     await fetch(`${BASE}api/links/${id}`, { method: "DELETE", credentials: "include" });
     setLinks((prev) => prev.filter((l) => l.id !== id));
+    if (reading?.id === id) setView("list");
   }
+
+  // ── derived ───────────────────────────────────────────────────────────────────
+  const filtered = selectedCat
+    ? links.filter((l) => l.categoryId === selectedCat)
+    : links;
+
+  const catName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? null;
 
   if (loading) return <div className="text-center py-20 text-gray-600 text-sm">Loading…</div>;
 
+  // ── READER VIEW ───────────────────────────────────────────────────────────────
+  if (view === "reader" && reading) {
+    const cat = catName(reading.categoryId ?? null);
+    return (
+      <div className="max-w-2xl mx-auto">
+        <div className="flex items-center justify-between mb-6">
+          <button onClick={() => setView("list")} className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-white transition-colors">
+            ← Back
+          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={(e) => openEdit(reading, e)}
+              className="px-3 py-1.5 text-xs text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition-all"
+            >
+              Edit
+            </button>
+            <button
+              onClick={(e) => deleteLink(reading.id, e)}
+              className="px-3 py-1.5 text-xs text-red-400 hover:text-red-300 bg-red-500/5 hover:bg-red-500/10 border border-red-500/20 rounded-lg transition-all"
+            >
+              Delete
+            </button>
+          </div>
+        </div>
+
+        {reading.thumbnailPath && (
+          <div className="w-full h-64 rounded-2xl overflow-hidden mb-6 border border-white/8">
+            <img src={`${BASE}api/storage${reading.thumbnailPath}`} alt={reading.title} className="w-full h-full object-cover" />
+          </div>
+        )}
+
+        <div className="mb-2 flex items-start justify-between gap-4">
+          <h2 className="text-2xl font-bold text-white leading-snug">{reading.title}</h2>
+          {cat && (
+            <span className="shrink-0 mt-1 px-2.5 py-0.5 text-xs rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
+              {cat}
+            </span>
+          )}
+        </div>
+
+        <p className="text-xs text-purple-400/70 font-mono mb-4">{extractDomain(reading.url)}</p>
+
+        {reading.description && (
+          <p className="text-sm text-gray-400 italic mb-6 leading-relaxed border-l-2 border-white/10 pl-4">
+            {reading.description}
+          </p>
+        )}
+
+        {reading.body && (
+          <div className="text-gray-200 text-sm leading-loose whitespace-pre-wrap mb-8">
+            {reading.body}
+          </div>
+        )}
+
+        <a
+          href={reading.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-2 px-6 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-medium transition-colors"
+        >
+          Visit Link ↗
+        </a>
+      </div>
+    );
+  }
+
+  // ── FORM VIEW ─────────────────────────────────────────────────────────────────
+  if (view === "form") {
+    return (
+      <div className="max-w-2xl mx-auto">
+        <div className="flex items-center justify-between mb-6">
+          <button onClick={() => { setView("list"); setEditing(null); }} className="flex items-center gap-1.5 text-sm text-gray-400 hover:text-white transition-colors">
+            ← Back
+          </button>
+          <p className="text-xs text-gray-500 uppercase tracking-widest">{editing ? "Edit Link" : "New Link"}</p>
+          <div />
+        </div>
+
+        <div className="flex flex-col gap-4">
+          <input
+            type="text"
+            value={formTitle}
+            onChange={(e) => setFormTitle(e.target.value)}
+            placeholder="Title…"
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+          />
+          <input
+            type="url"
+            value={formUrl}
+            onChange={(e) => setFormUrl(e.target.value)}
+            placeholder="URL (https://…)"
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 font-mono"
+          />
+
+          {/* Category selector */}
+          <select
+            value={formCatId ?? ""}
+            onChange={(e) => setFormCatId(e.target.value || null)}
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors appearance-none"
+          >
+            <option value="">No category</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </select>
+
+          <textarea
+            value={formDescription}
+            onChange={(e) => setFormDescription(e.target.value)}
+            placeholder="Short description or notes (optional)…"
+            rows={2}
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-none focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-relaxed"
+          />
+
+          <div>
+            <p className="text-xs text-gray-500 uppercase tracking-widest mb-2">Your story / thoughts</p>
+            <textarea
+              value={formBody}
+              onChange={(e) => setFormBody(e.target.value)}
+              placeholder="Write whatever you want about this link — why you love it, what it means to you, ideas it inspired, memories…"
+              rows={10}
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-none focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-loose"
+            />
+          </div>
+
+          {/* Thumbnail */}
+          <div className="flex items-center gap-4">
+            <input ref={thumbInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadThumbnail(f); }} />
+            <button
+              type="button"
+              onClick={() => thumbInputRef.current?.click()}
+              disabled={isUploadingThumb}
+              className="flex items-center gap-2 px-3 py-2 text-xs text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl transition-all disabled:opacity-50"
+            >
+              {isUploadingThumb ? <><span className="animate-spin inline-block">⟳</span> Uploading…</> : <><span>🖼</span> {formThumbnailPath ? "Change thumbnail" : "Upload thumbnail"}</>}
+            </button>
+            {formThumbnailPath && (
+              <div className="flex items-center gap-2">
+                <img src={`${BASE}api/storage${formThumbnailPath}`} alt="" className="w-12 h-8 object-cover rounded-lg border border-white/10" />
+                <button type="button" onClick={() => setFormThumbnailPath(null)} className="text-xs text-red-400 hover:text-red-300">Remove</button>
+              </div>
+            )}
+          </div>
+
+          <div className="flex gap-3 justify-end pt-2">
+            <button onClick={() => { setView("list"); setEditing(null); }} className="text-sm text-gray-500 hover:text-white px-4 py-2 transition-colors">Cancel</button>
+            <button
+              onClick={save}
+              disabled={!formTitle.trim() || !formUrl.trim() || isUploadingThumb}
+              className="px-6 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-medium transition-colors"
+            >
+              {editing ? "Save Changes" : "Add Link"}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── LIST VIEW ─────────────────────────────────────────────────────────────────
   return (
     <div>
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-5">
         <div>
           <h2 className="text-lg font-semibold text-white">Videos & Links</h2>
           <p className="text-xs text-gray-500 mt-0.5">{links.length} saved {links.length === 1 ? "link" : "links"}</p>
@@ -1833,126 +2078,158 @@ function VideosTab() {
         </button>
       </div>
 
-      {/* Add / Edit Form */}
-      {showForm && (
-        <div className="bg-[#13182a] border border-white/10 rounded-2xl p-6 mb-6">
-          <p className="text-xs text-gray-500 uppercase tracking-widest mb-5">
-            {editing ? "Edit Link" : "Add New Link"}
-          </p>
-          <div className="flex flex-col gap-4">
-            <input
-              type="text"
-              value={formTitle}
-              onChange={(e) => setFormTitle(e.target.value)}
-              placeholder="Title…"
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
-            />
-            <input
-              type="url"
-              value={formUrl}
-              onChange={(e) => setFormUrl(e.target.value)}
-              placeholder="URL (https://…)"
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 font-mono"
-            />
-            <textarea
-              value={formDescription}
-              onChange={(e) => setFormDescription(e.target.value)}
-              placeholder="Description or notes (optional)…"
-              rows={2}
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-none focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-relaxed"
-            />
-            {/* Thumbnail */}
-            <div className="flex items-center gap-4">
-              <input ref={thumbInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadThumbnail(f); }} />
-              <button
-                type="button"
-                onClick={() => thumbInputRef.current?.click()}
-                disabled={isUploadingThumb}
-                className="flex items-center gap-2 px-3 py-2 text-xs text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl transition-all disabled:opacity-50"
-              >
-                {isUploadingThumb ? <><span className="animate-spin inline-block">⟳</span> Uploading…</> : <><span>🖼</span> {formThumbnailPath ? "Change thumbnail" : "Upload thumbnail"}</>}
-              </button>
-              {formThumbnailPath && (
-                <div className="flex items-center gap-2">
-                  <img src={`${BASE}api/storage${formThumbnailPath}`} alt="" className="w-12 h-8 object-cover rounded-lg border border-white/10" />
-                  <button type="button" onClick={() => setFormThumbnailPath(null)} className="text-xs text-red-400 hover:text-red-300">Remove</button>
-                </div>
+      {/* Category filter bar */}
+      <div className="mb-6">
+        <div className="flex flex-wrap gap-2 items-center">
+          <button
+            onClick={() => setSelectedCat(null)}
+            className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${selectedCat === null ? "bg-purple-600 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}
+          >
+            All
+          </button>
+          {categories.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => setSelectedCat(c.id === selectedCat ? null : c.id)}
+              className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${selectedCat === c.id ? "bg-purple-600 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}
+            >
+              {c.name}
+            </button>
+          ))}
+          <button
+            onClick={() => setShowCatManager(!showCatManager)}
+            className="ml-1 px-2.5 py-1 rounded-full text-xs text-gray-500 hover:text-white bg-white/5 border border-white/10 transition-all"
+          >
+            {showCatManager ? "Done" : "⚙ Categories"}
+          </button>
+        </div>
+
+        {/* Category manager */}
+        {showCatManager && (
+          <div className="mt-3 p-4 bg-[#13182a] border border-white/10 rounded-2xl">
+            <p className="text-xs text-gray-500 uppercase tracking-widest mb-3">Manage Categories</p>
+            <div className="flex flex-col gap-2 mb-3">
+              {categories.length === 0 && (
+                <p className="text-xs text-gray-600">No categories yet.</p>
               )}
+              {categories.map((c) => (
+                <div key={c.id} className="flex items-center gap-2">
+                  {editCatId === c.id ? (
+                    <>
+                      <input
+                        value={editCatName}
+                        onChange={(e) => setEditCatName(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") saveCat(c.id); if (e.key === "Escape") setEditCatId(null); }}
+                        className="flex-1 bg-white/5 border border-purple-500/50 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none"
+                        autoFocus
+                      />
+                      <button onClick={() => saveCat(c.id)} className="text-xs text-purple-400 hover:text-purple-300 px-2">Save</button>
+                      <button onClick={() => setEditCatId(null)} className="text-xs text-gray-500 hover:text-white px-1">✕</button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="flex-1 text-xs text-gray-300">{c.name}</span>
+                      <button onClick={() => { setEditCatId(c.id); setEditCatName(c.name); }} className="text-xs text-gray-500 hover:text-white px-1 transition-colors">Edit</button>
+                      <button onClick={() => deleteCat(c.id)} className="text-xs text-red-500 hover:text-red-400 px-1 transition-colors">Delete</button>
+                    </>
+                  )}
+                </div>
+              ))}
             </div>
-            <div className="flex gap-3 justify-end">
-              <button onClick={() => { setShowForm(false); setEditing(null); }} className="text-sm text-gray-500 hover:text-white px-4 py-2 transition-colors">Cancel</button>
+            <div className="flex gap-2">
+              <input
+                value={newCatName}
+                onChange={(e) => setNewCatName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") addCat(); }}
+                placeholder="New category name…"
+                className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+              />
               <button
-                onClick={save}
-                disabled={!formTitle.trim() || !formUrl.trim() || isUploadingThumb}
-                className="px-6 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-medium transition-colors"
+                onClick={addCat}
+                disabled={!newCatName.trim()}
+                className="px-4 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white rounded-xl text-xs font-medium transition-colors"
               >
-                {editing ? "Save Changes" : "Add Link"}
+                Add
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Link Cards Grid */}
-      {links.length === 0 && !showForm ? (
+      {filtered.length === 0 ? (
         <div className="text-center py-20 text-gray-600">
-          <p className="text-4xl mb-4">🔗</p>
-          <p className="text-sm">No links saved yet.</p>
-          <button onClick={openNew} className="mt-4 text-sm text-purple-400 hover:text-purple-300 transition-colors">Add your first link →</button>
+          <p className="text-4xl mb-4">🎬</p>
+          <p className="text-sm">{selectedCat ? "No links in this category." : "No links saved yet."}</p>
+          {!selectedCat && (
+            <button onClick={openNew} className="mt-4 text-sm text-purple-400 hover:text-purple-300 transition-colors">Add your first link →</button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {links.map((link) => (
-            <div
-              key={link.id}
-              onClick={() => window.open(link.url, "_blank", "noopener,noreferrer")}
-              className="group relative bg-[#13182a] border border-white/8 rounded-2xl overflow-hidden hover:border-white/20 hover:shadow-lg hover:shadow-black/30 transition-all cursor-pointer"
-            >
-              {/* Thumbnail */}
-              <div className="w-full h-44 overflow-hidden">
-                {link.thumbnailPath ? (
-                  <img
-                    src={`${BASE}api/storage${link.thumbnailPath}`}
-                    alt={link.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    loading="lazy"
-                  />
-                ) : (
-                  <div className={`w-full h-full bg-gradient-to-br ${linkGradient(link.title)} flex items-center justify-center`}>
-                    <span className="text-4xl opacity-40">🔗</span>
+          {filtered.map((link) => {
+            const cat = catName(link.categoryId ?? null);
+            return (
+              <div
+                key={link.id}
+                onClick={() => { setReading(link); setView("reader"); }}
+                className="group relative bg-[#13182a] border border-white/8 rounded-2xl overflow-hidden hover:border-white/20 hover:shadow-lg hover:shadow-black/30 transition-all cursor-pointer"
+              >
+                {/* Thumbnail */}
+                <div className="w-full h-44 overflow-hidden">
+                  {link.thumbnailPath ? (
+                    <img
+                      src={`${BASE}api/storage${link.thumbnailPath}`}
+                      alt={link.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className={`w-full h-full bg-gradient-to-br ${linkGradient(link.title)} flex items-center justify-center`}>
+                      <span className="text-4xl opacity-40">🎬</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Category badge */}
+                {cat && (
+                  <div className="absolute top-2 left-2">
+                    <span className="px-2 py-0.5 text-[10px] rounded-full bg-black/60 text-purple-300 border border-purple-500/30 backdrop-blur-sm">
+                      {cat}
+                    </span>
                   </div>
                 )}
-              </div>
 
-              {/* Info */}
-              <div className="px-4 py-3">
-                <h3 className="text-sm font-semibold text-white leading-snug mb-1 line-clamp-2">{link.title}</h3>
-                <p className="text-xs text-purple-400/80 font-mono truncate mb-1">{extractDomain(link.url)}</p>
-                {link.description && (
-                  <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed">{link.description}</p>
-                )}
-              </div>
+                {/* Info */}
+                <div className="px-4 py-3">
+                  <h3 className="text-sm font-semibold text-white leading-snug mb-1 line-clamp-2">{link.title}</h3>
+                  <p className="text-xs text-purple-400/80 font-mono truncate mb-1">{extractDomain(link.url)}</p>
+                  {link.description && (
+                    <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed">{link.description}</p>
+                  )}
+                  {link.body && (
+                    <p className="text-xs text-gray-600 mt-1 line-clamp-1 italic">{link.body.slice(0, 80)}…</p>
+                  )}
+                </div>
 
-              {/* Hover action buttons */}
-              <div className="absolute top-2 right-2 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                <button
-                  onClick={(e) => openEdit(link, e)}
-                  className="px-2 py-1 text-xs bg-black/70 text-gray-300 hover:text-white rounded-lg border border-white/10 hover:border-white/30 backdrop-blur-sm transition-all"
-                >
-                  Edit
-                </button>
-                <button
-                  onClick={(e) => deleteLink(link.id, e)}
-                  className="px-2 py-1 text-xs bg-black/70 text-red-400 hover:text-red-300 rounded-lg border border-red-500/20 hover:border-red-400/50 backdrop-blur-sm transition-all"
-                >
-                  Delete
-                </button>
+                {/* Hover action buttons */}
+                <div className="absolute top-2 right-2 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <button
+                    onClick={(e) => openEdit(link, e)}
+                    className="px-2 py-1 text-xs bg-black/70 text-gray-300 hover:text-white rounded-lg border border-white/10 hover:border-white/30 backdrop-blur-sm transition-all"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    onClick={(e) => deleteLink(link.id, e)}
+                    className="px-2 py-1 text-xs bg-black/70 text-red-400 hover:text-red-300 rounded-lg border border-red-500/20 hover:border-red-400/50 backdrop-blur-sm transition-all"
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
-
-              {/* External link indicator */}
-              <div className="absolute bottom-2 right-3 text-gray-700 group-hover:text-gray-500 transition-colors text-xs">↗</div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
