@@ -37,6 +37,20 @@ router.put("/links/:id", async (req, res) => {
   res.json(link);
 });
 
+router.patch("/links/:id/favorite", async (req, res) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+  const userId = req.user.id;
+  const { id } = req.params;
+  const { isFavorite } = req.body;
+  const [link] = await db
+    .update(linksTable)
+    .set({ isFavorite: isFavorite ? 1 : 0, updatedAt: Date.now() })
+    .where(and(eq(linksTable.id, id), eq(linksTable.userId, userId)))
+    .returning();
+  if (!link) { res.status(404).json({ error: "Not found" }); return; }
+  res.json(link);
+});
+
 router.delete("/links/:id", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;

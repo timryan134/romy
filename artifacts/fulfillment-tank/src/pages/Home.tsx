@@ -1731,6 +1731,7 @@ function VideosTab() {
 
   // ── filter ───────────────────────────────────────────────────────────────────
   const [selectedCat, setSelectedCat] = useState<string | null>(null);
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
 
   // ── category management ──────────────────────────────────────────────────────
   const [showCatManager, setShowCatManager] = useState(false);
@@ -1893,10 +1894,26 @@ function VideosTab() {
     if (reading?.id === id) setView("list");
   }
 
+  async function toggleFavorite(link: VideoLink, e: { stopPropagation: () => void }) {
+    e.stopPropagation();
+    const newVal = link.isFavorite ? 0 : 1;
+    const res = await fetch(`${BASE}api/links/${link.id}/favorite`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ isFavorite: newVal }),
+    });
+    if (res.ok) {
+      const updated = await res.json();
+      setLinks((prev) => prev.map((l) => l.id === updated.id ? updated : l));
+      if (reading?.id === updated.id) setReading(updated);
+    }
+  }
+
   // ── derived ───────────────────────────────────────────────────────────────────
-  const filtered = selectedCat
-    ? links.filter((l) => l.categoryId === selectedCat)
-    : links;
+  const filtered = links
+    .filter((l) => !showFavoritesOnly || l.isFavorite === 1)
+    .filter((l) => !selectedCat || l.categoryId === selectedCat);
 
   const catName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? null;
 
@@ -1912,6 +1929,13 @@ function VideosTab() {
             ← Back
           </button>
           <div className="flex gap-2">
+            <button
+              onClick={(e) => toggleFavorite(reading, e)}
+              className={`px-3 py-1.5 text-xs rounded-lg border transition-all ${reading.isFavorite ? "bg-yellow-500/20 text-yellow-300 border-yellow-500/40 hover:bg-yellow-500/30" : "text-gray-400 hover:text-yellow-300 bg-white/5 hover:bg-white/10 border-white/10"}`}
+              title={reading.isFavorite ? "Remove from favorites" : "Add to favorites"}
+            >
+              {reading.isFavorite ? "★ Favorited" : "☆ Favorite"}
+            </button>
             <button
               onClick={(e) => openEdit(reading, e)}
               className="px-3 py-1.5 text-xs text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg transition-all"
@@ -2097,10 +2121,16 @@ function VideosTab() {
       <div className="mb-6">
         <div className="flex flex-wrap gap-2 items-center">
           <button
-            onClick={() => setSelectedCat(null)}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${selectedCat === null ? "bg-purple-600 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}
+            onClick={() => { setSelectedCat(null); setShowFavoritesOnly(false); }}
+            className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${!showFavoritesOnly && selectedCat === null ? "bg-purple-600 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}
           >
             All
+          </button>
+          <button
+            onClick={() => { setShowFavoritesOnly(!showFavoritesOnly); setSelectedCat(null); }}
+            className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${showFavoritesOnly ? "bg-yellow-500/80 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}
+          >
+            ★ Favorites
           </button>
           {categories.map((c) => (
             <button
@@ -2229,6 +2259,13 @@ function VideosTab() {
 
                 {/* Hover action buttons */}
                 <div className="absolute top-2 right-2 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <button
+                    onClick={(e) => toggleFavorite(link, e)}
+                    className={`px-2 py-1 text-xs rounded-lg border backdrop-blur-sm transition-all ${link.isFavorite ? "bg-yellow-500/30 text-yellow-300 border-yellow-500/40" : "bg-black/70 text-gray-400 hover:text-yellow-300 border-white/10 hover:border-yellow-500/40"}`}
+                    title={link.isFavorite ? "Remove from favorites" : "Add to favorites"}
+                  >
+                    {link.isFavorite ? "★" : "☆"}
+                  </button>
                   <button
                     onClick={(e) => openEdit(link, e)}
                     className="px-2 py-1 text-xs bg-black/70 text-gray-300 hover:text-white rounded-lg border border-white/10 hover:border-white/30 backdrop-blur-sm transition-all"

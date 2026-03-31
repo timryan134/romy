@@ -7,6 +7,7 @@ export interface VideoLink {
   body: string | null;
   categoryId: string | null;
   thumbnailPath: string | null;
+  isFavorite: number;
   createdAt: number;
   updatedAt: number | null;
 }

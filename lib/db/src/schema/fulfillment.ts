@@ -80,6 +80,7 @@ export const linksTable = pgTable("links", {
   body: text("body"),
   categoryId: text("category_id"),
   thumbnailPath: text("thumbnail_path"),
+  isFavorite: integer("is_favorite").notNull().default(0),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
   updatedAt: bigint("updated_at", { mode: "number" }),
 });
