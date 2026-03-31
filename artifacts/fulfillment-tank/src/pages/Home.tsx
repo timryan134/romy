@@ -1955,14 +1955,19 @@ function VideosTab() {
             href={reading.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="block w-full rounded-2xl overflow-hidden mb-8 border border-white/8 hover:border-white/20 transition-colors group"
+            className="relative block w-full rounded-2xl overflow-hidden mb-8 border border-white/8 hover:border-white/20 transition-colors group"
             title="Click to open link"
           >
             <img
               src={`${BASE}api/storage${reading.thumbnailPath}`}
               alt={reading.title}
-              className="w-full object-cover group-hover:opacity-90 transition-opacity"
+              className="w-full object-cover group-hover:opacity-80 transition-opacity"
             />
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="w-16 h-16 rounded-full bg-black/50 backdrop-blur-sm border border-white/20 flex items-center justify-center group-hover:scale-110 group-hover:bg-black/70 transition-all duration-200">
+                <svg viewBox="0 0 24 24" fill="white" className="w-7 h-7 ml-1"><polygon points="5,3 19,12 5,21"/></svg>
+              </div>
+            </div>
           </a>
         )}
 
