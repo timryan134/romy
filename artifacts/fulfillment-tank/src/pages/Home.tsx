@@ -1927,12 +1927,6 @@ function VideosTab() {
           </div>
         </div>
 
-        {reading.thumbnailPath && (
-          <div className="w-full h-64 rounded-2xl overflow-hidden mb-6 border border-white/8">
-            <img src={`${BASE}api/storage${reading.thumbnailPath}`} alt={reading.title} className="w-full h-full object-cover" />
-          </div>
-        )}
-
         <div className="mb-2 flex items-start justify-between gap-4">
           <h2 className="text-2xl font-bold text-white leading-snug">{reading.title}</h2>
           {cat && (
@@ -1954,6 +1948,22 @@ function VideosTab() {
           <div className="text-gray-200 text-sm leading-loose whitespace-pre-wrap mb-8">
             {reading.body}
           </div>
+        )}
+
+        {reading.thumbnailPath && (
+          <a
+            href={reading.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block w-full rounded-2xl overflow-hidden mb-8 border border-white/8 hover:border-white/20 transition-colors group"
+            title="Click to open link"
+          >
+            <img
+              src={`${BASE}api/storage${reading.thumbnailPath}`}
+              alt={reading.title}
+              className="w-full object-cover group-hover:opacity-90 transition-opacity"
+            />
+          </a>
         )}
 
         <a
