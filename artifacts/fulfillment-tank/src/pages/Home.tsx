@@ -14,6 +14,7 @@ import {
   EVENT_TYPES,
   generateId,
   todayString,
+  toDateString,
   calculateHistory,
   getStatus,
   DECAY_PER_DAY,
