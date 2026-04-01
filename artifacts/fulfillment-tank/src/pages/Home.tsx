@@ -11,6 +11,8 @@ import {
   VideoLink,
   LinkCategory,
   PeriodLog,
+  Experience,
+  ExperienceCategory,
   EVENT_TYPES,
   generateId,
   todayString,
@@ -2290,6 +2292,339 @@ function VideosTab() {
   );
 }
 
+// ─── Experiences Tab ──────────────────────────────────────────────────────────
+
+function ExperiencesTab() {
+  const BASE = import.meta.env.BASE_URL;
+
+  const [experiences, setExperiences] = useState<Experience[]>([]);
+  const [categories, setCategories] = useState<ExperienceCategory[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [selectedCat, setSelectedCat] = useState<string | null>(null);
+  const [tableFilter, setTableFilter] = useState<"all" | "on" | "off">("all");
+
+  const [showCatManager, setShowCatManager] = useState(false);
+  const [newCatName, setNewCatName] = useState("");
+  const [editCatId, setEditCatId] = useState<string | null>(null);
+  const [editCatName, setEditCatName] = useState("");
+
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<Experience | null>(null);
+  const [formTitle, setFormTitle] = useState("");
+  const [formDescription, setFormDescription] = useState("");
+  const [formRating, setFormRating] = useState<number | null>(null);
+  const [formCatId, setFormCatId] = useState<string | null>(null);
+  const [formOnTable, setFormOnTable] = useState(1);
+
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const [expRes, catRes] = await Promise.all([
+      fetch(`${BASE}api/experiences`, { credentials: "include" }),
+      fetch(`${BASE}api/experience-categories`, { credentials: "include" }),
+    ]);
+    if (expRes.ok) {
+      const { experiences: e } = await expRes.json();
+      setExperiences(e.sort((a: Experience, b: Experience) => a.sortOrder - b.sortOrder));
+    }
+    if (catRes.ok) {
+      const { categories: c } = await catRes.json();
+      setCategories(c.sort((a: ExperienceCategory, b: ExperienceCategory) => a.createdAt - b.createdAt));
+    }
+    setLoading(false);
+  }, [BASE]);
+
+  useEffect(() => { load(); }, [load]);
+
+  // ── category CRUD ────────────────────────────────────────────────────────────
+  async function addCat() {
+    const name = newCatName.trim();
+    if (!name) return;
+    const res = await fetch(`${BASE}api/experience-categories`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+      body: JSON.stringify({ id: generateId(), name, createdAt: Date.now() }),
+    });
+    if (res.ok) { const cat = await res.json(); setCategories((p) => [...p, cat]); setNewCatName(""); }
+  }
+  async function saveCat(id: string) {
+    const name = editCatName.trim();
+    if (!name) return;
+    const res = await fetch(`${BASE}api/experience-categories/${id}`, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, credentials: "include",
+      body: JSON.stringify({ name }),
+    });
+    if (res.ok) { const updated = await res.json(); setCategories((p) => p.map((c) => c.id === id ? updated : c)); setEditCatId(null); }
+  }
+  async function deleteCat(id: string) {
+    await fetch(`${BASE}api/experience-categories/${id}`, { method: "DELETE", credentials: "include" });
+    setCategories((p) => p.filter((c) => c.id !== id));
+    setExperiences((p) => p.map((e) => e.categoryId === id ? { ...e, categoryId: null } : e));
+    if (selectedCat === id) setSelectedCat(null);
+  }
+
+  // ── experience CRUD ──────────────────────────────────────────────────────────
+  function openNew() {
+    setEditing(null); setFormTitle(""); setFormDescription(""); setFormRating(null); setFormCatId(null); setFormOnTable(1); setShowForm(true);
+  }
+  function openEdit(exp: Experience) {
+    setEditing(exp); setFormTitle(exp.title); setFormDescription(exp.description ?? "");
+    setFormRating(exp.rating ?? null); setFormCatId(exp.categoryId ?? null); setFormOnTable(exp.onTable); setShowForm(true);
+  }
+
+  async function save() {
+    if (!formTitle.trim()) return;
+    const payload = { title: formTitle.trim(), description: formDescription.trim() || null, rating: formRating, categoryId: formCatId || null, onTable: formOnTable };
+    if (editing) {
+      const res = await fetch(`${BASE}api/experiences/${editing.id}`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify(payload),
+      });
+      if (res.ok) { const updated = await res.json(); setExperiences((p) => p.map((e) => e.id === updated.id ? updated : e)); }
+    } else {
+      const newSortOrder = experiences.length;
+      const res = await fetch(`${BASE}api/experiences`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+        body: JSON.stringify({ id: generateId(), ...payload, sortOrder: newSortOrder, createdAt: Date.now() }),
+      });
+      if (res.ok) { const created = await res.json(); setExperiences((p) => [...p, created]); }
+    }
+    setShowForm(false); setEditing(null);
+  }
+
+  async function deleteExp(id: string) {
+    await fetch(`${BASE}api/experiences/${id}`, { method: "DELETE", credentials: "include" });
+    setExperiences((p) => p.filter((e) => e.id !== id));
+  }
+
+  async function toggleTable(exp: Experience) {
+    const newVal = exp.onTable ? 0 : 1;
+    const res = await fetch(`${BASE}api/experiences/${exp.id}/table`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, credentials: "include",
+      body: JSON.stringify({ onTable: newVal }),
+    });
+    if (res.ok) { const updated = await res.json(); setExperiences((p) => p.map((e) => e.id === updated.id ? updated : e)); }
+  }
+
+  // ── drag-and-drop ────────────────────────────────────────────────────────────
+  function handleDragStart(id: string) { setDragId(id); }
+  function handleDragOver(e: { preventDefault: () => void }, id: string) { e.preventDefault(); setDragOverId(id); }
+  function handleDrop(targetId: string) {
+    if (!dragId || dragId === targetId) { setDragId(null); setDragOverId(null); return; }
+    const newOrder = [...experiences];
+    const fromIdx = newOrder.findIndex((e) => e.id === dragId);
+    const toIdx = newOrder.findIndex((e) => e.id === targetId);
+    const [moved] = newOrder.splice(fromIdx, 1);
+    newOrder.splice(toIdx, 0, moved);
+    const reindexed = newOrder.map((e, i) => ({ ...e, sortOrder: i }));
+    setExperiences(reindexed);
+    setDragId(null);
+    setDragOverId(null);
+    fetch(`${BASE}api/experiences/reorder`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, credentials: "include",
+      body: JSON.stringify({ ids: reindexed.map((e) => e.id) }),
+    });
+  }
+  function handleDragEnd() { setDragId(null); setDragOverId(null); }
+
+  // ── derived ──────────────────────────────────────────────────────────────────
+  const filtered = experiences
+    .filter((e) => !selectedCat || e.categoryId === selectedCat)
+    .filter((e) => tableFilter === "all" ? true : tableFilter === "on" ? e.onTable === 1 : e.onTable === 0);
+
+  const catName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? null;
+
+  if (loading) return <div className="text-center py-20 text-gray-600 text-sm">Loading…</div>;
+
+  return (
+    <div>
+      {/* Header */}
+      <div className="flex items-center justify-between mb-5">
+        <div>
+          <h2 className="text-lg font-semibold text-white">Experiences</h2>
+          <p className="text-xs text-gray-500 mt-0.5">{experiences.length} {experiences.length === 1 ? "experience" : "experiences"}</p>
+        </div>
+        <button onClick={openNew} className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-medium transition-colors">
+          <span>+</span> Add Experience
+        </button>
+      </div>
+
+      {/* Filter bar */}
+      <div className="mb-6">
+        <div className="flex flex-wrap gap-2 items-center">
+          {/* Table filter */}
+          <button onClick={() => setTableFilter("all")} className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${tableFilter === "all" && !selectedCat ? "bg-purple-600 text-white" : tableFilter === "all" ? "bg-purple-600/60 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}>All</button>
+          <button onClick={() => setTableFilter("on")} className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${tableFilter === "on" ? "bg-green-600/80 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}>✓ On the table</button>
+          <button onClick={() => setTableFilter("off")} className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${tableFilter === "off" ? "bg-red-600/60 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}>✗ Off the table</button>
+          <div className="w-px h-4 bg-white/10 mx-1" />
+          {categories.map((c) => (
+            <button key={c.id} onClick={() => setSelectedCat(c.id === selectedCat ? null : c.id)}
+              className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${selectedCat === c.id ? "bg-purple-600 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}>
+              {c.name}
+            </button>
+          ))}
+          <button onClick={() => setShowCatManager(!showCatManager)} className="ml-1 px-2.5 py-1 rounded-full text-xs text-gray-500 hover:text-white bg-white/5 border border-white/10 transition-all">
+            {showCatManager ? "Done" : "⚙ Categories"}
+          </button>
+        </div>
+
+        {/* Category manager */}
+        {showCatManager && (
+          <div className="mt-3 p-4 bg-[#13182a] border border-white/10 rounded-2xl">
+            <p className="text-xs text-gray-500 uppercase tracking-widest mb-3">Manage Categories</p>
+            <div className="flex flex-col gap-2 mb-3">
+              {categories.length === 0 && <p className="text-xs text-gray-600">No categories yet.</p>}
+              {categories.map((c) => (
+                <div key={c.id} className="flex items-center gap-2">
+                  {editCatId === c.id ? (
+                    <>
+                      <input value={editCatName} onChange={(e) => setEditCatName(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter") saveCat(c.id); if (e.key === "Escape") setEditCatId(null); }}
+                        className="flex-1 bg-white/5 border border-purple-500/50 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none" autoFocus />
+                      <button onClick={() => saveCat(c.id)} className="text-xs text-purple-400 hover:text-purple-300 px-2">Save</button>
+                      <button onClick={() => setEditCatId(null)} className="text-xs text-gray-500 hover:text-white px-1">✕</button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="flex-1 text-xs text-gray-300">{c.name}</span>
+                      <button onClick={() => { setEditCatId(c.id); setEditCatName(c.name); }} className="text-xs text-gray-500 hover:text-white px-1 transition-colors">Edit</button>
+                      <button onClick={() => deleteCat(c.id)} className="text-xs text-red-500 hover:text-red-400 px-1 transition-colors">Delete</button>
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <input value={newCatName} onChange={(e) => setNewCatName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addCat(); }}
+                placeholder="New category name…"
+                className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600" />
+              <button onClick={addCat} disabled={!newCatName.trim()} className="px-4 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white rounded-xl text-xs font-medium transition-colors">Add</button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Add / Edit Form */}
+      {showForm && (
+        <div className="bg-[#13182a] border border-white/10 rounded-2xl p-6 mb-6">
+          <p className="text-xs text-gray-500 uppercase tracking-widest mb-5">{editing ? "Edit Experience" : "New Experience"}</p>
+          <div className="flex flex-col gap-4">
+            <input type="text" value={formTitle} onChange={(e) => setFormTitle(e.target.value)} placeholder="Experience name…"
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600" />
+            <textarea value={formDescription} onChange={(e) => setFormDescription(e.target.value)} placeholder="Description (optional)…" rows={2}
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-none focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-relaxed" />
+            <select value={formCatId ?? ""} onChange={(e) => setFormCatId(e.target.value || null)}
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors appearance-none">
+              <option value="">No category</option>
+              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+
+            {/* Rating */}
+            <div>
+              <p className="text-xs text-gray-500 mb-2">Rating {formRating !== null ? `— ${formRating}/10` : "— none"}</p>
+              <div className="flex gap-1.5 flex-wrap">
+                {[1,2,3,4,5,6,7,8,9,10].map((n) => (
+                  <button key={n} type="button" onClick={() => setFormRating(formRating === n ? null : n)}
+                    className={`w-8 h-8 rounded-lg text-xs font-bold transition-all ${formRating !== null && n <= formRating ? "bg-purple-500 text-white" : "bg-white/5 text-gray-500 hover:bg-white/10 hover:text-white border border-white/10"}`}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* On/Off table toggle */}
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-gray-500">Status:</span>
+              <button type="button" onClick={() => setFormOnTable(formOnTable ? 0 : 1)}
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${formOnTable ? "bg-green-500/20 text-green-300 border border-green-500/40 hover:bg-green-500/30" : "bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500/25"}`}>
+                {formOnTable ? "✓ On the table" : "✗ Off the table"}
+              </button>
+            </div>
+
+            <div className="flex gap-3 justify-end">
+              <button onClick={() => { setShowForm(false); setEditing(null); }} className="text-sm text-gray-500 hover:text-white px-4 py-2 transition-colors">Cancel</button>
+              <button onClick={save} disabled={!formTitle.trim()}
+                className="px-6 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-medium transition-colors">
+                {editing ? "Save Changes" : "Add Experience"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Experience List */}
+      {filtered.length === 0 ? (
+        <div className="text-center py-20 text-gray-600">
+          <p className="text-4xl mb-4">✨</p>
+          <p className="text-sm">{experiences.length === 0 ? "No experiences yet." : "Nothing matches this filter."}</p>
+          {experiences.length === 0 && <button onClick={openNew} className="mt-4 text-sm text-purple-400 hover:text-purple-300 transition-colors">Add your first experience →</button>}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2">
+          {filtered.map((exp) => {
+            const cat = catName(exp.categoryId ?? null);
+            const isDragging = dragId === exp.id;
+            const isDragOver = dragOverId === exp.id;
+            return (
+              <div
+                key={exp.id}
+                draggable
+                onDragStart={() => handleDragStart(exp.id)}
+                onDragOver={(e) => handleDragOver(e, exp.id)}
+                onDrop={() => handleDrop(exp.id)}
+                onDragEnd={handleDragEnd}
+                className={`group flex items-center gap-4 bg-[#13182a] border rounded-2xl px-4 py-4 transition-all ${
+                  isDragging ? "opacity-40 scale-[0.98]" :
+                  isDragOver ? "border-purple-500/60 bg-purple-500/5" :
+                  "border-white/8 hover:border-white/20"
+                }`}
+              >
+                {/* Drag handle */}
+                <div className="text-gray-700 group-hover:text-gray-500 cursor-grab active:cursor-grabbing select-none shrink-0 text-lg leading-none">⠿</div>
+
+                {/* Content */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap mb-1">
+                    <span className="text-sm font-semibold text-white">{exp.title}</span>
+                    {cat && <span className="px-2 py-0.5 text-[10px] rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">{cat}</span>}
+                    {exp.rating !== null && (
+                      <span className="flex items-center gap-0.5">
+                        {[1,2,3,4,5,6,7,8,9,10].map((n) => (
+                          <span key={n} className={`text-[7px] ${n <= (exp.rating ?? 0) ? "text-purple-400" : "text-gray-700"}`}>●</span>
+                        ))}
+                        <span className="text-[10px] text-gray-500 ml-1">{exp.rating}/10</span>
+                      </span>
+                    )}
+                  </div>
+                  {exp.description && <p className="text-xs text-gray-500 leading-relaxed line-clamp-1">{exp.description}</p>}
+                </div>
+
+                {/* On/Off table toggle */}
+                <button
+                  onClick={() => toggleTable(exp)}
+                  className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                    exp.onTable
+                      ? "bg-green-500/15 text-green-300 border-green-500/30 hover:bg-green-500/25"
+                      : "bg-red-500/10 text-red-400 border-red-500/20 hover:bg-red-500/20"
+                  }`}
+                >
+                  {exp.onTable ? "✓ On" : "✗ Off"}
+                </button>
+
+                {/* Edit / Delete */}
+                <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                  <button onClick={() => openEdit(exp)} className="px-2 py-1 text-xs bg-white/5 text-gray-400 hover:text-white rounded-lg border border-white/10 hover:border-white/30 transition-all">Edit</button>
+                  <button onClick={() => deleteExp(exp.id)} className="px-2 py-1 text-xs bg-white/5 text-red-500 hover:text-red-400 rounded-lg border border-red-500/20 hover:border-red-400/50 transition-all">Del</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Period Utilities ─────────────────────────────────────────────────────────
 
 function predictNextPeriod(logs: PeriodLog[]): { nextDate: string; daysUntil: number; avgCycle: number } | null {
@@ -2454,7 +2789,7 @@ function PeriodModal({ logs, onLogsChange, onClose }: { logs: PeriodLog[]; onLog
 
 export default function Home() {
   const { isLoading: authLoading, isAuthenticated, login, logout } = useAuth();
-  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos">("tracker");
+  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos" | "experiences">("tracker");
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
@@ -2645,7 +2980,7 @@ export default function Home() {
 
         {/* Tab Switcher */}
         <div className="flex gap-1 mb-8 bg-white/5 border border-white/8 rounded-2xl p-1 w-fit">
-          {(["tracker", "ideas", "stories", "videos"] as const).map((t) => (
+          {(["tracker", "ideas", "stories", "videos", "experiences"] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -2655,7 +2990,7 @@ export default function Home() {
                   : "text-gray-400 hover:text-white"
               }`}
             >
-              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : "🎬 Videos"}
+              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : t === "videos" ? "🎬 Videos" : "✨ Experiences"}
             </button>
           ))}
         </div>
@@ -3020,6 +3355,7 @@ export default function Home() {
         {tab === "ideas" && <IdeasBankTab entries={entries} />}
         {tab === "stories" && <StoriesTab />}
         {tab === "videos" && <VideosTab />}
+        {tab === "experiences" && <ExperiencesTab />}
       </div>
     </div>
   );

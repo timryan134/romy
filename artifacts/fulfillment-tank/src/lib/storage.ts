@@ -12,6 +12,25 @@ export interface VideoLink {
   updatedAt: number | null;
 }
 
+export interface Experience {
+  id: string;
+  userId: string;
+  title: string;
+  description: string | null;
+  rating: number | null;
+  categoryId: string | null;
+  onTable: number;
+  sortOrder: number;
+  createdAt: number;
+  updatedAt: number | null;
+}
+
+export interface ExperienceCategory {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
 export interface PeriodLog {
   id: string;
   date: string;

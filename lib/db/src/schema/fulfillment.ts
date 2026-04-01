@@ -61,6 +61,32 @@ export const storiesTable = pgTable("stories", {
 export type Story = typeof storiesTable.$inferSelect;
 export type InsertStory = typeof storiesTable.$inferInsert;
 
+export const experienceCategoriesTable = pgTable("experience_categories", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  name: text("name").notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+});
+
+export type ExperienceCategory = typeof experienceCategoriesTable.$inferSelect;
+export type InsertExperienceCategory = typeof experienceCategoriesTable.$inferInsert;
+
+export const experiencesTable = pgTable("experiences", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  rating: integer("rating"),
+  categoryId: text("category_id"),
+  onTable: integer("on_table").notNull().default(1),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+  updatedAt: bigint("updated_at", { mode: "number" }),
+});
+
+export type Experience = typeof experiencesTable.$inferSelect;
+export type InsertExperience = typeof experiencesTable.$inferInsert;
+
 export const periodLogsTable = pgTable("period_logs", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
