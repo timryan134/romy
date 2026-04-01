@@ -61,6 +61,16 @@ export const storiesTable = pgTable("stories", {
 export type Story = typeof storiesTable.$inferSelect;
 export type InsertStory = typeof storiesTable.$inferInsert;
 
+export const periodLogsTable = pgTable("period_logs", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  date: text("date").notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+});
+
+export type PeriodLog = typeof periodLogsTable.$inferSelect;
+export type InsertPeriodLog = typeof periodLogsTable.$inferInsert;
+
 export const linkCategoriesTable = pgTable("link_categories", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),

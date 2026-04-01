@@ -10,6 +10,7 @@ import {
   StoryCategory,
   VideoLink,
   LinkCategory,
+  PeriodLog,
   EVENT_TYPES,
   generateId,
   todayString,
@@ -2288,6 +2289,181 @@ function VideosTab() {
   );
 }
 
+// ─── Period Utilities ─────────────────────────────────────────────────────────
+
+function predictNextPeriod(logs: PeriodLog[]): { nextDate: string; daysUntil: number; avgCycle: number } | null {
+  if (logs.length === 0) return null;
+  const sorted = [...logs].sort((a, b) => a.date.localeCompare(b.date));
+  const lastDate = sorted[sorted.length - 1].date;
+  let avgCycle = 28;
+  if (sorted.length >= 2) {
+    const diffs: number[] = [];
+    for (let i = 1; i < sorted.length; i++) {
+      const a = new Date(sorted[i - 1].date + "T00:00:00");
+      const b = new Date(sorted[i].date + "T00:00:00");
+      const diff = Math.round((b.getTime() - a.getTime()) / (1000 * 60 * 60 * 24));
+      if (diff >= 18 && diff <= 45) diffs.push(diff);
+    }
+    if (diffs.length > 0) avgCycle = Math.round(diffs.reduce((s, n) => s + n, 0) / diffs.length);
+  }
+  const lastObj = new Date(lastDate + "T00:00:00");
+  const nextObj = new Date(lastObj);
+  nextObj.setDate(nextObj.getDate() + avgCycle);
+  const nextDate = toDateString(nextObj);
+  const today = new Date(todayString() + "T00:00:00");
+  const daysUntil = Math.round((nextObj.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  return { nextDate, daysUntil, avgCycle };
+}
+
+// ─── Period Modal ─────────────────────────────────────────────────────────────
+
+function PeriodModal({ onClose }: { onClose: () => void }) {
+  const BASE = import.meta.env.BASE_URL;
+  const [logs, setLogs] = useState<PeriodLog[]>([]);
+  const [loading, setLoading] = useState(true);
+  const today = new Date(todayString() + "T00:00:00");
+  const [viewYear, setViewYear] = useState(today.getFullYear());
+  const [viewMonth, setViewMonth] = useState(today.getMonth()); // 0-indexed
+
+  const load = useCallback(async () => {
+    const res = await fetch(`${BASE}api/period-logs`, { credentials: "include" });
+    if (res.ok) {
+      const { logs: l } = await res.json();
+      setLogs(l.sort((a: PeriodLog, b: PeriodLog) => a.date.localeCompare(b.date)));
+    }
+    setLoading(false);
+  }, [BASE]);
+
+  useEffect(() => { load(); }, [load]);
+
+  async function toggleDate(dateStr: string) {
+    const existing = logs.find((l) => l.date === dateStr);
+    if (existing) {
+      await fetch(`${BASE}api/period-logs/${existing.id}`, { method: "DELETE", credentials: "include" });
+      setLogs((prev) => prev.filter((l) => l.id !== existing.id));
+    } else {
+      const res = await fetch(`${BASE}api/period-logs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ id: generateId(), date: dateStr, createdAt: Date.now() }),
+      });
+      if (res.ok) {
+        const log = await res.json();
+        setLogs((prev) => [...prev, log].sort((a, b) => a.date.localeCompare(b.date)));
+      }
+    }
+  }
+
+  function prevMonth() {
+    if (viewMonth === 0) { setViewMonth(11); setViewYear((y) => y - 1); }
+    else setViewMonth((m) => m - 1);
+  }
+  function nextMonth() {
+    if (viewMonth === 11) { setViewMonth(0); setViewYear((y) => y + 1); }
+    else setViewMonth((m) => m + 1);
+  }
+
+  const prediction = predictNextPeriod(logs);
+  const loggedDates = new Set(logs.map((l) => l.date));
+  const todayStr = todayString();
+
+  // Build calendar grid
+  const firstDay = new Date(viewYear, viewMonth, 1);
+  const lastDay = new Date(viewYear, viewMonth + 1, 0);
+  const startDow = firstDay.getDay(); // 0=Sun
+  const daysInMonth = lastDay.getDate();
+  const monthName = firstDay.toLocaleString("default", { month: "long" });
+  const cells: (number | null)[] = Array(startDow).fill(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+  while (cells.length % 7 !== 0) cells.push(null);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
+      <div
+        className="bg-[#0e1120] border border-white/10 rounded-3xl p-6 w-full max-w-sm shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between mb-5">
+          <div className="flex items-center gap-2">
+            <span className="text-lg">🩸</span>
+            <h2 className="text-base font-semibold text-white">Period Tracker</h2>
+          </div>
+          <button onClick={onClose} className="text-gray-500 hover:text-white text-lg transition-colors leading-none">✕</button>
+        </div>
+
+        {/* Prediction banner */}
+        {loading ? (
+          <div className="text-xs text-gray-600 mb-5 text-center">Loading…</div>
+        ) : prediction ? (
+          <div className={`rounded-2xl px-4 py-3 mb-5 text-center ${prediction.daysUntil < 0 ? "bg-red-500/15 border border-red-500/30" : prediction.daysUntil <= 3 ? "bg-orange-500/15 border border-orange-500/30" : "bg-pink-500/10 border border-pink-500/20"}`}>
+            {prediction.daysUntil < 0 ? (
+              <p className="text-sm font-medium text-red-300">Period likely started <span className="font-bold">{Math.abs(prediction.daysUntil)}d ago</span></p>
+            ) : prediction.daysUntil === 0 ? (
+              <p className="text-sm font-medium text-orange-300">Period predicted <span className="font-bold">today</span></p>
+            ) : (
+              <p className="text-sm font-medium text-pink-300">Next period in <span className="font-bold">{prediction.daysUntil} days</span></p>
+            )}
+            <p className="text-xs text-gray-500 mt-1">
+              Est. {new Date(prediction.nextDate + "T00:00:00").toLocaleDateString("default", { month: "short", day: "numeric" })}
+              {" · "}avg cycle {prediction.avgCycle} days
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-2xl px-4 py-3 mb-5 bg-white/5 border border-white/10 text-center">
+            <p className="text-xs text-gray-500">Tap days below to log period dates.</p>
+            <p className="text-xs text-gray-600 mt-1">Add at least one date to predict the next period.</p>
+          </div>
+        )}
+
+        {/* Month navigation */}
+        <div className="flex items-center justify-between mb-3">
+          <button onClick={prevMonth} className="text-gray-400 hover:text-white px-2 py-1 rounded-lg hover:bg-white/5 transition-all text-sm">‹</button>
+          <span className="text-sm font-medium text-white">{monthName} {viewYear}</span>
+          <button onClick={nextMonth} className="text-gray-400 hover:text-white px-2 py-1 rounded-lg hover:bg-white/5 transition-all text-sm">›</button>
+        </div>
+
+        {/* Day labels */}
+        <div className="grid grid-cols-7 mb-1">
+          {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
+            <div key={d} className="text-center text-[10px] text-gray-600 font-medium py-1">{d}</div>
+          ))}
+        </div>
+
+        {/* Calendar grid */}
+        <div className="grid grid-cols-7 gap-0.5">
+          {cells.map((day, i) => {
+            if (day === null) return <div key={i} />;
+            const dateStr = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+            const isLogged = loggedDates.has(dateStr);
+            const isToday = dateStr === todayStr;
+            const isFuture = dateStr > todayStr;
+            return (
+              <button
+                key={i}
+                onClick={() => !isFuture && toggleDate(dateStr)}
+                disabled={isFuture}
+                className={`aspect-square rounded-lg text-xs font-medium transition-all flex items-center justify-center
+                  ${isFuture ? "text-gray-700 cursor-not-allowed" :
+                    isLogged ? "bg-pink-500/80 text-white hover:bg-pink-500" :
+                    isToday ? "text-white ring-1 ring-purple-500 hover:bg-white/10" :
+                    "text-gray-400 hover:bg-white/10 hover:text-white"}`}
+              >
+                {day}
+              </button>
+            );
+          })}
+        </div>
+
+        {logs.length > 0 && (
+          <p className="text-center text-[10px] text-gray-600 mt-4">{logs.length} day{logs.length !== 1 ? "s" : ""} logged · tap a pink day to remove it</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─── Main Home Component ──────────────────────────────────────────────────────
 
 export default function Home() {
@@ -2304,18 +2480,28 @@ export default function Home() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [showIdeaPicker, setShowIdeaPicker] = useState(false);
   const [pickedIdea, setPickedIdea] = useState<Idea | null>(null);
+  const [periodLogs, setPeriodLogs] = useState<PeriodLog[]>([]);
+  const [showPeriodModal, setShowPeriodModal] = useState(false);
+
+  const BASE_URL = import.meta.env.BASE_URL;
 
   useEffect(() => {
     if (!isAuthenticated) return;
-    Promise.all([api.getEntries(), api.getIdeas(), api.getCategories()])
-      .then(([loadedEntries, loadedIdeas, loadedCats]) => {
+    Promise.all([
+      api.getEntries(),
+      api.getIdeas(),
+      api.getCategories(),
+      fetch(`${BASE_URL}api/period-logs`, { credentials: "include" }).then((r) => r.ok ? r.json() : { logs: [] }),
+    ])
+      .then(([loadedEntries, loadedIdeas, loadedCats, periodData]) => {
         setEntries(loadedEntries);
         setHistory(calculateHistory(loadedEntries));
         setIdeas(loadedIdeas);
         setCategories(loadedCats);
+        setPeriodLogs((periodData.logs as PeriodLog[]).sort((a, b) => a.date.localeCompare(b.date)));
       })
       .finally(() => setDataLoading(false));
-  }, [isAuthenticated]);
+  }, [isAuthenticated, BASE_URL]);
 
   const refreshIdeas = useCallback(async () => {
     if (tab === "tracker") {
@@ -2416,6 +2602,8 @@ export default function Home() {
         />
       )}
 
+      {showPeriodModal && <PeriodModal onClose={() => setShowPeriodModal(false)} />}
+
       <div className="max-w-5xl mx-auto px-4 py-8">
         {/* Header */}
         <div className="mb-6 flex items-center justify-between">
@@ -2426,6 +2614,32 @@ export default function Home() {
             <p className="text-gray-500 text-sm mt-1">Track your intimacy &amp; connection over time</p>
           </div>
           <div className="flex items-center gap-3">
+            {/* Period badge */}
+            {(() => {
+              const pred = predictNextPeriod(periodLogs);
+              if (!pred) return (
+                <button
+                  onClick={() => setShowPeriodModal(true)}
+                  className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-pink-300 border border-white/10 hover:border-pink-500/30 px-3 py-1.5 rounded-lg transition-all"
+                >
+                  🩸 Period
+                </button>
+              );
+              const urgent = pred.daysUntil >= 0 && pred.daysUntil <= 3;
+              const overdue = pred.daysUntil < 0;
+              return (
+                <button
+                  onClick={() => setShowPeriodModal(true)}
+                  className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition-all ${
+                    overdue ? "text-red-300 border-red-500/40 bg-red-500/10 hover:bg-red-500/20" :
+                    urgent ? "text-orange-300 border-orange-500/40 bg-orange-500/10 hover:bg-orange-500/20" :
+                    "text-pink-300 border-pink-500/20 bg-pink-500/5 hover:bg-pink-500/10"
+                  }`}
+                >
+                  🩸 {overdue ? `${Math.abs(pred.daysUntil)}d ago` : pred.daysUntil === 0 ? "Today" : `${pred.daysUntil}d`}
+                </button>
+              );
+            })()}
             {tab === "tracker" && (
               <button
                 onClick={() => setConfirmReset(true)}

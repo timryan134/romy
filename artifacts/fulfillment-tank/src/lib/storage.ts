@@ -12,6 +12,12 @@ export interface VideoLink {
   updatedAt: number | null;
 }
 
+export interface PeriodLog {
+  id: string;
+  date: string;
+  createdAt: number;
+}
+
 export interface LinkCategory {
   id: string;
   name: string;
