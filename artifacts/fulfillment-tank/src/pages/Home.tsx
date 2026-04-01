@@ -2318,30 +2318,17 @@ function predictNextPeriod(logs: PeriodLog[]): { nextDate: string; daysUntil: nu
 
 // ─── Period Modal ─────────────────────────────────────────────────────────────
 
-function PeriodModal({ onClose }: { onClose: () => void }) {
+function PeriodModal({ logs, onLogsChange, onClose }: { logs: PeriodLog[]; onLogsChange: (logs: PeriodLog[]) => void; onClose: () => void }) {
   const BASE = import.meta.env.BASE_URL;
-  const [logs, setLogs] = useState<PeriodLog[]>([]);
-  const [loading, setLoading] = useState(true);
   const today = new Date(todayString() + "T00:00:00");
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth()); // 0-indexed
-
-  const load = useCallback(async () => {
-    const res = await fetch(`${BASE}api/period-logs`, { credentials: "include" });
-    if (res.ok) {
-      const { logs: l } = await res.json();
-      setLogs(l.sort((a: PeriodLog, b: PeriodLog) => a.date.localeCompare(b.date)));
-    }
-    setLoading(false);
-  }, [BASE]);
-
-  useEffect(() => { load(); }, [load]);
 
   async function toggleDate(dateStr: string) {
     const existing = logs.find((l) => l.date === dateStr);
     if (existing) {
       await fetch(`${BASE}api/period-logs/${existing.id}`, { method: "DELETE", credentials: "include" });
-      setLogs((prev) => prev.filter((l) => l.id !== existing.id));
+      onLogsChange(logs.filter((l) => l.id !== existing.id));
     } else {
       const res = await fetch(`${BASE}api/period-logs`, {
         method: "POST",
@@ -2351,7 +2338,7 @@ function PeriodModal({ onClose }: { onClose: () => void }) {
       });
       if (res.ok) {
         const log = await res.json();
-        setLogs((prev) => [...prev, log].sort((a, b) => a.date.localeCompare(b.date)));
+        onLogsChange([...logs, log].sort((a, b) => a.date.localeCompare(b.date)));
       }
     }
   }
@@ -2395,9 +2382,7 @@ function PeriodModal({ onClose }: { onClose: () => void }) {
         </div>
 
         {/* Prediction banner */}
-        {loading ? (
-          <div className="text-xs text-gray-600 mb-5 text-center">Loading…</div>
-        ) : prediction ? (
+        {prediction ? (
           <div className={`rounded-2xl px-4 py-3 mb-5 text-center ${prediction.daysUntil < 0 ? "bg-red-500/15 border border-red-500/30" : prediction.daysUntil <= 3 ? "bg-orange-500/15 border border-orange-500/30" : "bg-pink-500/10 border border-pink-500/20"}`}>
             {prediction.daysUntil < 0 ? (
               <p className="text-sm font-medium text-red-300">Period likely started <span className="font-bold">{Math.abs(prediction.daysUntil)}d ago</span></p>
@@ -2603,7 +2588,7 @@ export default function Home() {
         />
       )}
 
-      {showPeriodModal && <PeriodModal onClose={() => setShowPeriodModal(false)} />}
+      {showPeriodModal && <PeriodModal logs={periodLogs} onLogsChange={setPeriodLogs} onClose={() => setShowPeriodModal(false)} />}
 
       <div className="max-w-5xl mx-auto px-4 py-8">
         {/* Header */}
