@@ -2630,19 +2630,43 @@ function ExperiencesTab() {
 function predictNextPeriod(logs: PeriodLog[]): { nextDate: string; daysUntil: number; avgCycle: number } | null {
   if (logs.length === 0) return null;
   const sorted = [...logs].sort((a, b) => a.date.localeCompare(b.date));
-  const lastDate = sorted[sorted.length - 1].date;
+
+  // Group consecutive (or near-consecutive) days into period clusters.
+  // Days within 3 days of each other are treated as the same period.
+  const clusters: string[][] = [];
+  let current: string[] = [sorted[0].date];
+  for (let i = 1; i < sorted.length; i++) {
+    const prev = new Date(sorted[i - 1].date + "T00:00:00");
+    const curr = new Date(sorted[i].date + "T00:00:00");
+    const gap = Math.round((curr.getTime() - prev.getTime()) / (1000 * 60 * 60 * 24));
+    if (gap <= 3) {
+      current.push(sorted[i].date);
+    } else {
+      clusters.push(current);
+      current = [sorted[i].date];
+    }
+  }
+  clusters.push(current);
+
+  // Use the first day of each cluster as the period start date.
+  const periodStarts = clusters.map((c) => c[0]);
+
+  // The last known period start — predict the next one from here.
+  const lastStart = periodStarts[periodStarts.length - 1];
+
   let avgCycle = 28;
-  if (sorted.length >= 2) {
+  if (periodStarts.length >= 2) {
     const diffs: number[] = [];
-    for (let i = 1; i < sorted.length; i++) {
-      const a = new Date(sorted[i - 1].date + "T00:00:00");
-      const b = new Date(sorted[i].date + "T00:00:00");
+    for (let i = 1; i < periodStarts.length; i++) {
+      const a = new Date(periodStarts[i - 1] + "T00:00:00");
+      const b = new Date(periodStarts[i] + "T00:00:00");
       const diff = Math.round((b.getTime() - a.getTime()) / (1000 * 60 * 60 * 24));
-      if (diff >= 18 && diff <= 45) diffs.push(diff);
+      if (diff >= 18 && diff <= 60) diffs.push(diff);
     }
     if (diffs.length > 0) avgCycle = Math.round(diffs.reduce((s, n) => s + n, 0) / diffs.length);
   }
-  const lastObj = new Date(lastDate + "T00:00:00");
+
+  const lastObj = new Date(lastStart + "T00:00:00");
   const nextObj = new Date(lastObj);
   nextObj.setDate(nextObj.getDate() + avgCycle);
   const nextDate = toDateString(nextObj);
