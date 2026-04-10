@@ -275,9 +275,9 @@ function LoginScreen({ login }: { login: (passphrase: string) => Promise<boolean
   };
 
   return (
-    <div className="min-h-screen bg-[#0d1117] flex flex-col items-center justify-center px-4">
+    <div className="min-h-screen bg-black flex flex-col items-center justify-center px-4">
       <div className="text-center max-w-sm w-full">
-        <h1 className="text-4xl font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent mb-3">
+        <h1 className="text-4xl font-bold text-white mb-3">
           Fulfillment Tank
         </h1>
         <p className="text-gray-500 text-sm mb-8">
@@ -290,15 +290,15 @@ function LoginScreen({ login }: { login: (passphrase: string) => Promise<boolean
             onChange={(e) => { setValue(e.target.value); setError(false); }}
             placeholder="Passphrase…"
             autoFocus
-            className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-3 text-white text-center text-lg focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+            className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-3 text-white text-center text-lg focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-600"
           />
           {error && (
-            <p className="text-red-400 text-sm">Incorrect passphrase — try again.</p>
+            <p className="text-gray-500 text-sm">Incorrect passphrase — try again.</p>
           )}
           <button
             type="submit"
             disabled={loading || !value.trim()}
-            className="px-8 py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-2xl font-medium transition-colors shadow-lg shadow-purple-900/30"
+            className="px-8 py-3 bg-white hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed text-black text-white rounded-2xl font-medium transition-colors shadow-lg shadow-black/40"
           >
             {loading ? "Checking…" : "Unlock"}
           </button>
@@ -316,12 +316,12 @@ function TankVisual({ level }: { level: number }) {
     level >= 80 ? "#22d3ee" : level >= 50 ? "#a855f7" : level >= 20 ? "#6366f1" : "#ef4444";
   const statusColor =
     level >= 80
-      ? "text-cyan-400"
+      ? "text-gray-300"
       : level >= 50
-        ? "text-purple-400"
+        ? "text-gray-300"
         : level >= 20
           ? "text-indigo-400"
-          : "text-red-400";
+          : "text-gray-500";
 
   return (
     <div className="flex flex-col items-center gap-3">
@@ -356,10 +356,10 @@ const CustomTooltip = ({
   if (active && payload?.length && label) {
     const level = payload[0].value;
     return (
-      <div className="bg-[#1a1f35] border border-white/10 rounded-xl px-3 py-2 text-xs">
+      <div className="bg-[#111] border border-white/10 rounded-xl px-3 py-2 text-xs">
         <p className="text-gray-400">{formatShort(label)}</p>
         <p className="text-white font-bold">Level: {level}</p>
-        <p className="text-purple-400">{getStatus(level)}</p>
+        <p className="text-gray-300">{getStatus(level)}</p>
       </div>
     );
   }
@@ -405,7 +405,7 @@ function EditModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="bg-[#1a1f35] border border-white/10 rounded-2xl p-6 w-full max-w-md shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div className="bg-[#111] border border-white/10 rounded-2xl p-6 w-full max-w-md shadow-2xl max-h-[90vh] overflow-y-auto">
         <h2 className="text-lg font-bold text-white mb-4">Edit Entry</h2>
 
         <div className="mb-4">
@@ -417,7 +417,7 @@ function EditModal({
                 onClick={() => setEventType(key)}
                 className={`text-left px-4 py-2 rounded-xl text-sm font-medium border transition-all ${
                   eventType === key
-                    ? "border-purple-500 bg-purple-500/20 text-white"
+                    ? "border-white/30 bg-white/8 text-white"
                     : "border-white/10 bg-white/5 text-gray-300 hover:border-white/20"
                 }`}
               >
@@ -433,16 +433,16 @@ function EditModal({
         <div className="mb-4">
           <p className="text-xs text-gray-400 uppercase tracking-wide mb-2">Idea (optional)</p>
           {linkedIdea ? (
-            <div className="flex items-center gap-2 bg-cyan-500/10 border border-cyan-500/30 rounded-xl px-3 py-2.5 mb-2">
-              <span className="text-sm text-cyan-300 font-medium flex-1 min-w-0 truncate">💡 {linkedIdea.title}</span>
+            <div className="flex items-center gap-2 bg-white/6 border border-white/12 rounded-xl px-3 py-2.5 mb-2">
+              <span className="text-sm text-gray-200 font-medium flex-1 min-w-0 truncate">💡 {linkedIdea.title}</span>
               <button
                 onClick={() => setLinkedIdea(null)}
-                className="text-gray-500 hover:text-red-400 text-xs shrink-0 transition-colors px-1"
+                className="text-gray-500 hover:text-gray-500 text-xs shrink-0 transition-colors px-1"
               >✕</button>
               {ideas.length > 0 && (
                 <button
                   onClick={() => setShowPicker(!showPicker)}
-                  className="text-xs text-gray-500 hover:text-cyan-300 border border-white/10 hover:border-cyan-500/40 px-2 py-0.5 rounded-lg transition-all shrink-0"
+                  className="text-xs text-gray-500 hover:text-gray-200 border border-white/10 hover:border-white/15 px-2 py-0.5 rounded-lg transition-all shrink-0"
                 >
                   Change
                 </button>
@@ -454,7 +454,7 @@ function EditModal({
               disabled={ideas.length === 0}
               className={`w-full text-left text-sm border border-dashed rounded-xl px-3 py-2.5 transition-all mb-2 ${
                 ideas.length > 0
-                  ? "text-gray-400 border-white/15 hover:border-cyan-500/40 hover:text-cyan-400"
+                  ? "text-gray-400 border-white/15 hover:border-white/15 hover:text-gray-300"
                   : "text-gray-600 border-white/8 cursor-default"
               }`}
             >
@@ -462,7 +462,7 @@ function EditModal({
             </button>
           )}
           {showPicker && ideas.length > 0 && (
-            <div className="bg-[#0d1117] border border-white/10 rounded-xl max-h-40 overflow-y-auto">
+            <div className="bg-black border border-white/10 rounded-xl max-h-40 overflow-y-auto">
               {ideas.map((idea) => (
                 <button
                   key={idea.id}
@@ -483,7 +483,7 @@ function EditModal({
           <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white resize-none focus:outline-none focus:border-purple-500"
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white resize-none focus:outline-none focus:border-white/30"
             rows={2}
             placeholder="Add a note..."
           />
@@ -495,7 +495,7 @@ function EditModal({
           </button>
           <button
             onClick={handleSave}
-            className="px-5 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-medium transition-colors"
+            className="px-5 py-2 bg-white hover:bg-gray-100 text-black rounded-xl text-sm font-medium transition-colors"
           >
             Save
           </button>
@@ -525,7 +525,7 @@ function IdeasPickerModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-      <div className="bg-[#1a1f35] border border-white/10 rounded-2xl w-full max-w-sm shadow-2xl">
+      <div className="bg-[#111] border border-white/10 rounded-2xl w-full max-w-sm shadow-2xl">
         <div className="p-4 border-b border-white/8">
           <h2 className="text-sm font-bold text-white mb-3">Pick from Ideas Bank</h2>
           <input
@@ -534,7 +534,7 @@ function IdeasPickerModal({
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search ideas..."
             autoFocus
-            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 placeholder:text-gray-600"
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-white/30 placeholder:text-gray-600"
           />
         </div>
         <div className="max-h-72 overflow-y-auto">
@@ -568,12 +568,12 @@ function IdeasPickerModal({
 // ─── Ideas Bank Tab ───────────────────────────────────────────────────────────
 
 const CAT_COLORS = [
-  { bg: "bg-purple-500/20", border: "border-purple-500/40", text: "text-purple-300", dot: "bg-purple-400" },
-  { bg: "bg-cyan-500/20", border: "border-cyan-500/40", text: "text-cyan-300", dot: "bg-cyan-400" },
-  { bg: "bg-pink-500/20", border: "border-pink-500/40", text: "text-pink-300", dot: "bg-pink-400" },
+  { bg: "bg-white/8", border: "border-white/18", text: "text-white", dot: "bg-white/60" },
+  { bg: "bg-white/8", border: "border-white/15", text: "text-gray-200", dot: "bg-white/20" },
+  { bg: "bg-white/8", border: "border-pink-500/40", text: "text-gray-200", dot: "bg-white/40" },
   { bg: "bg-amber-500/20", border: "border-amber-500/40", text: "text-amber-300", dot: "bg-amber-400" },
-  { bg: "bg-green-500/20", border: "border-green-500/40", text: "text-green-300", dot: "bg-green-400" },
-  { bg: "bg-blue-500/20", border: "border-blue-500/40", text: "text-blue-300", dot: "bg-blue-400" },
+  { bg: "bg-white/8", border: "border-white/18", text: "text-white", dot: "bg-white/50" },
+  { bg: "bg-white/8", border: "border-white/15", text: "text-gray-200", dot: "bg-white/20" },
 ];
 
 function getCatColor(idx: number) {
@@ -741,7 +741,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
           onClick={() => setView("history")}
           className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
             view === "history"
-              ? "bg-[#1e2740] text-white shadow-sm border border-white/10"
+              ? "bg-[#1a1a1a] text-white shadow-sm border border-white/10"
               : "text-gray-500 hover:text-gray-300"
           }`}
         >
@@ -751,7 +751,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
           onClick={() => setView("ideas")}
           className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
             view === "ideas"
-              ? "bg-[#1e2740] text-white shadow-sm border border-white/10"
+              ? "bg-[#1a1a1a] text-white shadow-sm border border-white/10"
               : "text-gray-500 hover:text-gray-300"
           }`}
         >
@@ -763,13 +763,13 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
       {view === "history" && (
         <div>
           {ideaHistory.length === 0 ? (
-            <div className="bg-[#13182a] border border-white/8 rounded-2xl p-12 text-center">
+            <div className="bg-[#111] border border-white/8 rounded-2xl p-12 text-center">
               <p className="text-4xl mb-3">📖</p>
               <p className="text-gray-400 text-sm font-medium">No idea history yet</p>
               <p className="text-gray-600 text-xs mt-1">Link an idea to an event in the Tracker to start building history.</p>
             </div>
           ) : (
-            <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
+            <div className="bg-[#111] border border-white/8 rounded-2xl p-6">
               <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">
                 Idea Usage History ({ideaHistory.length})
               </p>
@@ -821,7 +821,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
       <div>
 
       {/* ── Category Filter Bar ── */}
-      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-4 mb-4">
+      <div className="bg-[#111] border border-white/8 rounded-2xl p-4 mb-4">
         <div className="flex flex-wrap items-center gap-2">
           {/* All */}
           <button
@@ -882,9 +882,9 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
                         if (e.key === "Escape") setEditingCatId(null);
                       }}
                       autoFocus
-                      className="bg-white/10 border border-white/20 rounded-lg px-2 py-1 text-xs text-white w-28 focus:outline-none focus:border-purple-400"
+                      className="bg-white/10 border border-white/20 rounded-lg px-2 py-1 text-xs text-white w-28 focus:outline-none focus:border-white/30"
                     />
-                    <button onClick={() => saveEditCat(cat.id)} className="text-xs text-green-400 hover:text-green-300 px-1">✓</button>
+                    <button onClick={() => saveEditCat(cat.id)} className="text-xs text-gray-200 hover:text-white px-1">✓</button>
                     <button onClick={() => setEditingCatId(null)} className="text-xs text-gray-500 hover:text-white px-1">✕</button>
                   </div>
                 ) : (
@@ -903,12 +903,12 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
                     <div className="hidden group-hover:flex">
                       <button
                         onClick={() => startEditCat(cat)}
-                        className="text-gray-600 hover:text-cyan-400 px-1 py-1 text-xs transition-colors"
+                        className="text-gray-600 hover:text-gray-300 px-1 py-1 text-xs transition-colors"
                         title="Rename"
                       >✎</button>
                       <button
                         onClick={() => deleteCategory(cat.id)}
-                        className="text-gray-600 hover:text-red-400 px-1 py-1 text-xs transition-colors"
+                        className="text-gray-600 hover:text-gray-500 px-1 py-1 text-xs transition-colors"
                         title="Delete category"
                       >✕</button>
                     </div>
@@ -931,9 +931,9 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
                 }}
                 autoFocus
                 placeholder="Category name…"
-                className="bg-white/5 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white w-36 focus:outline-none focus:border-purple-500 placeholder:text-gray-600"
+                className="bg-white/5 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white w-36 focus:outline-none focus:border-white/30 placeholder:text-gray-600"
               />
-              <button onClick={addCategory} disabled={!newCatName.trim()} className="text-xs bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white px-3 py-1.5 rounded-xl transition-colors">Add</button>
+              <button onClick={addCategory} disabled={!newCatName.trim()} className="text-xs bg-white hover:bg-gray-100 disabled:opacity-40 text-black text-white px-3 py-1.5 rounded-xl transition-colors">Add</button>
               <button onClick={() => { setShowAddCat(false); setNewCatName(""); }} className="text-xs text-gray-500 hover:text-white px-2 py-1.5">✕</button>
             </div>
           ) : (
@@ -948,7 +948,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
       </div>
 
       {/* ── Add Idea Form ── */}
-      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6 mb-4">
+      <div className="bg-[#111] border border-white/8 rounded-2xl p-6 mb-4">
         <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">Add New Idea</p>
         <div className="flex flex-col gap-3">
           <input
@@ -957,20 +957,20 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && addIdea()}
             placeholder="Idea title..."
-            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-600"
           />
           <textarea
             value={details}
             onChange={(e) => setDetails(e.target.value)}
             placeholder="Details or description (optional)..."
             rows={2}
-            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white resize-none focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white resize-none focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-600"
           />
           {categories.length > 0 && (
             <select
               value={newCatId}
               onChange={(e) => setNewCatId(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors [color-scheme:dark]"
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-white/30 transition-colors [color-scheme:dark]"
             >
               <option value="">No category</option>
               {categories.map((c) => (
@@ -981,7 +981,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
           <button
             onClick={addIdea}
             disabled={!title.trim()}
-            className="self-start px-5 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-medium transition-colors"
+            className="self-start px-5 py-2 bg-white hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed text-black text-white rounded-xl text-sm font-medium transition-colors"
           >
             Add to Bank
           </button>
@@ -989,7 +989,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
       </div>
 
       {/* ── Ideas List ── */}
-      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
+      <div className="bg-[#111] border border-white/8 rounded-2xl p-6">
         <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">
           {selectedCat === null
             ? `All Ideas (${ideas.length})`
@@ -1012,24 +1012,24 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
               const catEntry = idea.categoryId ? catMap[idea.categoryId] : null;
               const color = catEntry ? getCatColor(catEntry.colorIdx) : null;
               return editingId === idea.id ? (
-                <div key={idea.id} className="bg-white/5 border border-purple-500/40 rounded-2xl p-4">
+                <div key={idea.id} className="bg-white/5 border border-white/18 rounded-2xl p-4">
                   <div className="flex flex-col gap-2 mb-3">
                     <input
                       type="text"
                       value={editTitle}
                       onChange={(e) => setEditTitle(e.target.value)}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500"
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-white/30"
                     />
                     <textarea
                       value={editDetails}
                       onChange={(e) => setEditDetails(e.target.value)}
                       rows={2}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white resize-none focus:outline-none focus:border-purple-500"
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white resize-none focus:outline-none focus:border-white/30"
                     />
                     <select
                       value={editCatId}
                       onChange={(e) => setEditCatId(e.target.value)}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 [color-scheme:dark]"
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-white/30 [color-scheme:dark]"
                     >
                       <option value="">No category</option>
                       {categories.map((c) => (
@@ -1039,7 +1039,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
                   </div>
                   <div className="flex gap-2 justify-end">
                     <button onClick={() => setEditingId(null)} className="text-xs text-gray-500 hover:text-white px-3 py-1.5 transition-colors">Cancel</button>
-                    <button onClick={() => saveEdit(idea.id)} className="text-xs bg-purple-600 hover:bg-purple-500 text-white px-4 py-1.5 rounded-lg transition-colors">Save</button>
+                    <button onClick={() => saveEdit(idea.id)} className="text-xs bg-white hover:bg-gray-100 text-black px-4 py-1.5 rounded-lg transition-colors">Save</button>
                   </div>
                 </div>
               ) : (
@@ -1066,7 +1066,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
                       )}
                     </div>
                   </div>
-                  <div className="absolute top-2.5 right-2.5 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity bg-[#13182a]/90 rounded-xl px-1 py-0.5 backdrop-blur-sm">
+                  <div className="absolute top-2.5 right-2.5 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity bg-[#111]/90 rounded-xl px-1 py-0.5 backdrop-blur-sm">
                     <button
                       onClick={() => markUsed(idea)}
                       title={idea.usedAt ? "Update last used to today" : "Mark as used today"}
@@ -1074,8 +1074,8 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
                     >
                       {idea.usedAt ? "↻ Used" : "✓ Used"}
                     </button>
-                    <button onClick={() => startEdit(idea)} className="text-xs text-gray-500 hover:text-cyan-400 px-2 py-1 rounded-lg hover:bg-cyan-400/10 transition-all">Edit</button>
-                    <button onClick={() => deleteIdea(idea.id)} className="text-xs text-gray-500 hover:text-red-400 px-2 py-1 rounded-lg hover:bg-red-400/10 transition-all">Delete</button>
+                    <button onClick={() => startEdit(idea)} className="text-xs text-gray-500 hover:text-gray-300 px-2 py-1 rounded-lg hover:bg-white/20/10 transition-all">Edit</button>
+                    <button onClick={() => deleteIdea(idea.id)} className="text-xs text-gray-500 hover:text-gray-500 px-2 py-1 rounded-lg hover:bg-white/5 transition-all">Delete</button>
                   </div>
                 </div>
               );
@@ -1314,12 +1314,12 @@ function StoriesTab() {
         >
           <span className="group-hover:-translate-x-0.5 transition-transform">←</span> Back to Stories
         </button>
-        <div className="bg-[#13182a] border border-white/8 rounded-2xl p-8">
+        <div className="bg-[#111] border border-white/8 rounded-2xl p-8">
           <div className="flex items-start justify-between gap-4 mb-2">
             <h2 className="text-xl font-bold text-white leading-snug flex-1">{reading.title}</h2>
             <div className="flex gap-2 shrink-0">
-              <button onClick={() => openEdit(reading)} className="text-xs text-gray-500 hover:text-cyan-400 px-3 py-1.5 rounded-lg hover:bg-cyan-400/10 transition-all">Edit</button>
-              <button onClick={() => { deleteStory(reading.id); }} className="text-xs text-gray-500 hover:text-red-400 px-3 py-1.5 rounded-lg hover:bg-red-400/10 transition-all">Delete</button>
+              <button onClick={() => openEdit(reading)} className="text-xs text-gray-500 hover:text-gray-300 px-3 py-1.5 rounded-lg hover:bg-white/20/10 transition-all">Edit</button>
+              <button onClick={() => { deleteStory(reading.id); }} className="text-xs text-gray-500 hover:text-gray-500 px-3 py-1.5 rounded-lg hover:bg-white/5 transition-all">Delete</button>
             </div>
           </div>
           {catEntry && color && (
@@ -1353,7 +1353,7 @@ function StoriesTab() {
         >
           <span className="group-hover:-translate-x-0.5 transition-transform">←</span> Back to Stories
         </button>
-        <div className="bg-[#13182a] border border-white/8 rounded-2xl p-8">
+        <div className="bg-[#111] border border-white/8 rounded-2xl p-8">
           <p className="text-xs text-gray-500 uppercase tracking-widest mb-6">
             {editing ? "Edit Story" : "Write a New Story"}
           </p>
@@ -1363,20 +1363,20 @@ function StoriesTab() {
               value={formTitle}
               onChange={(e) => setFormTitle(e.target.value)}
               placeholder="Story title…"
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-base text-white font-medium focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-base text-white font-medium focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-600"
             />
             <input
               type="text"
               value={formDescription}
               onChange={(e) => setFormDescription(e.target.value)}
               placeholder="Short description or tagline (optional)…"
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-600"
             />
             {categories.length > 0 && (
               <select
                 value={formCatId}
                 onChange={(e) => setFormCatId(e.target.value)}
-                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors [color-scheme:dark]"
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-white/30 transition-colors [color-scheme:dark]"
               >
                 <option value="">No category</option>
                 {categories.map((c) => (
@@ -1400,16 +1400,16 @@ function StoriesTab() {
                   {/* Insert-image button between blocks (shown above each block after idx 0) */}
                   {idx > 0 && (
                     <div className="flex items-center gap-2 my-1 group/ins">
-                      <div className="flex-1 h-px bg-white/5 group-hover/ins:bg-purple-500/30 transition-colors" />
+                      <div className="flex-1 h-px bg-white/5 group-hover/ins:bg-white/10 transition-colors" />
                       <button
                         type="button"
                         onClick={() => triggerImageUpload(idx - 1)}
                         disabled={isUploadingImage}
-                        className="flex items-center gap-1 px-2.5 py-1 text-xs text-gray-600 hover:text-purple-400 bg-transparent hover:bg-purple-500/10 rounded-lg transition-all opacity-0 group-hover/ins:opacity-100 disabled:opacity-30"
+                        className="flex items-center gap-1 px-2.5 py-1 text-xs text-gray-600 hover:text-gray-300 bg-transparent hover:bg-white/20/10 rounded-lg transition-all opacity-0 group-hover/ins:opacity-100 disabled:opacity-30"
                       >
                         <span>🖼</span> insert image
                       </button>
-                      <div className="flex-1 h-px bg-white/5 group-hover/ins:bg-purple-500/30 transition-colors" />
+                      <div className="flex-1 h-px bg-white/5 group-hover/ins:bg-white/10 transition-colors" />
                     </div>
                   )}
 
@@ -1420,7 +1420,7 @@ function StoriesTab() {
                     onDragOver={(e) => { e.preventDefault(); setDragOverIdx(idx); }}
                     onDrop={() => handleDrop(idx)}
                     onDragEnd={() => { setDraggedIdx(null); setDragOverIdx(null); }}
-                    className={`group/block flex items-start gap-2 rounded-xl transition-all ${draggedIdx === idx ? "opacity-30" : ""} ${dragOverIdx === idx && draggedIdx !== idx ? "ring-2 ring-purple-500/60 ring-offset-1 ring-offset-[#0e1220]" : ""}`}
+                    className={`group/block flex items-start gap-2 rounded-xl transition-all ${draggedIdx === idx ? "opacity-30" : ""} ${dragOverIdx === idx && draggedIdx !== idx ? "ring-2 ring-white/20 ring-offset-1 ring-offset-black" : ""}`}
                   >
                     {/* Drag handle */}
                     <div
@@ -1449,7 +1449,7 @@ function StoriesTab() {
                         }}
                         placeholder={idx === 0 ? "Write your story here…" : "Continue writing…"}
                         rows={4}
-                        className="flex-1 min-h-[96px] bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-none overflow-hidden focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-relaxed"
+                        className="flex-1 min-h-[96px] bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-none overflow-hidden focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-600 leading-relaxed"
                       />
                     ) : (
                       <div className="flex-1 relative rounded-xl overflow-hidden border border-white/10 bg-black/20">
@@ -1463,7 +1463,7 @@ function StoriesTab() {
                           <button
                             type="button"
                             onClick={() => removeBlock(idx)}
-                            className="flex items-center gap-1 px-2 py-1 text-xs bg-black/70 text-red-400 hover:text-red-300 rounded-lg border border-red-500/30 hover:border-red-400/50 transition-all"
+                            className="flex items-center gap-1 px-2 py-1 text-xs bg-black/70 text-gray-500 hover:text-gray-400 rounded-lg border border-white/12 hover:border-white/20 transition-all"
                           >
                             Remove
                           </button>
@@ -1476,7 +1476,7 @@ function StoriesTab() {
                       <button
                         type="button"
                         onClick={() => removeBlock(idx)}
-                        className="mt-3 shrink-0 w-6 h-6 flex items-center justify-center text-gray-700 hover:text-red-400 rounded transition-colors opacity-0 group-hover/block:opacity-100 text-xs"
+                        className="mt-3 shrink-0 w-6 h-6 flex items-center justify-center text-gray-700 hover:text-gray-500 rounded transition-colors opacity-0 group-hover/block:opacity-100 text-xs"
                         title="Remove text block"
                       >
                         ✕
@@ -1488,12 +1488,12 @@ function StoriesTab() {
 
               {/* Add image at the very end */}
               <div className="flex items-center gap-2 mt-2 group/ins">
-                <div className="flex-1 h-px bg-white/5 group-hover/ins:bg-purple-500/30 transition-colors" />
+                <div className="flex-1 h-px bg-white/5 group-hover/ins:bg-white/10 transition-colors" />
                 <button
                   type="button"
                   onClick={() => triggerImageUpload(blocks.length - 1)}
                   disabled={isUploadingImage}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-gray-500 hover:text-purple-400 bg-white/3 hover:bg-purple-500/10 border border-white/8 hover:border-purple-500/30 rounded-lg transition-all disabled:opacity-40"
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-gray-500 hover:text-gray-300 bg-white/3 hover:bg-white/20/10 border border-white/8 hover:border-white/12 rounded-lg transition-all disabled:opacity-40"
                 >
                   {isUploadingImage ? (
                     <><span className="animate-spin inline-block">⟳</span> Uploading…</>
@@ -1501,7 +1501,7 @@ function StoriesTab() {
                     <><span>🖼</span> Add image</>
                   )}
                 </button>
-                <div className="flex-1 h-px bg-white/5 group-hover/ins:bg-purple-500/30 transition-colors" />
+                <div className="flex-1 h-px bg-white/5 group-hover/ins:bg-white/10 transition-colors" />
               </div>
             </div>
 
@@ -1515,7 +1515,7 @@ function StoriesTab() {
               <button
                 onClick={saveStory}
                 disabled={!formTitle.trim() || !serializeBlocksToBody(blocks)}
-                className="px-6 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-medium transition-colors"
+                className="px-6 py-2 bg-white hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed text-black text-white rounded-xl text-sm font-medium transition-colors"
               >
                 {editing ? "Save Changes" : "Publish Story"}
               </button>
@@ -1530,7 +1530,7 @@ function StoriesTab() {
   return (
     <div>
       {/* ── Category Filter Bar ── */}
-      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-4 mb-4">
+      <div className="bg-[#111] border border-white/8 rounded-2xl p-4 mb-4">
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => setSelectedCat(null)}
@@ -1573,9 +1573,9 @@ function StoriesTab() {
                         if (e.key === "Escape") setEditingCatId(null);
                       }}
                       autoFocus
-                      className="bg-white/10 border border-white/20 rounded-lg px-2 py-1 text-xs text-white w-28 focus:outline-none focus:border-purple-400"
+                      className="bg-white/10 border border-white/20 rounded-lg px-2 py-1 text-xs text-white w-28 focus:outline-none focus:border-white/30"
                     />
-                    <button onClick={() => saveEditCat(cat.id)} className="text-xs text-green-400 hover:text-green-300 px-1">✓</button>
+                    <button onClick={() => saveEditCat(cat.id)} className="text-xs text-gray-200 hover:text-white px-1">✓</button>
                     <button onClick={() => setEditingCatId(null)} className="text-xs text-gray-500 hover:text-white px-1">✕</button>
                   </div>
                 ) : (
@@ -1592,8 +1592,8 @@ function StoriesTab() {
                       {cat.name} ({count})
                     </button>
                     <div className="hidden group-hover:flex">
-                      <button onClick={() => { setEditingCatId(cat.id); setEditCatName(cat.name); }} className="text-gray-600 hover:text-cyan-400 px-1 py-1 text-xs transition-colors" title="Rename">✎</button>
-                      <button onClick={() => deleteCategory(cat.id)} className="text-gray-600 hover:text-red-400 px-1 py-1 text-xs transition-colors" title="Delete">✕</button>
+                      <button onClick={() => { setEditingCatId(cat.id); setEditCatName(cat.name); }} className="text-gray-600 hover:text-gray-300 px-1 py-1 text-xs transition-colors" title="Rename">✎</button>
+                      <button onClick={() => deleteCategory(cat.id)} className="text-gray-600 hover:text-gray-500 px-1 py-1 text-xs transition-colors" title="Delete">✕</button>
                     </div>
                   </>
                 )}
@@ -1613,9 +1613,9 @@ function StoriesTab() {
                 }}
                 autoFocus
                 placeholder="Category name…"
-                className="bg-white/5 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white w-36 focus:outline-none focus:border-purple-500 placeholder:text-gray-600"
+                className="bg-white/5 border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white w-36 focus:outline-none focus:border-white/30 placeholder:text-gray-600"
               />
-              <button onClick={addCategory} disabled={!newCatName.trim()} className="text-xs bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white px-3 py-1.5 rounded-xl transition-colors">Add</button>
+              <button onClick={addCategory} disabled={!newCatName.trim()} className="text-xs bg-white hover:bg-gray-100 disabled:opacity-40 text-black text-white px-3 py-1.5 rounded-xl transition-colors">Add</button>
               <button onClick={() => { setShowAddCat(false); setNewCatName(""); }} className="text-xs text-gray-500 hover:text-white px-2 py-1.5">✕</button>
             </div>
           ) : (
@@ -1630,7 +1630,7 @@ function StoriesTab() {
           <div className="ml-auto">
             <button
               onClick={openNew}
-              className="px-4 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-xs font-medium transition-colors"
+              className="px-4 py-1.5 bg-white hover:bg-gray-100 text-black rounded-xl text-xs font-medium transition-colors"
             >
               + Write Story
             </button>
@@ -1644,7 +1644,7 @@ function StoriesTab() {
           <p className="text-4xl mb-3">📖</p>
           <p className="text-gray-400 text-sm font-medium">No stories yet</p>
           <p className="text-gray-600 text-xs mt-1">Write something for her to read.</p>
-          <button onClick={openNew} className="mt-4 px-5 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-medium transition-colors">
+          <button onClick={openNew} className="mt-4 px-5 py-2 bg-white hover:bg-gray-100 text-black rounded-xl text-sm font-medium transition-colors">
             Write a Story
           </button>
         </div>
@@ -1657,7 +1657,7 @@ function StoriesTab() {
             return (
               <div
                 key={story.id}
-                className="relative bg-[#13182a] border border-white/8 rounded-2xl px-5 py-5 group hover:border-white/15 transition-colors cursor-pointer"
+                className="relative bg-[#111] border border-white/8 rounded-2xl px-5 py-5 group hover:border-white/15 transition-colors cursor-pointer"
                 onClick={() => setReading(story)}
               >
                 <div className="flex items-start gap-3 mb-1">
@@ -1678,11 +1678,11 @@ function StoriesTab() {
                   {story.updatedAt ? " · edited" : ""}
                 </p>
                 <div
-                  className="absolute top-3 right-3 hidden group-hover:flex gap-1 bg-[#13182a]/95 rounded-xl px-1 py-0.5"
+                  className="absolute top-3 right-3 hidden group-hover:flex gap-1 bg-[#111]/95 rounded-xl px-1 py-0.5"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <button onClick={() => openEdit(story)} className="text-xs text-gray-500 hover:text-cyan-400 px-2 py-1 rounded-lg hover:bg-cyan-400/10 transition-all">Edit</button>
-                  <button onClick={() => deleteStory(story.id)} className="text-xs text-gray-500 hover:text-red-400 px-2 py-1 rounded-lg hover:bg-red-400/10 transition-all">Delete</button>
+                  <button onClick={() => openEdit(story)} className="text-xs text-gray-500 hover:text-gray-300 px-2 py-1 rounded-lg hover:bg-white/20/10 transition-all">Edit</button>
+                  <button onClick={() => deleteStory(story.id)} className="text-xs text-gray-500 hover:text-gray-500 px-2 py-1 rounded-lg hover:bg-white/5 transition-all">Delete</button>
                 </div>
               </div>
             );
@@ -1696,14 +1696,14 @@ function StoriesTab() {
 // ─── Videos Tab ───────────────────────────────────────────────────────────────
 
 const LINK_GRADIENTS = [
-  "from-purple-700/50 to-blue-700/50",
-  "from-pink-700/50 to-purple-700/50",
-  "from-cyan-700/50 to-teal-700/50",
-  "from-orange-700/50 to-red-700/50",
-  "from-emerald-700/50 to-cyan-700/50",
-  "from-yellow-700/50 to-orange-700/50",
-  "from-blue-700/50 to-indigo-700/50",
-  "from-rose-700/50 to-pink-700/50",
+  "from-white/10 to-white/5",
+  "from-white/8 to-white/4",
+  "from-white/10 to-white/5",
+  "from-white/8 to-white/4",
+  "from-white/8 to-white/4",
+  "from-white/8 to-white/4",
+  "from-white/10 to-white/5",
+  "from-white/6 to-white/3",
 ];
 
 function linkGradient(title: string) {
@@ -1948,7 +1948,7 @@ function VideosTab() {
             </button>
             <button
               onClick={(e) => deleteLink(reading.id, e)}
-              className="px-3 py-1.5 text-xs text-red-400 hover:text-red-300 bg-red-500/5 hover:bg-red-500/10 border border-red-500/20 rounded-lg transition-all"
+              className="px-3 py-1.5 text-xs text-gray-500 hover:text-gray-400 bg-white/4 hover:bg-white/6 border border-white/10 rounded-lg transition-all"
             >
               Delete
             </button>
@@ -1958,13 +1958,13 @@ function VideosTab() {
         <div className="mb-2 flex items-start justify-between gap-4">
           <h2 className="text-2xl font-bold text-white leading-snug">{reading.title}</h2>
           {cat && (
-            <span className="shrink-0 mt-1 px-2.5 py-0.5 text-xs rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
+            <span className="shrink-0 mt-1 px-2.5 py-0.5 text-xs rounded-full bg-white/8 text-white border border-white/12">
               {cat}
             </span>
           )}
         </div>
 
-        <p className="text-xs text-purple-400/70 font-mono mb-4">{extractDomain(reading.url)}</p>
+        <p className="text-xs text-gray-600 font-mono mb-4">{extractDomain(reading.url)}</p>
 
         {reading.description && (
           <p className="text-sm text-gray-400 italic mb-6 leading-relaxed border-l-2 border-white/10 pl-4">
@@ -2003,7 +2003,7 @@ function VideosTab() {
           href={reading.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 px-6 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-medium transition-colors"
+          className="inline-flex items-center gap-2 px-6 py-3 bg-white hover:bg-gray-100 text-black rounded-xl text-sm font-medium transition-colors"
         >
           Visit Link ↗
         </a>
@@ -2029,21 +2029,21 @@ function VideosTab() {
             value={formTitle}
             onChange={(e) => setFormTitle(e.target.value)}
             placeholder="Title…"
-            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-600"
           />
           <input
             type="url"
             value={formUrl}
             onChange={(e) => setFormUrl(e.target.value)}
             placeholder="URL (https://…)"
-            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 font-mono"
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-600 font-mono"
           />
 
           {/* Category selector */}
           <select
             value={formCatId ?? ""}
             onChange={(e) => setFormCatId(e.target.value || null)}
-            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors appearance-none"
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-white/30 transition-colors appearance-none"
           >
             <option value="">No category</option>
             {categories.map((c) => (
@@ -2056,7 +2056,7 @@ function VideosTab() {
             onChange={(e) => setFormDescription(e.target.value)}
             placeholder="Short description or notes (optional)…"
             rows={2}
-            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-none focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-relaxed"
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-none focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-600 leading-relaxed"
           />
 
           <div>
@@ -2066,7 +2066,7 @@ function VideosTab() {
               onChange={(e) => setFormBody(e.target.value)}
               placeholder="Write whatever you want about this link — why you love it, what it means to you, ideas it inspired, memories…"
               rows={10}
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-none focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-loose"
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-none focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-600 leading-loose"
             />
           </div>
 
@@ -2084,7 +2084,7 @@ function VideosTab() {
             {formThumbnailPath && (
               <div className="flex items-center gap-2">
                 <img src={`${BASE}api/storage${formThumbnailPath}`} alt="" className="w-12 h-8 object-cover rounded-lg border border-white/10" />
-                <button type="button" onClick={() => setFormThumbnailPath(null)} className="text-xs text-red-400 hover:text-red-300">Remove</button>
+                <button type="button" onClick={() => setFormThumbnailPath(null)} className="text-xs text-gray-500 hover:text-gray-400">Remove</button>
               </div>
             )}
           </div>
@@ -2094,7 +2094,7 @@ function VideosTab() {
             <button
               onClick={save}
               disabled={!formTitle.trim() || !formUrl.trim() || isUploadingThumb}
-              className="px-6 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-medium transition-colors"
+              className="px-6 py-2 bg-white hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed text-black text-white rounded-xl text-sm font-medium transition-colors"
             >
               {editing ? "Save Changes" : "Add Link"}
             </button>
@@ -2115,7 +2115,7 @@ function VideosTab() {
         </div>
         <button
           onClick={openNew}
-          className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-medium transition-colors"
+          className="flex items-center gap-2 px-4 py-2 bg-white hover:bg-gray-100 text-black rounded-xl text-sm font-medium transition-colors"
         >
           <span>+</span> Add Link
         </button>
@@ -2126,7 +2126,7 @@ function VideosTab() {
         <div className="flex flex-wrap gap-2 items-center">
           <button
             onClick={() => { setSelectedCat(null); setShowFavoritesOnly(false); }}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${!showFavoritesOnly && selectedCat === null ? "bg-purple-600 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}
+            className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${!showFavoritesOnly && selectedCat === null ? "bg-white text-black" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}
           >
             All
           </button>
@@ -2140,7 +2140,7 @@ function VideosTab() {
             <button
               key={c.id}
               onClick={() => setSelectedCat(c.id === selectedCat ? null : c.id)}
-              className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${selectedCat === c.id ? "bg-purple-600 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}
+              className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${selectedCat === c.id ? "bg-white text-black" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}
             >
               {c.name}
             </button>
@@ -2155,7 +2155,7 @@ function VideosTab() {
 
         {/* Category manager */}
         {showCatManager && (
-          <div className="mt-3 p-4 bg-[#13182a] border border-white/10 rounded-2xl">
+          <div className="mt-3 p-4 bg-[#111] border border-white/10 rounded-2xl">
             <p className="text-xs text-gray-500 uppercase tracking-widest mb-3">Manage Categories</p>
             <div className="flex flex-col gap-2 mb-3">
               {categories.length === 0 && (
@@ -2169,17 +2169,17 @@ function VideosTab() {
                         value={editCatName}
                         onChange={(e) => setEditCatName(e.target.value)}
                         onKeyDown={(e) => { if (e.key === "Enter") saveCat(c.id); if (e.key === "Escape") setEditCatId(null); }}
-                        className="flex-1 bg-white/5 border border-purple-500/50 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none"
+                        className="flex-1 bg-white/5 border border-white/20 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none"
                         autoFocus
                       />
-                      <button onClick={() => saveCat(c.id)} className="text-xs text-purple-400 hover:text-purple-300 px-2">Save</button>
+                      <button onClick={() => saveCat(c.id)} className="text-xs text-gray-300 hover:text-white px-2">Save</button>
                       <button onClick={() => setEditCatId(null)} className="text-xs text-gray-500 hover:text-white px-1">✕</button>
                     </>
                   ) : (
                     <>
                       <span className="flex-1 text-xs text-gray-300">{c.name}</span>
                       <button onClick={() => { setEditCatId(c.id); setEditCatName(c.name); }} className="text-xs text-gray-500 hover:text-white px-1 transition-colors">Edit</button>
-                      <button onClick={() => deleteCat(c.id)} className="text-xs text-red-500 hover:text-red-400 px-1 transition-colors">Delete</button>
+                      <button onClick={() => deleteCat(c.id)} className="text-xs text-gray-500 hover:text-gray-500 px-1 transition-colors">Delete</button>
                     </>
                   )}
                 </div>
@@ -2191,12 +2191,12 @@ function VideosTab() {
                 onChange={(e) => setNewCatName(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") addCat(); }}
                 placeholder="New category name…"
-                className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+                className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-600"
               />
               <button
                 onClick={addCat}
                 disabled={!newCatName.trim()}
-                className="px-4 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white rounded-xl text-xs font-medium transition-colors"
+                className="px-4 py-2 bg-white hover:bg-gray-100 disabled:opacity-40 text-black text-white rounded-xl text-xs font-medium transition-colors"
               >
                 Add
               </button>
@@ -2211,7 +2211,7 @@ function VideosTab() {
           <p className="text-4xl mb-4">🎬</p>
           <p className="text-sm">{selectedCat ? "No links in this category." : "No links saved yet."}</p>
           {!selectedCat && (
-            <button onClick={openNew} className="mt-4 text-sm text-purple-400 hover:text-purple-300 transition-colors">Add your first link →</button>
+            <button onClick={openNew} className="mt-4 text-sm text-gray-300 hover:text-white transition-colors">Add your first link →</button>
           )}
         </div>
       ) : (
@@ -2222,7 +2222,7 @@ function VideosTab() {
               <div
                 key={link.id}
                 onClick={() => { setReading(link); setView("reader"); }}
-                className="group relative bg-[#13182a] border border-white/8 rounded-2xl overflow-hidden hover:border-white/20 hover:shadow-lg hover:shadow-black/30 transition-all cursor-pointer"
+                className="group relative bg-[#111] border border-white/8 rounded-2xl overflow-hidden hover:border-white/20 hover:shadow-lg hover:shadow-black/30 transition-all cursor-pointer"
               >
                 {/* Thumbnail */}
                 <div className="w-full h-44 overflow-hidden">
@@ -2243,7 +2243,7 @@ function VideosTab() {
                 {/* Category badge */}
                 {cat && (
                   <div className="absolute top-2 left-2">
-                    <span className="px-2 py-0.5 text-[10px] rounded-full bg-black/60 text-purple-300 border border-purple-500/30 backdrop-blur-sm">
+                    <span className="px-2 py-0.5 text-[10px] rounded-full bg-black/60 text-white border border-white/12 backdrop-blur-sm">
                       {cat}
                     </span>
                   </div>
@@ -2252,7 +2252,7 @@ function VideosTab() {
                 {/* Info */}
                 <div className="px-4 py-3">
                   <h3 className="text-sm font-semibold text-white leading-snug mb-1 line-clamp-2">{link.title}</h3>
-                  <p className="text-xs text-purple-400/80 font-mono truncate mb-1">{extractDomain(link.url)}</p>
+                  <p className="text-xs text-gray-500 font-mono truncate mb-1">{extractDomain(link.url)}</p>
                   {link.description && (
                     <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed">{link.description}</p>
                   )}
@@ -2278,7 +2278,7 @@ function VideosTab() {
                   </button>
                   <button
                     onClick={(e) => deleteLink(link.id, e)}
-                    className="px-2 py-1 text-xs bg-black/70 text-red-400 hover:text-red-300 rounded-lg border border-red-500/20 hover:border-red-400/50 backdrop-blur-sm transition-all"
+                    className="px-2 py-1 text-xs bg-black/70 text-gray-500 hover:text-gray-400 rounded-lg border border-white/10 hover:border-white/20 backdrop-blur-sm transition-all"
                   >
                     Delete
                   </button>
@@ -2444,7 +2444,7 @@ function ExperiencesTab() {
           <h2 className="text-lg font-semibold text-white">Experiences</h2>
           <p className="text-xs text-gray-500 mt-0.5">{experiences.length} {experiences.length === 1 ? "experience" : "experiences"}</p>
         </div>
-        <button onClick={openNew} className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-medium transition-colors">
+        <button onClick={openNew} className="flex items-center gap-2 px-4 py-2 bg-white hover:bg-gray-100 text-black rounded-xl text-sm font-medium transition-colors">
           <span>+</span> Add Experience
         </button>
       </div>
@@ -2453,13 +2453,13 @@ function ExperiencesTab() {
       <div className="mb-6">
         <div className="flex flex-wrap gap-2 items-center">
           {/* Table filter */}
-          <button onClick={() => setTableFilter("all")} className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${tableFilter === "all" && !selectedCat ? "bg-purple-600 text-white" : tableFilter === "all" ? "bg-purple-600/60 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}>All</button>
-          <button onClick={() => setTableFilter("on")} className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${tableFilter === "on" ? "bg-green-600/80 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}>✓ On the table</button>
-          <button onClick={() => setTableFilter("off")} className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${tableFilter === "off" ? "bg-red-600/60 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}>✗ Off the table</button>
+          <button onClick={() => setTableFilter("all")} className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${tableFilter === "all" && !selectedCat ? "bg-white text-black" : tableFilter === "all" ? "bg-white/12/60 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}>All</button>
+          <button onClick={() => setTableFilter("on")} className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${tableFilter === "on" ? "bg-white/8 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}>✓ On the table</button>
+          <button onClick={() => setTableFilter("off")} className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${tableFilter === "off" ? "bg-white/6 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}>✗ Off the table</button>
           <div className="w-px h-4 bg-white/10 mx-1" />
           {categories.map((c) => (
             <button key={c.id} onClick={() => setSelectedCat(c.id === selectedCat ? null : c.id)}
-              className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${selectedCat === c.id ? "bg-purple-600 text-white" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}>
+              className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${selectedCat === c.id ? "bg-white text-black" : "bg-white/5 text-gray-400 hover:text-white border border-white/10"}`}>
               {c.name}
             </button>
           ))}
@@ -2470,7 +2470,7 @@ function ExperiencesTab() {
 
         {/* Category manager */}
         {showCatManager && (
-          <div className="mt-3 p-4 bg-[#13182a] border border-white/10 rounded-2xl">
+          <div className="mt-3 p-4 bg-[#111] border border-white/10 rounded-2xl">
             <p className="text-xs text-gray-500 uppercase tracking-widest mb-3">Manage Categories</p>
             <div className="flex flex-col gap-2 mb-3">
               {categories.length === 0 && <p className="text-xs text-gray-600">No categories yet.</p>}
@@ -2480,15 +2480,15 @@ function ExperiencesTab() {
                     <>
                       <input value={editCatName} onChange={(e) => setEditCatName(e.target.value)}
                         onKeyDown={(e) => { if (e.key === "Enter") saveCat(c.id); if (e.key === "Escape") setEditCatId(null); }}
-                        className="flex-1 bg-white/5 border border-purple-500/50 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none" autoFocus />
-                      <button onClick={() => saveCat(c.id)} className="text-xs text-purple-400 hover:text-purple-300 px-2">Save</button>
+                        className="flex-1 bg-white/5 border border-white/20 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none" autoFocus />
+                      <button onClick={() => saveCat(c.id)} className="text-xs text-gray-300 hover:text-white px-2">Save</button>
                       <button onClick={() => setEditCatId(null)} className="text-xs text-gray-500 hover:text-white px-1">✕</button>
                     </>
                   ) : (
                     <>
                       <span className="flex-1 text-xs text-gray-300">{c.name}</span>
                       <button onClick={() => { setEditCatId(c.id); setEditCatName(c.name); }} className="text-xs text-gray-500 hover:text-white px-1 transition-colors">Edit</button>
-                      <button onClick={() => deleteCat(c.id)} className="text-xs text-red-500 hover:text-red-400 px-1 transition-colors">Delete</button>
+                      <button onClick={() => deleteCat(c.id)} className="text-xs text-gray-500 hover:text-gray-500 px-1 transition-colors">Delete</button>
                     </>
                   )}
                 </div>
@@ -2497,8 +2497,8 @@ function ExperiencesTab() {
             <div className="flex gap-2">
               <input value={newCatName} onChange={(e) => setNewCatName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addCat(); }}
                 placeholder="New category name…"
-                className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600" />
-              <button onClick={addCat} disabled={!newCatName.trim()} className="px-4 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white rounded-xl text-xs font-medium transition-colors">Add</button>
+                className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-600" />
+              <button onClick={addCat} disabled={!newCatName.trim()} className="px-4 py-2 bg-white hover:bg-gray-100 disabled:opacity-40 text-black text-white rounded-xl text-xs font-medium transition-colors">Add</button>
             </div>
           </div>
         )}
@@ -2506,15 +2506,15 @@ function ExperiencesTab() {
 
       {/* Add / Edit Form */}
       {showForm && (
-        <div className="bg-[#13182a] border border-white/10 rounded-2xl p-6 mb-6">
+        <div className="bg-[#111] border border-white/10 rounded-2xl p-6 mb-6">
           <p className="text-xs text-gray-500 uppercase tracking-widest mb-5">{editing ? "Edit Experience" : "New Experience"}</p>
           <div className="flex flex-col gap-4">
             <input type="text" value={formTitle} onChange={(e) => setFormTitle(e.target.value)} placeholder="Experience name…"
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600" />
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-600" />
             <textarea value={formDescription} onChange={(e) => setFormDescription(e.target.value)} placeholder="Description (optional)…" rows={2}
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-none focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-relaxed" />
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-gray-200 resize-none focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-600 leading-relaxed" />
             <select value={formCatId ?? ""} onChange={(e) => setFormCatId(e.target.value || null)}
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors appearance-none">
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-white/30 transition-colors appearance-none">
               <option value="">No category</option>
               {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -2525,7 +2525,7 @@ function ExperiencesTab() {
               <div className="flex gap-1.5 flex-wrap">
                 {[1,2,3,4,5,6,7,8,9,10].map((n) => (
                   <button key={n} type="button" onClick={() => setFormRating(formRating === n ? null : n)}
-                    className={`w-8 h-8 rounded-lg text-xs font-bold transition-all ${formRating !== null && n <= formRating ? "bg-purple-500 text-white" : "bg-white/5 text-gray-500 hover:bg-white/10 hover:text-white border border-white/10"}`}>
+                    className={`w-8 h-8 rounded-lg text-xs font-bold transition-all ${formRating !== null && n <= formRating ? "bg-white text-black" : "bg-white/5 text-gray-500 hover:bg-white/10 hover:text-white border border-white/10"}`}>
                     {n}
                   </button>
                 ))}
@@ -2536,7 +2536,7 @@ function ExperiencesTab() {
             <div className="flex items-center gap-3">
               <span className="text-xs text-gray-500">Status:</span>
               <button type="button" onClick={() => setFormOnTable(formOnTable ? 0 : 1)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${formOnTable ? "bg-green-500/20 text-green-300 border border-green-500/40 hover:bg-green-500/30" : "bg-red-500/15 text-red-400 border border-red-500/30 hover:bg-red-500/25"}`}>
+                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${formOnTable ? "bg-white/8 text-white border border-white/18 hover:bg-white/10" : "bg-white/5 text-gray-500 border border-white/12 hover:bg-white/8"}`}>
                 {formOnTable ? "✓ On the table" : "✗ Off the table"}
               </button>
             </div>
@@ -2544,7 +2544,7 @@ function ExperiencesTab() {
             <div className="flex gap-3 justify-end">
               <button onClick={() => { setShowForm(false); setEditing(null); }} className="text-sm text-gray-500 hover:text-white px-4 py-2 transition-colors">Cancel</button>
               <button onClick={save} disabled={!formTitle.trim()}
-                className="px-6 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-medium transition-colors">
+                className="px-6 py-2 bg-white hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed text-black text-white rounded-xl text-sm font-medium transition-colors">
                 {editing ? "Save Changes" : "Add Experience"}
               </button>
             </div>
@@ -2557,7 +2557,7 @@ function ExperiencesTab() {
         <div className="text-center py-20 text-gray-600">
           <p className="text-4xl mb-4">✨</p>
           <p className="text-sm">{experiences.length === 0 ? "No experiences yet." : "Nothing matches this filter."}</p>
-          {experiences.length === 0 && <button onClick={openNew} className="mt-4 text-sm text-purple-400 hover:text-purple-300 transition-colors">Add your first experience →</button>}
+          {experiences.length === 0 && <button onClick={openNew} className="mt-4 text-sm text-gray-300 hover:text-white transition-colors">Add your first experience →</button>}
         </div>
       ) : (
         <div className="flex flex-col gap-2">
@@ -2573,9 +2573,9 @@ function ExperiencesTab() {
                 onDragOver={(e) => handleDragOver(e, exp.id)}
                 onDrop={() => handleDrop(exp.id)}
                 onDragEnd={handleDragEnd}
-                className={`group flex items-center gap-4 bg-[#13182a] border rounded-2xl px-4 py-4 transition-all ${
+                className={`group flex items-center gap-4 bg-[#111] border rounded-2xl px-4 py-4 transition-all ${
                   isDragging ? "opacity-40 scale-[0.98]" :
-                  isDragOver ? "border-purple-500/60 bg-purple-500/5" :
+                  isDragOver ? "border-white/20 bg-purple-500/5" :
                   "border-white/8 hover:border-white/20"
                 }`}
               >
@@ -2586,11 +2586,11 @@ function ExperiencesTab() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap mb-1">
                     <span className="text-sm font-semibold text-white">{exp.title}</span>
-                    {cat && <span className="px-2 py-0.5 text-[10px] rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">{cat}</span>}
+                    {cat && <span className="px-2 py-0.5 text-[10px] rounded-full bg-white/8 text-white border border-white/12">{cat}</span>}
                     {exp.rating !== null && (
                       <span className="flex items-center gap-0.5">
                         {[1,2,3,4,5,6,7,8,9,10].map((n) => (
-                          <span key={n} className={`text-[7px] ${n <= (exp.rating ?? 0) ? "text-purple-400" : "text-gray-700"}`}>●</span>
+                          <span key={n} className={`text-[7px] ${n <= (exp.rating ?? 0) ? "text-gray-300" : "text-gray-700"}`}>●</span>
                         ))}
                         <span className="text-[10px] text-gray-500 ml-1">{exp.rating}/10</span>
                       </span>
@@ -2604,8 +2604,8 @@ function ExperiencesTab() {
                   onClick={() => toggleTable(exp)}
                   className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
                     exp.onTable
-                      ? "bg-green-500/15 text-green-300 border-green-500/30 hover:bg-green-500/25"
-                      : "bg-red-500/10 text-red-400 border-red-500/20 hover:bg-red-500/20"
+                      ? "bg-white/6 text-white border-white/15 hover:bg-white/8"
+                      : "bg-white/4 text-gray-500 border-white/10 hover:bg-white/6"
                   }`}
                 >
                   {exp.onTable ? "✓ On" : "✗ Off"}
@@ -2614,7 +2614,7 @@ function ExperiencesTab() {
                 {/* Edit / Delete */}
                 <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                   <button onClick={() => openEdit(exp)} className="px-2 py-1 text-xs bg-white/5 text-gray-400 hover:text-white rounded-lg border border-white/10 hover:border-white/30 transition-all">Edit</button>
-                  <button onClick={() => deleteExp(exp.id)} className="px-2 py-1 text-xs bg-white/5 text-red-500 hover:text-red-400 rounded-lg border border-red-500/20 hover:border-red-400/50 transition-all">Del</button>
+                  <button onClick={() => deleteExp(exp.id)} className="px-2 py-1 text-xs bg-white/5 text-gray-500 hover:text-gray-500 rounded-lg border border-white/10 hover:border-white/20 transition-all">Del</button>
                 </div>
               </div>
             );
@@ -2742,13 +2742,13 @@ function PeriodModal({ logs, onLogsChange, onClose }: { logs: PeriodLog[]; onLog
 
         {/* Prediction banner */}
         {prediction ? (
-          <div className={`rounded-2xl px-4 py-3 mb-5 text-center ${prediction.daysUntil < 0 ? "bg-red-500/15 border border-red-500/30" : prediction.daysUntil <= 3 ? "bg-orange-500/15 border border-orange-500/30" : "bg-pink-500/10 border border-pink-500/20"}`}>
+          <div className={`rounded-2xl px-4 py-3 mb-5 text-center ${prediction.daysUntil < 0 ? "bg-white/5 border border-white/12" : prediction.daysUntil <= 3 ? "bg-white/6 border border-white/12" : "bg-white/5 border border-white/10"}`}>
             {prediction.daysUntil < 0 ? (
-              <p className="text-sm font-medium text-red-300">Period likely started <span className="font-bold">{Math.abs(prediction.daysUntil)}d ago</span></p>
+              <p className="text-sm font-medium text-gray-400">Period likely started <span className="font-bold">{Math.abs(prediction.daysUntil)}d ago</span></p>
             ) : prediction.daysUntil === 0 ? (
-              <p className="text-sm font-medium text-orange-300">Period predicted <span className="font-bold">today</span></p>
+              <p className="text-sm font-medium text-gray-300">Period predicted <span className="font-bold">today</span></p>
             ) : (
-              <p className="text-sm font-medium text-pink-300">Next period in <span className="font-bold">{prediction.daysUntil} days</span></p>
+              <p className="text-sm font-medium text-gray-200">Next period in <span className="font-bold">{prediction.daysUntil} days</span></p>
             )}
             <p className="text-xs text-gray-500 mt-1">
               Est. {new Date(prediction.nextDate + "T00:00:00").toLocaleDateString("default", { month: "short", day: "numeric" })}
@@ -2791,8 +2791,8 @@ function PeriodModal({ logs, onLogsChange, onClose }: { logs: PeriodLog[]; onLog
                 disabled={isFuture}
                 className={`aspect-square rounded-lg text-xs font-medium transition-all flex items-center justify-center
                   ${isFuture ? "text-gray-700 cursor-not-allowed" :
-                    isLogged ? "bg-pink-500/80 text-white hover:bg-pink-500" :
-                    isToday ? "text-white ring-1 ring-purple-500 hover:bg-white/10" :
+                    isLogged ? "bg-white text-black hover:bg-gray-200" :
+                    isToday ? "text-white ring-1 ring-white/40 hover:bg-white/8" :
                     "text-gray-400 hover:bg-white/10 hover:text-white"}`}
               >
                 {day}
@@ -2912,7 +2912,7 @@ export default function Home() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen bg-[#0d1117] flex items-center justify-center">
+      <div className="min-h-screen bg-black flex items-center justify-center">
         <div className="text-gray-500 text-sm">Loading…</div>
       </div>
     );
@@ -2930,7 +2930,7 @@ export default function Home() {
   const homeCatMap = Object.fromEntries(categories.map((c, i) => [c.id, { ...c, colorIdx: i }]));
 
   return (
-    <div className="min-h-screen bg-[#0d1117] text-white">
+    <div className="min-h-screen bg-black text-white">
       {editingEntry && (
         <EditModal
           entry={editingEntry}
@@ -2953,7 +2953,7 @@ export default function Home() {
         {/* Header */}
         <div className="mb-6 flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent">
+            <h1 className="text-3xl font-bold text-white">
               Fulfillment Tank
             </h1>
             <p className="text-gray-500 text-sm mt-1">Track your intimacy &amp; connection over time</p>
@@ -2965,7 +2965,7 @@ export default function Home() {
               if (!pred) return (
                 <button
                   onClick={() => setShowPeriodModal(true)}
-                  className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-pink-300 border border-white/10 hover:border-pink-500/30 px-3 py-1.5 rounded-lg transition-all"
+                  className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-gray-200 border border-white/10 hover:border-white/15 px-3 py-1.5 rounded-lg transition-all"
                 >
                   🩸 Period
                 </button>
@@ -2976,9 +2976,9 @@ export default function Home() {
                 <button
                   onClick={() => setShowPeriodModal(true)}
                   className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition-all ${
-                    overdue ? "text-red-300 border-red-500/40 bg-red-500/10 hover:bg-red-500/20" :
-                    urgent ? "text-orange-300 border-orange-500/40 bg-orange-500/10 hover:bg-orange-500/20" :
-                    "text-pink-300 border-pink-500/20 bg-pink-500/5 hover:bg-pink-500/10"
+                    overdue ? "text-gray-400 border-red-500/40 bg-white/4 hover:bg-white/6" :
+                    urgent ? "text-gray-300 border-white/15 bg-white/6 hover:bg-white/10" :
+                    "text-gray-200 border-white/10 bg-pink-500/5 hover:bg-white/5"
                   }`}
                 >
                   🩸 {overdue ? `${Math.abs(pred.daysUntil)}d ago` : pred.daysUntil === 0 ? "Today" : `${pred.daysUntil}d`}
@@ -2988,7 +2988,7 @@ export default function Home() {
             {tab === "tracker" && (
               <button
                 onClick={() => setConfirmReset(true)}
-                className="text-xs text-gray-500 hover:text-red-400 border border-white/10 hover:border-red-500/30 px-3 py-1.5 rounded-lg transition-all"
+                className="text-xs text-gray-500 hover:text-gray-500 border border-white/10 hover:border-white/12 px-3 py-1.5 rounded-lg transition-all"
               >
                 Reset All
               </button>
@@ -3010,7 +3010,7 @@ export default function Home() {
               onClick={() => setTab(t)}
               className={`px-5 py-2 rounded-xl text-sm font-medium transition-all ${
                 tab === t
-                  ? "bg-purple-600 text-white shadow-sm"
+                  ? "bg-white text-black shadow-sm"
                   : "text-gray-400 hover:text-white"
               }`}
             >
@@ -3026,8 +3026,8 @@ export default function Home() {
           ) : (
             <>
               {confirmReset && (
-                <div className="mb-6 bg-red-900/20 border border-red-500/30 rounded-2xl p-4 flex items-center justify-between">
-                  <p className="text-red-300 text-sm">This will delete all your data. Are you sure?</p>
+                <div className="mb-6 bg-white/4 border border-white/10 rounded-2xl p-4 flex items-center justify-between">
+                  <p className="text-gray-400 text-sm">This will delete all your data. Are you sure?</p>
                   <div className="flex gap-2">
                     <button
                       onClick={() => setConfirmReset(false)}
@@ -3037,7 +3037,7 @@ export default function Home() {
                     </button>
                     <button
                       onClick={resetAll}
-                      className="text-xs px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white rounded-lg"
+                      className="text-xs px-3 py-1.5 bg-white/10 hover:bg-white/15 text-gray-300 rounded-lg"
                     >
                       Delete Everything
                     </button>
@@ -3047,13 +3047,13 @@ export default function Home() {
 
               {/* Tank + Chart */}
               <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-6 mb-8">
-                <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6 flex flex-col items-center gap-2">
+                <div className="bg-[#111] border border-white/8 rounded-2xl p-6 flex flex-col items-center gap-2">
                   <p className="text-xs text-gray-500 uppercase tracking-widest mb-2">Today's Level</p>
                   <TankVisual level={currentLevel} />
                   <p className="text-xs text-gray-500 mt-2">−{DECAY_PER_DAY}/day decay</p>
                 </div>
 
-                <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
+                <div className="bg-[#111] border border-white/8 rounded-2xl p-6">
                   <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">Tank History</p>
                   {chartData.length > 0 ? (
                     <ResponsiveContainer width="100%" height={200}>
@@ -3104,7 +3104,7 @@ export default function Home() {
               {/* Log + Selected Day */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
                 {/* Log Panel */}
-                <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
+                <div className="bg-[#111] border border-white/8 rounded-2xl p-6">
                   <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">Log an Event</p>
 
                   <div className="mb-4">
@@ -3114,7 +3114,7 @@ export default function Home() {
                       value={selectedDate}
                       onChange={(e) => setSelectedDate(e.target.value)}
                       max={today}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors [color-scheme:dark]"
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-white/30 transition-colors [color-scheme:dark]"
                     />
                   </div>
 
@@ -3122,11 +3122,11 @@ export default function Home() {
                   <div className="mb-3">
                     <label className="text-xs text-gray-500 block mb-1.5">Idea (optional)</label>
                     {pickedIdea ? (
-                      <div className="flex items-center gap-2 bg-cyan-500/10 border border-cyan-500/30 rounded-xl px-3 py-2.5">
-                        <span className="text-sm text-cyan-300 font-medium flex-1 min-w-0 truncate">💡 {pickedIdea.title}</span>
+                      <div className="flex items-center gap-2 bg-white/6 border border-white/12 rounded-xl px-3 py-2.5">
+                        <span className="text-sm text-gray-200 font-medium flex-1 min-w-0 truncate">💡 {pickedIdea.title}</span>
                         <button
                           onClick={() => setPickedIdea(null)}
-                          className="text-gray-500 hover:text-red-400 text-xs shrink-0 transition-colors px-1"
+                          className="text-gray-500 hover:text-gray-500 text-xs shrink-0 transition-colors px-1"
                         >✕</button>
                       </div>
                     ) : (
@@ -3134,7 +3134,7 @@ export default function Home() {
                         onClick={() => ideas.length > 0 && setShowIdeaPicker(true)}
                         className={`w-full text-left text-sm border border-dashed rounded-xl px-3 py-2.5 transition-all ${
                           ideas.length > 0
-                            ? "text-gray-400 border-white/15 hover:border-cyan-500/40 hover:text-cyan-400"
+                            ? "text-gray-400 border-white/15 hover:border-white/15 hover:text-gray-300"
                             : "text-gray-600 border-white/8 cursor-default"
                         }`}
                       >
@@ -3151,7 +3151,7 @@ export default function Home() {
                       value={noteInput}
                       onChange={(e) => setNoteInput(e.target.value)}
                       placeholder="Add a note..."
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-white/30 transition-colors placeholder:text-gray-600"
                     />
                   </div>
 
@@ -3179,7 +3179,7 @@ export default function Home() {
                 </div>
 
                 {/* Selected Day Panel */}
-                <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
+                <div className="bg-[#111] border border-white/8 rounded-2xl p-6">
                   <p className="text-xs text-gray-500 uppercase tracking-widest mb-1">
                     {formatDate(selectedDate)}
                   </p>
@@ -3189,18 +3189,18 @@ export default function Home() {
                       <span
                         className={`text-sm font-medium ${
                           selectedRecord.level >= 80
-                            ? "text-cyan-400"
+                            ? "text-gray-300"
                             : selectedRecord.level >= 50
-                              ? "text-purple-400"
+                              ? "text-gray-300"
                               : selectedRecord.level >= 20
                                 ? "text-indigo-400"
-                                : "text-red-400"
+                                : "text-gray-500"
                         }`}
                       >
                         {selectedRecord.status}
                       </span>
                       {selectedRecord.totalAdded !== 0 && (
-                        <span className={`text-xs ${selectedRecord.totalAdded > 0 ? "text-green-400" : "text-red-400"}`}>
+                        <span className={`text-xs ${selectedRecord.totalAdded > 0 ? "text-gray-200" : "text-gray-500"}`}>
                           {selectedRecord.totalAdded > 0 ? "+" : ""}
                           {selectedRecord.totalAdded} that day
                         </span>
@@ -3230,8 +3230,8 @@ export default function Home() {
                                 <span className="text-sm text-gray-300 truncate">{entry.label}</span>
                               </div>
                               {linkedIdea && (
-                                <div className="mt-1.5 flex items-center gap-1 bg-cyan-500/8 border border-cyan-500/20 rounded-lg px-2.5 py-1 w-fit max-w-full">
-                                  <span className="text-xs text-cyan-400 truncate">💡 {linkedIdea.title}</span>
+                                <div className="mt-1.5 flex items-center gap-1 bg-white/5 border border-white/10 rounded-lg px-2.5 py-1 w-fit max-w-full">
+                                  <span className="text-xs text-gray-300 truncate">💡 {linkedIdea.title}</span>
                                 </div>
                               )}
                               {entry.note && (
@@ -3241,13 +3241,13 @@ export default function Home() {
                             <div className="flex gap-1 shrink-0">
                               <button
                                 onClick={() => setEditingEntry(entry)}
-                                className="text-xs text-gray-500 hover:text-cyan-400 px-2 py-1 rounded-lg hover:bg-cyan-400/10 transition-all"
+                                className="text-xs text-gray-500 hover:text-gray-300 px-2 py-1 rounded-lg hover:bg-white/20/10 transition-all"
                               >
                                 Edit
                               </button>
                               <button
                                 onClick={() => deleteEntry(entry.id)}
-                                className="text-xs text-gray-500 hover:text-red-400 px-2 py-1 rounded-lg hover:bg-red-400/10 transition-all"
+                                className="text-xs text-gray-500 hover:text-gray-500 px-2 py-1 rounded-lg hover:bg-white/5 transition-all"
                               >
                                 Delete
                               </button>
@@ -3261,7 +3261,7 @@ export default function Home() {
               </div>
 
               {/* History Table */}
-              <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
+              <div className="bg-[#111] border border-white/8 rounded-2xl p-6">
                 <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">
                   Full History ({history.length} days)
                 </p>
@@ -3284,13 +3284,13 @@ export default function Home() {
                             key={record.date}
                             onClick={() => setSelectedDate(record.date)}
                             className={`border-b border-white/5 cursor-pointer transition-colors hover:bg-white/3 ${
-                              record.date === selectedDate ? "bg-purple-500/10" : ""
+                              record.date === selectedDate ? "bg-white/5" : ""
                             } ${isToday ? "font-medium" : ""}`}
                           >
                             <td className="py-2.5 pr-4">
-                              <span className={isToday ? "text-cyan-400" : "text-gray-300"}>
+                              <span className={isToday ? "text-gray-300" : "text-gray-300"}>
                                 {formatShort(record.date)}
-                                {isToday && <span className="ml-1.5 text-xs text-cyan-500/70">today</span>}
+                                {isToday && <span className="ml-1.5 text-xs text-gray-500">today</span>}
                               </span>
                             </td>
                             <td className="py-2.5 pr-4">
@@ -3341,7 +3341,7 @@ export default function Home() {
                             </td>
                             <td className="py-2.5 pr-4 text-right">
                               {record.totalAdded !== 0 ? (
-                                <span className={record.totalAdded > 0 ? "text-green-400" : "text-red-400"}>
+                                <span className={record.totalAdded > 0 ? "text-gray-200" : "text-gray-500"}>
                                   {record.totalAdded > 0 ? "+" : ""}{record.totalAdded}
                                 </span>
                               ) : (
@@ -3353,12 +3353,12 @@ export default function Home() {
                               <span
                                 className={`text-xs ${
                                   record.status === "Satisfied"
-                                    ? "text-cyan-400"
+                                    ? "text-gray-300"
                                     : record.status === "Stable"
-                                      ? "text-purple-400"
+                                      ? "text-gray-300"
                                       : record.status === "Low"
                                         ? "text-indigo-400"
-                                        : "text-red-400"
+                                        : "text-gray-500"
                                 }`}
                               >
                                 {record.status}
