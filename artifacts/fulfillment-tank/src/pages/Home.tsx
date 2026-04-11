@@ -2558,6 +2558,7 @@ function MeditationTab() {
   type ContentItem = { type: "hotthought" | "story" | "video"; item: any };
   const [contentPool, setContentPool] = useState<ContentItem[]>([]);
   const [currentContent, setCurrentContent] = useState<ContentItem | null>(null);
+  const [contentHistory, setContentHistory] = useState<ContentItem[]>([]);
   const pickedForStageRef = useRef<string | null>(null);
   const shownContentIdsRef = useRef<Set<string>>(new Set());
   const contentVideoRef = useRef<HTMLVideoElement>(null);
@@ -2622,6 +2623,7 @@ function MeditationTab() {
     pickedForStageRef.current = null;
     shownContentIdsRef.current.clear();
     setCurrentContent(null);
+    setContentHistory([]);
     setStageIdx(0);
     setSecondsLeft(stages[0].durationSeconds);
     setStatus("running");
@@ -2634,6 +2636,7 @@ function MeditationTab() {
     pickedForStageRef.current = null;
     shownContentIdsRef.current.clear();
     setCurrentContent(null);
+    setContentHistory([]);
   }
 
   // ── content pool logic ────────────────────────────────────────────────────
@@ -2993,11 +2996,26 @@ function MeditationTab() {
                     )}
                   </div>
 
-                  {/* ── RIGHT: Next-content arrow ── */}
+                  {/* ── RIGHT: Back / Next arrows ── */}
                   {isContentStage && (
-                    <div className="shrink-0 w-[72px] flex flex-col items-center justify-center border-l border-white/5">
+                    <div className="shrink-0 w-[72px] flex flex-col items-center justify-center gap-4 border-l border-white/5">
                       <button
-                        onClick={() => { pickedForStageRef.current = null; const s = stages[stageIdx]; if (s) pickForStage(s, contentPool, currentContent); }}
+                        onClick={() => {
+                          const prev = contentHistory[contentHistory.length - 1];
+                          if (!prev) return;
+                          setContentHistory((h) => h.slice(0, -1));
+                          setCurrentContent(prev);
+                        }}
+                        disabled={paused || contentHistory.length === 0}
+                        className={`flex items-center justify-center w-12 h-12 rounded-full border transition-all duration-300 ${paused || contentHistory.length === 0 ? "border-white/5 text-white/10 cursor-not-allowed" : "border-purple-500/30 text-purple-400 hover:border-purple-400 hover:text-purple-300 hover:bg-purple-500/10 active:scale-95"}`}
+                        aria-label="Previous content"
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6">
+                          <polyline points="15 18 9 12 15 6" />
+                        </svg>
+                      </button>
+                      <button
+                        onClick={() => { if (currentContent) setContentHistory((h) => [...h, currentContent]); pickedForStageRef.current = null; const s = stages[stageIdx]; if (s) pickForStage(s, contentPool, currentContent); }}
                         disabled={paused}
                         className={`flex items-center justify-center w-12 h-12 rounded-full border transition-all duration-300 ${paused ? "border-white/5 text-white/10 cursor-not-allowed" : "border-purple-500/30 text-purple-400 hover:border-purple-400 hover:text-purple-300 hover:bg-purple-500/10 active:scale-95"}`}
                         aria-label="Next content"
