@@ -16,6 +16,7 @@ import experiencesRouter from "./experiences";
 import experienceCategoriesRouter from "./experienceCategories";
 import habitsRouter from "./habits";
 import emailRecipientsRouter from "./emailRecipients";
+import emailScheduleRouter from "./emailSchedule";
 
 const router: IRouter = Router();
 
@@ -36,5 +37,6 @@ router.use(experiencesRouter);
 router.use(experienceCategoriesRouter);
 router.use(habitsRouter);
 router.use(emailRecipientsRouter);
+router.use(emailScheduleRouter);
 
 export default router;

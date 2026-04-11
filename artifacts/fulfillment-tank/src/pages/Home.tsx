@@ -3719,16 +3719,42 @@ function EmailsTab() {
   const [testSending, setTestSending] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
+  type Schedule = { frequency: string; sendTime: string; dayOfWeek: number; enabled: boolean };
+  const [schedule, setSchedule] = useState<Schedule>({ frequency: "never", sendTime: "08:00", dayOfWeek: 1, enabled: false });
+  const [schedSaving, setSchedSaving] = useState(false);
+  const [schedSaved, setSchedSaved] = useState(false);
+
   const loadRecipients = useCallback(async () => {
-    const res = await fetch(`${BASE}api/email-recipients`, { credentials: "include" });
-    if (res.ok) {
-      const { recipients: r } = await res.json();
+    const [recipRes, schedRes] = await Promise.all([
+      fetch(`${BASE}api/email-recipients`, { credentials: "include" }),
+      fetch(`${BASE}api/email-schedule`, { credentials: "include" }),
+    ]);
+    if (recipRes.ok) {
+      const { recipients: r } = await recipRes.json();
       setRecipients(r.sort((a: Recipient, b: Recipient) => a.createdAt - b.createdAt));
+    }
+    if (schedRes.ok) {
+      const { schedule: s } = await schedRes.json();
+      if (s) setSchedule({ frequency: s.frequency, sendTime: s.sendTime, dayOfWeek: s.dayOfWeek, enabled: !!s.enabled });
     }
     setLoading(false);
   }, [BASE]);
 
   useEffect(() => { loadRecipients(); }, [loadRecipients]);
+
+  async function saveSchedule(patch: Partial<Schedule>) {
+    const next = { ...schedule, ...patch };
+    setSchedule(next);
+    setSchedSaving(true);
+    await fetch(`${BASE}api/email-schedule`, {
+      method: "PUT", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(next),
+    });
+    setSchedSaving(false);
+    setSchedSaved(true);
+    setTimeout(() => setSchedSaved(false), 2000);
+  }
 
   async function addEmail() {
     const trimmed = newEmail.trim().toLowerCase();
@@ -3872,6 +3898,71 @@ function EmailsTab() {
           {sendResult.msg}
         </div>
       )}
+
+      {/* ── Schedule ── */}
+      <div className="mt-10 border-t border-white/8 pt-8">
+        <div className="flex items-center justify-between mb-5">
+          <p className="text-xs text-gray-600 uppercase tracking-widest">Automatic Schedule</p>
+          <div className="flex items-center gap-2">
+            {schedSaving && <span className="text-xs text-gray-600">Saving…</span>}
+            {schedSaved && <span className="text-xs text-green-500">Saved</span>}
+            <button
+              onClick={() => saveSchedule({ enabled: !schedule.enabled })}
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${schedule.enabled ? "bg-purple-600" : "bg-white/10"}`}
+            >
+              <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${schedule.enabled ? "translate-x-6" : "translate-x-1"}`} />
+            </button>
+          </div>
+        </div>
+
+        <div className={`space-y-4 ${!schedule.enabled ? "opacity-40 pointer-events-none" : ""}`}>
+          {/* Frequency */}
+          <div>
+            <p className="text-xs text-gray-600 mb-2">How often</p>
+            <div className="flex gap-2">
+              {(["daily", "weekly"] as const).map(f => (
+                <button
+                  key={f}
+                  onClick={() => saveSchedule({ frequency: f })}
+                  className={`px-4 py-2 rounded-xl text-sm border transition-all ${schedule.frequency === f ? "bg-purple-600/20 border-purple-500/50 text-purple-300" : "bg-white/5 border-white/10 text-gray-400 hover:text-white"}`}
+                >
+                  {f === "daily" ? "Every day" : "Once a week"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Day of week (weekly only) */}
+          {schedule.frequency === "weekly" && (
+            <div>
+              <p className="text-xs text-gray-600 mb-2">Day of week</p>
+              <div className="flex gap-1 flex-wrap">
+                {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((d, i) => (
+                  <button
+                    key={i}
+                    onClick={() => saveSchedule({ dayOfWeek: i })}
+                    className={`px-3 py-1.5 rounded-lg text-xs border transition-all ${schedule.dayOfWeek === i ? "bg-purple-600/20 border-purple-500/50 text-purple-300" : "bg-white/5 border-white/10 text-gray-400 hover:text-white"}`}
+                  >
+                    {d}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Time */}
+          <div>
+            <p className="text-xs text-gray-600 mb-2">Time to send</p>
+            <input
+              type="time"
+              value={schedule.sendTime}
+              onChange={e => setSchedule(s => ({ ...s, sendTime: e.target.value }))}
+              onBlur={e => saveSchedule({ sendTime: e.target.value })}
+              className="bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-purple-500/50"
+            />
+          </div>
+        </div>
+      </div>
 
       {/* ── Test email ── */}
       <div className="mt-10 border-t border-white/8 pt-8">

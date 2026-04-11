@@ -123,6 +123,20 @@ export const periodLogsTable = pgTable("period_logs", {
 export type PeriodLog = typeof periodLogsTable.$inferSelect;
 export type InsertPeriodLog = typeof periodLogsTable.$inferInsert;
 
+export const emailScheduleTable = pgTable("email_schedule", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().unique(),
+  frequency: text("frequency").notNull().default("never"),
+  sendTime: text("send_time").notNull().default("08:00"),
+  dayOfWeek: integer("day_of_week").notNull().default(1),
+  enabled: integer("enabled").notNull().default(0),
+  lastSentDate: text("last_sent_date"),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+});
+
+export type EmailSchedule = typeof emailScheduleTable.$inferSelect;
+export type InsertEmailSchedule = typeof emailScheduleTable.$inferInsert;
+
 export const emailRecipientsTable = pgTable("email_recipients", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
