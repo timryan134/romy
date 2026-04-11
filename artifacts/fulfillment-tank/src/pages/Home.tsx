@@ -2559,6 +2559,7 @@ function MeditationTab() {
   const [contentPool, setContentPool] = useState<ContentItem[]>([]);
   const [currentContent, setCurrentContent] = useState<ContentItem | null>(null);
   const pickedForStageRef = useRef<string | null>(null);
+  const shownContentIdsRef = useRef<Set<string>>(new Set());
   const contentVideoRef = useRef<HTMLVideoElement>(null);
 
   const load = useCallback(async () => {
@@ -2619,6 +2620,7 @@ function MeditationTab() {
       setContentPool(pool);
     }
     pickedForStageRef.current = null;
+    shownContentIdsRef.current.clear();
     setCurrentContent(null);
     setStageIdx(0);
     setSecondsLeft(stages[0].durationSeconds);
@@ -2630,6 +2632,7 @@ function MeditationTab() {
     setStatus("idle");
     if (intervalRef.current) clearInterval(intervalRef.current);
     pickedForStageRef.current = null;
+    shownContentIdsRef.current.clear();
     setCurrentContent(null);
   }
 
@@ -2638,11 +2641,18 @@ function MeditationTab() {
     const types: string[] = (() => { try { return JSON.parse(stage.contentTypes ?? "[]"); } catch { return []; } })();
     const filtered = pool.filter((c) => types.includes(c.type));
     if (filtered.length === 0) { setCurrentContent(null); return; }
-    let candidates = filtered;
-    if (exclude && filtered.length > 1) {
-      candidates = filtered.filter((c) => !(c.type === exclude.type && c.item.id === exclude.item.id));
+    const key = (c: ContentItem) => `${c.type}:${c.item.id}`;
+    // filter out already-shown items; if all exhausted, reset and start again
+    let unseen = filtered.filter((c) => !shownContentIdsRef.current.has(key(c)));
+    if (unseen.length === 0) { shownContentIdsRef.current.clear(); unseen = filtered; }
+    // also exclude the currently-showing item if more than one unseen option exists
+    let candidates = unseen;
+    if (exclude && unseen.length > 1) {
+      candidates = unseen.filter((c) => key(c) !== key(exclude));
     }
-    setCurrentContent(candidates[Math.floor(Math.random() * candidates.length)]);
+    const picked = candidates[Math.floor(Math.random() * candidates.length)];
+    shownContentIdsRef.current.add(key(picked));
+    setCurrentContent(picked);
   }
 
   // When stageIdx or contentPool changes, auto-pick content for content stages
@@ -2868,15 +2878,19 @@ function MeditationTab() {
                   </div>
 
                   {/* ── RIGHT: Prompt + content ── */}
-                  <div className="flex-1 overflow-y-auto px-6 py-10" style={{ maxWidth: "672px" }}>
-                    {/* Stage prompt */}
-                    <p className={`font-light leading-relaxed tracking-wide transition-colors duration-700 mb-8 ${paused ? "text-gray-600" : isContentStage ? "text-white/50 text-sm" : "text-white/80 text-2xl"}`}>
-                      {currentStage?.prompt}
-                    </p>
-
-                    {/* ── Content panel (content stages only) ── */}
-                    {isContentStage && (
-                      <div className="w-full">
+                  <div className="flex-1 flex flex-col overflow-hidden" style={{ maxWidth: "672px" }}>
+                    {!isContentStage ? (
+                      <div className="flex-1 flex items-center justify-center px-14">
+                        <p className={`text-center font-extralight leading-snug tracking-wide transition-colors duration-700 text-5xl ${paused ? "text-gray-700" : "text-white/90"}`}>
+                          {currentStage?.prompt}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="flex-1 overflow-y-auto px-8 py-10">
+                        <p className={`text-xs font-light tracking-widest uppercase mb-8 transition-colors duration-700 ${paused ? "text-gray-700" : "text-white/30"}`}>
+                          {currentStage?.prompt}
+                        </p>
+                        <div className="w-full">
                         {currentContent ? (
                           <>
                             {/* ── Hot Thought — same card style as HotThoughtsTab ── */}
@@ -2970,7 +2984,7 @@ function MeditationTab() {
                             <p className="text-sm text-gray-700">No content available for this stage</p>
                           </div>
                         )}
-
+                        </div>
                       </div>
                     )}
                   </div>
