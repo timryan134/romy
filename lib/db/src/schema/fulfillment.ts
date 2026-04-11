@@ -61,6 +61,18 @@ export const storiesTable = pgTable("stories", {
 export type Story = typeof storiesTable.$inferSelect;
 export type InsertStory = typeof storiesTable.$inferInsert;
 
+export const hotThoughtsTable = pgTable("hot_thoughts", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  text: text("text").notNull(),
+  videoPath: text("video_path"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+});
+
+export type HotThought = typeof hotThoughtsTable.$inferSelect;
+export type InsertHotThought = typeof hotThoughtsTable.$inferInsert;
+
 export const meditationStagesTable = pgTable("meditation_stages", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),

@@ -11,6 +11,7 @@ import {
   VideoLink,
   LinkCategory,
   PeriodLog,
+  HotThought,
   MeditationStage,
   Experience,
   ExperienceCategory,
@@ -2293,6 +2294,232 @@ function VideosTab() {
   );
 }
 
+// ─── Hot Thoughts Tab ─────────────────────────────────────────────────────────
+
+function HotThoughtsTab() {
+  const BASE = import.meta.env.BASE_URL;
+  const [thoughts, setThoughts] = useState<HotThought[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [fText, setFText] = useState("");
+  const [fVideoPath, setFVideoPath] = useState<string | null>(null);
+  const [fVideoName, setFVideoName] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const load = useCallback(async () => {
+    const res = await fetch(`${BASE}api/hot-thoughts`, { credentials: "include" });
+    if (res.ok) {
+      const { thoughts: t } = await res.json();
+      setThoughts(t.sort((a: HotThought, b: HotThought) => a.sortOrder - b.sortOrder));
+    }
+    setLoading(false);
+  }, [BASE]);
+
+  useEffect(() => { load(); }, [load]);
+
+  // ── video playback ─────────────────────────────────────────────────────────
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    if (activeId) {
+      const thought = thoughts.find((t) => t.id === activeId);
+      if (thought?.videoPath) {
+        vid.src = `${BASE}api/storage${thought.videoPath}`;
+        vid.loop = true;
+        vid.play().catch(() => {});
+      } else {
+        vid.pause();
+        vid.src = "";
+      }
+    } else {
+      vid.pause();
+      vid.src = "";
+    }
+  }, [activeId, thoughts, BASE]);
+
+  // ── mp4 upload ─────────────────────────────────────────────────────────────
+  async function handleVideoFile(file: File) {
+    if (!file.type.startsWith("video/")) return;
+    setUploading(true);
+    const metaRes = await fetch(`${BASE}api/storage/uploads/request-url`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+      body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
+    });
+    if (!metaRes.ok) { setUploading(false); return; }
+    const { uploadURL, objectPath } = await metaRes.json();
+    const uploadRes = await fetch(uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
+    if (uploadRes.ok) { setFVideoPath(objectPath); setFVideoName(file.name); }
+    setUploading(false);
+  }
+
+  // ── CRUD ───────────────────────────────────────────────────────────────────
+  function openNew() {
+    setEditingId(null); setFText(""); setFVideoPath(null); setFVideoName(null); setShowForm(true);
+  }
+  function openEdit(t: HotThought) {
+    setEditingId(t.id); setFText(t.text);
+    setFVideoPath(t.videoPath ?? null); setFVideoName(t.videoPath ? "current audio" : null);
+    setShowForm(true);
+  }
+  async function save() {
+    const text = fText.trim();
+    if (!text) return;
+    if (editingId) {
+      const res = await fetch(`${BASE}api/hot-thoughts/${editingId}`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, credentials: "include",
+        body: JSON.stringify({ text, videoPath: fVideoPath }),
+      });
+      if (res.ok) { const updated = await res.json(); setThoughts((p) => p.map((t) => t.id === editingId ? updated : t)); }
+    } else {
+      const res = await fetch(`${BASE}api/hot-thoughts`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+        body: JSON.stringify({ id: generateId(), text, videoPath: fVideoPath, sortOrder: thoughts.length, createdAt: Date.now() }),
+      });
+      if (res.ok) { const created = await res.json(); setThoughts((p) => [...p, created]); }
+    }
+    setShowForm(false); setEditingId(null);
+  }
+  async function deleteThought(id: string) {
+    if (activeId === id) setActiveId(null);
+    await fetch(`${BASE}api/hot-thoughts/${id}`, { method: "DELETE", credentials: "include" });
+    setThoughts((p) => p.filter((t) => t.id !== id));
+  }
+
+  function toggleActive(t: HotThought) {
+    if (activeId === t.id) { setActiveId(null); }
+    else { setActiveId(t.id); }
+  }
+
+  if (loading) return <div className="text-center py-20 text-gray-600 text-sm">Loading…</div>;
+
+  return (
+    <div>
+      {/* Hidden audio/video player */}
+      <video ref={videoRef} className="hidden" playsInline />
+
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h2 className="text-lg font-semibold text-white">Hot Thoughts</h2>
+          <p className="text-xs text-gray-500 mt-0.5">{thoughts.length} {thoughts.length === 1 ? "thought" : "thoughts"}</p>
+        </div>
+        <button onClick={openNew} className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-medium transition-colors">
+          + Add Thought
+        </button>
+      </div>
+
+      {/* Form */}
+      {showForm && (
+        <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6 mb-6">
+          <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">{editingId ? "Edit Thought" : "New Thought"}</p>
+          <div className="flex flex-col gap-4">
+            <textarea
+              value={fText} onChange={(e) => setFText(e.target.value)} rows={4}
+              placeholder="Write your thought…"
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white resize-none focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-relaxed"
+            />
+
+            {/* Video upload */}
+            <div>
+              <p className="text-xs text-gray-500 mb-2">Sound (.mp4)</p>
+              <label className={`flex items-center gap-3 px-4 py-3 rounded-xl border cursor-pointer transition-all ${uploading ? "border-purple-500/40 bg-purple-500/5" : "border-white/10 bg-white/5 hover:border-white/20 hover:bg-white/8"}`}>
+                <span className="text-base">🎵</span>
+                <span className="text-sm text-gray-400">
+                  {uploading ? "Uploading…" : fVideoName ? fVideoName : "Choose .mp4 file"}
+                </span>
+                {fVideoName && !uploading && <span className="ml-auto text-xs text-gray-600 hover:text-red-400 transition-colors cursor-pointer" onClick={(e) => { e.preventDefault(); setFVideoPath(null); setFVideoName(null); }}>Remove</span>}
+                <input type="file" accept="video/mp4,video/*" className="hidden" disabled={uploading}
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f) handleVideoFile(f); }} />
+              </label>
+            </div>
+
+            <div className="flex gap-3 justify-end">
+              <button onClick={() => { setShowForm(false); setEditingId(null); }} className="text-sm text-gray-500 hover:text-white px-4 py-2 transition-colors">Cancel</button>
+              <button onClick={save} disabled={!fText.trim() || uploading}
+                className="px-6 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-medium transition-colors">
+                {editingId ? "Save" : "Add Thought"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Grid */}
+      {thoughts.length === 0 ? (
+        <div className="text-center py-20 text-gray-600">
+          <p className="text-4xl mb-4">💭</p>
+          <p className="text-sm">No hot thoughts yet.</p>
+          <button onClick={openNew} className="mt-4 text-sm text-purple-400 hover:text-purple-300 transition-colors">Add your first thought →</button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {thoughts.map((t) => {
+            const isActive = activeId === t.id;
+            const hasSound = !!t.videoPath;
+            return (
+              <div
+                key={t.id}
+                className={`group relative rounded-2xl p-6 border transition-all cursor-pointer ${
+                  isActive
+                    ? "bg-purple-500/10 border-purple-500/40 shadow-lg shadow-purple-900/20"
+                    : "bg-[#13182a] border-white/8 hover:border-white/20 hover:bg-[#161d30]"
+                }`}
+                onClick={() => hasSound && toggleActive(t)}
+              >
+                {/* Sound playing indicator */}
+                {isActive && (
+                  <div className="absolute top-4 right-4 flex items-center gap-0.5">
+                    {[1,2,3].map((bar) => (
+                      <div key={bar} className="w-0.5 bg-purple-400 rounded-full" style={{
+                        height: `${8 + bar * 4}px`,
+                        animation: `pulse ${0.6 + bar * 0.15}s ease-in-out infinite alternate`,
+                      }} />
+                    ))}
+                  </div>
+                )}
+
+                {/* Sound badge (not playing) */}
+                {hasSound && !isActive && (
+                  <div className="absolute top-4 right-4 text-gray-700 group-hover:text-gray-500 transition-colors text-xs">♪</div>
+                )}
+
+                {/* Text */}
+                <p className={`text-base leading-relaxed transition-colors ${isActive ? "text-white" : "text-gray-300"}`}>
+                  {t.text}
+                </p>
+
+                {/* Sound hint */}
+                {hasSound && (
+                  <p className={`text-[10px] mt-4 transition-colors ${isActive ? "text-purple-400" : "text-gray-700 group-hover:text-gray-600"}`}>
+                    {isActive ? "tap to stop" : "tap to play sound"}
+                  </p>
+                )}
+
+                {/* Edit / Delete */}
+                <div className="absolute bottom-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <button onClick={(e) => { e.stopPropagation(); openEdit(t); }} className="px-2 py-1 text-xs bg-white/5 text-gray-400 hover:text-white rounded-lg border border-white/10 transition-all">Edit</button>
+                  <button onClick={(e) => { e.stopPropagation(); deleteThought(t.id); }} className="px-2 py-1 text-xs bg-white/5 text-red-500 hover:text-red-400 rounded-lg border border-red-500/20 transition-all">Del</button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <style>{`
+        @keyframes pulse {
+          from { transform: scaleY(0.5); opacity: 0.7; }
+          to   { transform: scaleY(1);   opacity: 1;   }
+        }
+      `}</style>
+    </div>
+  );
+}
+
 // ─── Meditation Tab ───────────────────────────────────────────────────────────
 
 function fmt(secs: number): string {
@@ -3193,7 +3420,7 @@ function PeriodModal({ logs, onLogsChange, onClose }: { logs: PeriodLog[]; onLog
 
 export default function Home() {
   const { isLoading: authLoading, isAuthenticated, login, logout } = useAuth();
-  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos" | "experiences" | "meditation">("tracker");
+  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos" | "experiences" | "meditation" | "hotthoughts">("tracker");
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
@@ -3384,7 +3611,7 @@ export default function Home() {
 
         {/* Tab Switcher */}
         <div className="flex gap-1 mb-8 bg-white/5 border border-white/8 rounded-2xl p-1 w-fit">
-          {(["tracker", "ideas", "stories", "videos", "experiences", "meditation"] as const).map((t) => (
+          {(["tracker", "ideas", "stories", "videos", "experiences", "meditation", "hotthoughts"] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -3394,7 +3621,7 @@ export default function Home() {
                   : "text-gray-400 hover:text-white"
               }`}
             >
-              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : t === "videos" ? "🎬 Videos" : t === "experiences" ? "✨ Experiences" : "🧘 Meditation"}
+              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : t === "videos" ? "🎬 Videos" : t === "experiences" ? "✨ Experiences" : t === "meditation" ? "🧘 Meditation" : "🔥 Hot Thoughts"}
             </button>
           ))}
         </div>
@@ -3761,6 +3988,7 @@ export default function Home() {
         {tab === "videos" && <VideosTab />}
         {tab === "experiences" && <ExperiencesTab />}
         {tab === "meditation" && <MeditationTab />}
+        {tab === "hotthoughts" && <HotThoughtsTab />}
       </div>
     </div>
   );
