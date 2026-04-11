@@ -3706,7 +3706,7 @@ function PeriodModal({ logs, onLogsChange, onClose }: { logs: PeriodLog[]; onLog
 // ─── Streaks Tab ──────────────────────────────────────────────────────────────
 
 function StreaksTab() {
-  const BASE = useBase();
+  const BASE = import.meta.env.BASE_URL;
   type HabitRow = { id: string; name: string; emoji: string; color: string; createdAt: number };
   type HabitLogRow = { id: string; habitId: string; date: string };
 
