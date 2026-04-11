@@ -3703,6 +3703,156 @@ function PeriodModal({ logs, onLogsChange, onClose }: { logs: PeriodLog[]; onLog
   );
 }
 
+// ─── Emails Tab ───────────────────────────────────────────────────────────────
+
+function EmailsTab() {
+  const BASE = import.meta.env.BASE_URL;
+  type Recipient = { id: string; email: string; createdAt: number };
+
+  const [recipients, setRecipients] = useState<Recipient[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [newEmail, setNewEmail] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sendResult, setSendResult] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  const loadRecipients = useCallback(async () => {
+    const res = await fetch(`${BASE}api/email-recipients`, { credentials: "include" });
+    if (res.ok) {
+      const { recipients: r } = await res.json();
+      setRecipients(r.sort((a: Recipient, b: Recipient) => a.createdAt - b.createdAt));
+    }
+    setLoading(false);
+  }, [BASE]);
+
+  useEffect(() => { loadRecipients(); }, [loadRecipients]);
+
+  async function addEmail() {
+    const trimmed = newEmail.trim().toLowerCase();
+    if (!trimmed || !trimmed.includes("@")) return;
+    setAdding(true);
+    const id = generateId();
+    const res = await fetch(`${BASE}api/email-recipients`, {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, email: trimmed, createdAt: Date.now() }),
+    });
+    if (res.ok) {
+      const r = await res.json();
+      setRecipients(prev => [...prev, r]);
+      setNewEmail("");
+    }
+    setAdding(false);
+  }
+
+  async function deleteRecipient(id: string) {
+    await fetch(`${BASE}api/email-recipients/${id}`, { method: "DELETE", credentials: "include" });
+    setRecipients(prev => prev.filter(r => r.id !== id));
+  }
+
+  async function sendSummary() {
+    setSending(true);
+    setSendResult(null);
+    const res = await fetch(`${BASE}api/email-summary/send`, { method: "POST", credentials: "include" });
+    if (res.ok) {
+      const { sent } = await res.json();
+      setSendResult({ ok: true, msg: `Summary sent to ${sent} recipient${sent !== 1 ? "s" : ""}!` });
+    } else {
+      const { error } = await res.json().catch(() => ({ error: "Unknown error" }));
+      setSendResult({ ok: false, msg: error });
+    }
+    setSending(false);
+    setTimeout(() => setSendResult(null), 6000);
+  }
+
+  if (loading) return <div className="text-gray-600 text-sm py-16 text-center">Loading…</div>;
+
+  return (
+    <div className="max-w-lg">
+      <p className="text-sm text-gray-500 mb-8 leading-relaxed">
+        Add email addresses to receive periodic summaries — your last logged activity, period prediction, ideas from the bank, and streak progress.
+      </p>
+
+      {/* Recipient list */}
+      <div className="space-y-2 mb-6">
+        {recipients.map(r => (
+          <div key={r.id} className="group flex items-center gap-3 bg-white/3 border border-white/8 rounded-xl px-4 py-3">
+            <span className="text-sm text-gray-300 flex-1">{r.email}</span>
+            <button
+              onClick={() => deleteRecipient(r.id)}
+              className="opacity-0 group-hover:opacity-100 text-gray-700 hover:text-red-400 transition-all text-lg leading-none"
+            >×</button>
+          </div>
+        ))}
+
+        {recipients.length === 0 && (
+          <p className="text-sm text-gray-700 py-4">No recipients yet.</p>
+        )}
+      </div>
+
+      {/* Add email */}
+      <div className="flex gap-2 mb-10">
+        <input
+          value={newEmail}
+          onChange={e => setNewEmail(e.target.value)}
+          onKeyDown={e => e.key === "Enter" && addEmail()}
+          placeholder="email@example.com"
+          type="email"
+          className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-600 outline-none focus:border-purple-500/50"
+        />
+        <button
+          onClick={addEmail}
+          disabled={adding}
+          className="px-4 py-2.5 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 rounded-xl text-sm text-white transition-colors"
+        >
+          Add
+        </button>
+      </div>
+
+      {/* Divider */}
+      <div className="border-t border-white/8 mb-8" />
+
+      {/* What's in the summary */}
+      <div className="mb-8">
+        <p className="text-xs text-gray-600 uppercase tracking-widest mb-4">Summary includes</p>
+        <div className="grid grid-cols-2 gap-3">
+          {[
+            { icon: "📊", label: "Last logged activity" },
+            { icon: "🩸", label: "Period prediction" },
+            { icon: "💡", label: "5 random ideas from your bank" },
+            { icon: "🔥", label: "Habit streaks at a glance" },
+          ].map(({ icon, label }) => (
+            <div key={label} className="flex items-center gap-2.5 bg-white/3 border border-white/8 rounded-xl px-4 py-3">
+              <span>{icon}</span>
+              <span className="text-xs text-gray-400">{label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Send button */}
+      <button
+        onClick={sendSummary}
+        disabled={sending || recipients.length === 0}
+        className="flex items-center gap-2 px-6 py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed rounded-xl text-sm text-white font-medium transition-all"
+      >
+        {sending ? (
+          <>
+            <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            Sending…
+          </>
+        ) : "Send Summary Now"}
+      </button>
+
+      {sendResult && (
+        <div className={`mt-4 text-sm px-4 py-3 rounded-xl border ${sendResult.ok ? "bg-green-500/10 border-green-500/30 text-green-400" : "bg-red-500/10 border-red-500/30 text-red-400"}`}>
+          {sendResult.msg}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Streaks Tab ──────────────────────────────────────────────────────────────
 
 function StreaksTab() {
@@ -3923,7 +4073,7 @@ function StreaksTab() {
 
 export default function Home() {
   const { isLoading: authLoading, isAuthenticated, login, logout } = useAuth();
-  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos" | "experiences" | "meditation" | "hotthoughts" | "streaks">("tracker");
+  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos" | "experiences" | "meditation" | "hotthoughts" | "streaks" | "emails">("tracker");
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
@@ -4114,7 +4264,7 @@ export default function Home() {
 
         {/* Tab Switcher */}
         <div className="flex gap-1 mb-8 bg-white/5 border border-white/8 rounded-2xl p-1 w-fit">
-          {(["tracker", "ideas", "stories", "videos", "experiences", "meditation", "hotthoughts", "streaks"] as const).map((t) => (
+          {(["tracker", "ideas", "stories", "videos", "experiences", "meditation", "hotthoughts", "streaks", "emails"] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -4124,7 +4274,7 @@ export default function Home() {
                   : "text-gray-400 hover:text-white"
               }`}
             >
-              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : t === "videos" ? "🎬 Videos" : t === "experiences" ? "✨ Experiences" : t === "meditation" ? "🧘 Meditation" : t === "hotthoughts" ? "🔥 Hot Thoughts" : "🏆 Streaks"}
+              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : t === "videos" ? "🎬 Videos" : t === "experiences" ? "✨ Experiences" : t === "meditation" ? "🧘 Meditation" : t === "hotthoughts" ? "🔥 Hot Thoughts" : t === "streaks" ? "🏆 Streaks" : "📬 Emails"}
             </button>
           ))}
         </div>
@@ -4493,6 +4643,7 @@ export default function Home() {
         {tab === "meditation" && <MeditationTab />}
         {tab === "hotthoughts" && <HotThoughtsTab />}
         {tab === "streaks" && <StreaksTab />}
+        {tab === "emails" && <EmailsTab />}
       </div>
     </div>
   );

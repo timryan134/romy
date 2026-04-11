@@ -20,7 +20,8 @@
     "google-auth-library": "^10.6.2",
     "openid-client": "^6.8.2",
     "pino": "^9",
-    "pino-http": "^10"
+    "pino-http": "^10",
+    "resend": "4.0.0"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",

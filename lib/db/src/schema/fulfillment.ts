@@ -123,6 +123,16 @@ export const periodLogsTable = pgTable("period_logs", {
 export type PeriodLog = typeof periodLogsTable.$inferSelect;
 export type InsertPeriodLog = typeof periodLogsTable.$inferInsert;
 
+export const emailRecipientsTable = pgTable("email_recipients", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  email: text("email").notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+});
+
+export type EmailRecipient = typeof emailRecipientsTable.$inferSelect;
+export type InsertEmailRecipient = typeof emailRecipientsTable.$inferInsert;
+
 export const habitsTable = pgTable("habits", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
