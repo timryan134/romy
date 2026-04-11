@@ -12,6 +12,15 @@ export interface VideoLink {
   updatedAt: number | null;
 }
 
+export interface MeditationStage {
+  id: string;
+  userId: string;
+  prompt: string;
+  durationSeconds: number;
+  sortOrder: number;
+  createdAt: number;
+}
+
 export interface Experience {
   id: string;
   userId: string;

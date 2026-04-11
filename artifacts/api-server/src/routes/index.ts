@@ -10,6 +10,7 @@ import storageRouter from "./storage";
 import linksRouter from "./links";
 import linkCategoriesRouter from "./linkCategories";
 import periodLogsRouter from "./periodLogs";
+import meditationStagesRouter from "./meditationStages";
 import experiencesRouter from "./experiences";
 import experienceCategoriesRouter from "./experienceCategories";
 
@@ -26,6 +27,7 @@ router.use(storageRouter);
 router.use(linksRouter);
 router.use(linkCategoriesRouter);
 router.use(periodLogsRouter);
+router.use(meditationStagesRouter);
 router.use(experiencesRouter);
 router.use(experienceCategoriesRouter);
 

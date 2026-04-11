@@ -11,6 +11,7 @@ import {
   VideoLink,
   LinkCategory,
   PeriodLog,
+  MeditationStage,
   Experience,
   ExperienceCategory,
   EVENT_TYPES,
@@ -2292,6 +2293,377 @@ function VideosTab() {
   );
 }
 
+// ─── Meditation Tab ───────────────────────────────────────────────────────────
+
+function fmt(secs: number): string {
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function MeditationTab() {
+  const BASE = import.meta.env.BASE_URL;
+
+  // ── data ──────────────────────────────────────────────────────────────────
+  const [stages, setStages] = useState<MeditationStage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<"timer" | "settings">("timer");
+
+  // ── settings form ─────────────────────────────────────────────────────────
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [fPrompt, setFPrompt] = useState("");
+  const [fMins, setFMins] = useState(5);
+  const [fSecs, setFSecs] = useState(0);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+
+  // ── timer state ───────────────────────────────────────────────────────────
+  type TimerStatus = "idle" | "running" | "paused" | "done";
+  const [status, setStatus] = useState<TimerStatus>("idle");
+  const [stageIdx, setStageIdx] = useState(0);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const load = useCallback(async () => {
+    const res = await fetch(`${BASE}api/meditation-stages`, { credentials: "include" });
+    if (res.ok) {
+      const { stages: s } = await res.json();
+      setStages(s.sort((a: MeditationStage, b: MeditationStage) => a.sortOrder - b.sortOrder));
+    }
+    setLoading(false);
+  }, [BASE]);
+
+  useEffect(() => { load(); }, [load]);
+
+  // interval tick
+  useEffect(() => {
+    if (status === "running") {
+      intervalRef.current = setInterval(() => {
+        setSecondsLeft((prev) => {
+          if (prev <= 1) {
+            // advance stage
+            setStageIdx((idx) => {
+              const next = idx + 1;
+              setStages((ss) => {
+                if (next >= ss.length) {
+                  setStatus("done");
+                  clearInterval(intervalRef.current!);
+                  return ss;
+                }
+                setSecondsLeft(ss[next].durationSeconds);
+                return ss;
+              });
+              return next < stages.length ? next : idx;
+            });
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    } else {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+    }
+    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
+  }, [status]);  // eslint-disable-line
+
+  function begin() {
+    if (stages.length === 0) return;
+    setStageIdx(0);
+    setSecondsLeft(stages[0].durationSeconds);
+    setStatus("running");
+  }
+  function pause() { setStatus("paused"); }
+  function resume() { setStatus("running"); }
+  function stop() { setStatus("idle"); if (intervalRef.current) clearInterval(intervalRef.current); }
+
+  // ── stage CRUD ────────────────────────────────────────────────────────────
+  function openNew() {
+    setEditingId(null); setFPrompt(""); setFMins(5); setFSecs(0); setShowForm(true);
+  }
+  function openEdit(s: MeditationStage) {
+    setEditingId(s.id);
+    setFPrompt(s.prompt);
+    setFMins(Math.floor(s.durationSeconds / 60));
+    setFSecs(s.durationSeconds % 60);
+    setShowForm(true);
+  }
+  async function saveStage() {
+    const prompt = fPrompt.trim();
+    if (!prompt) return;
+    const durationSeconds = fMins * 60 + fSecs;
+    if (editingId) {
+      const res = await fetch(`${BASE}api/meditation-stages/${editingId}`, {
+        method: "PUT", headers: { "Content-Type": "application/json" }, credentials: "include",
+        body: JSON.stringify({ prompt, durationSeconds }),
+      });
+      if (res.ok) { const updated = await res.json(); setStages((p) => p.map((s) => s.id === editingId ? updated : s)); }
+    } else {
+      const res = await fetch(`${BASE}api/meditation-stages`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
+        body: JSON.stringify({ id: generateId(), prompt, durationSeconds, sortOrder: stages.length, createdAt: Date.now() }),
+      });
+      if (res.ok) { const created = await res.json(); setStages((p) => [...p, created]); }
+    }
+    setShowForm(false); setEditingId(null);
+  }
+  async function deleteStage(id: string) {
+    await fetch(`${BASE}api/meditation-stages/${id}`, { method: "DELETE", credentials: "include" });
+    setStages((p) => p.filter((s) => s.id !== id));
+  }
+
+  // ── drag reorder ──────────────────────────────────────────────────────────
+  function handleDragStart(id: string) { setDragId(id); }
+  function handleDragOver(e: { preventDefault: () => void }, id: string) { e.preventDefault(); setDragOverId(id); }
+  function handleDrop(targetId: string) {
+    if (!dragId || dragId === targetId) { setDragId(null); setDragOverId(null); return; }
+    const newOrder = [...stages];
+    const from = newOrder.findIndex((s) => s.id === dragId);
+    const to = newOrder.findIndex((s) => s.id === targetId);
+    const [moved] = newOrder.splice(from, 1);
+    newOrder.splice(to, 0, moved);
+    const reindexed = newOrder.map((s, i) => ({ ...s, sortOrder: i }));
+    setStages(reindexed);
+    setDragId(null); setDragOverId(null);
+    fetch(`${BASE}api/meditation-stages/reorder`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, credentials: "include",
+      body: JSON.stringify({ ids: reindexed.map((s) => s.id) }),
+    });
+  }
+  function handleDragEnd() { setDragId(null); setDragOverId(null); }
+
+  const totalSeconds = stages.reduce((sum, s) => sum + s.durationSeconds, 0);
+  const currentStage = stages[stageIdx] ?? null;
+
+  if (loading) return <div className="text-center py-20 text-gray-600 text-sm">Loading…</div>;
+
+  return (
+    <div>
+      {/* Top bar */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h2 className="text-lg font-semibold text-white">Meditation</h2>
+          <p className="text-xs text-gray-500 mt-0.5">
+            {stages.length === 0 ? "No stages yet" : `${stages.length} stage${stages.length !== 1 ? "s" : ""} · ${fmt(totalSeconds)} total`}
+          </p>
+        </div>
+        <button
+          onClick={() => setView(view === "timer" ? "settings" : "timer")}
+          className="px-4 py-2 text-sm bg-white/5 hover:bg-white/10 border border-white/10 text-gray-400 hover:text-white rounded-xl transition-all"
+        >
+          {view === "timer" ? "⚙ Settings" : "← Timer"}
+        </button>
+      </div>
+
+      {/* ── TIMER VIEW ─────────────────────────────────────────────────── */}
+      {view === "timer" && (
+        <div className="flex flex-col items-center">
+          {stages.length === 0 ? (
+            <div className="text-center py-20 text-gray-600">
+              <p className="text-4xl mb-4">🧘</p>
+              <p className="text-sm">No stages configured yet.</p>
+              <button onClick={() => setView("settings")} className="mt-4 text-sm text-purple-400 hover:text-purple-300 transition-colors">
+                Open settings to add stages →
+              </button>
+            </div>
+          ) : status === "idle" ? (
+            /* ── IDLE ── */
+            <div className="flex flex-col items-center w-full max-w-lg py-8">
+              <div className="w-full bg-[#13182a] border border-white/8 rounded-2xl p-6 mb-8">
+                <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">Session overview</p>
+                {stages.map((s, i) => (
+                  <div key={s.id} className="flex items-start gap-3 py-2.5 border-b border-white/5 last:border-0">
+                    <span className="text-xs text-gray-600 w-5 shrink-0 pt-0.5">{i + 1}</span>
+                    <span className="flex-1 text-sm text-gray-300 leading-snug">{s.prompt}</span>
+                    <span className="text-xs text-gray-600 shrink-0 font-mono">{fmt(s.durationSeconds)}</span>
+                  </div>
+                ))}
+                <div className="flex justify-between mt-4 pt-3 border-t border-white/8">
+                  <span className="text-xs text-gray-600">Total</span>
+                  <span className="text-xs text-gray-400 font-mono font-semibold">{fmt(totalSeconds)}</span>
+                </div>
+              </div>
+              <button
+                onClick={begin}
+                className="px-12 py-4 bg-purple-600 hover:bg-purple-500 text-white rounded-2xl text-lg font-semibold transition-all hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-purple-900/30"
+              >
+                Begin
+              </button>
+            </div>
+          ) : status === "done" ? (
+            /* ── DONE ── */
+            <div className="flex flex-col items-center gap-6 py-16">
+              <div className="text-6xl">✨</div>
+              <div className="text-center">
+                <p className="text-2xl font-semibold text-white mb-2">Session complete</p>
+                <p className="text-sm text-gray-500">{fmt(totalSeconds)} of meditation</p>
+              </div>
+              <button
+                onClick={begin}
+                className="mt-4 px-10 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-2xl text-sm font-semibold transition-all hover:scale-[1.02]"
+              >
+                Begin again
+              </button>
+            </div>
+          ) : (
+            /* ── RUNNING / PAUSED ── */
+            <div className="flex flex-col items-center w-full max-w-lg py-6">
+              {/* Stage indicator */}
+              <div className="flex items-center gap-1.5 mb-8">
+                {stages.map((_, i) => (
+                  <div key={i} className={`h-1 rounded-full transition-all ${i < stageIdx ? "bg-purple-400 w-6" : i === stageIdx ? "bg-purple-500 w-10" : "bg-white/10 w-4"}`} />
+                ))}
+              </div>
+              <p className="text-xs text-gray-500 uppercase tracking-widest mb-3">
+                Stage {stageIdx + 1} of {stages.length}
+              </p>
+
+              {/* Prompt */}
+              <p className="text-2xl font-semibold text-white text-center leading-snug mb-10 px-4">
+                {currentStage?.prompt}
+              </p>
+
+              {/* Countdown */}
+              <div className={`text-7xl font-bold tabular-nums mb-10 transition-all ${status === "paused" ? "text-gray-600" : "text-white"}`}>
+                {fmt(secondsLeft)}
+              </div>
+
+              {/* Controls */}
+              <div className="flex items-center gap-4">
+                <button
+                  onClick={stop}
+                  className="px-5 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 text-gray-400 hover:text-white rounded-xl text-sm transition-all"
+                >
+                  Stop
+                </button>
+                {status === "running" ? (
+                  <button
+                    onClick={pause}
+                    className="px-8 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-semibold transition-all"
+                  >
+                    Pause
+                  </button>
+                ) : (
+                  <button
+                    onClick={resume}
+                    className="px-8 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-semibold transition-all"
+                  >
+                    Resume
+                  </button>
+                )}
+              </div>
+
+              {/* Next stage preview */}
+              {stageIdx + 1 < stages.length && (
+                <p className="mt-10 text-xs text-gray-600 text-center">
+                  Next: <span className="text-gray-500">{stages[stageIdx + 1].prompt}</span>
+                  <span className="ml-2 font-mono">{fmt(stages[stageIdx + 1].durationSeconds)}</span>
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── SETTINGS VIEW ──────────────────────────────────────────────── */}
+      {view === "settings" && (
+        <div>
+          <div className="flex items-center justify-between mb-5">
+            <p className="text-sm text-gray-400">Configure the stages that play during a session.</p>
+            <button
+              onClick={openNew}
+              className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-medium transition-colors"
+            >
+              + Add Stage
+            </button>
+          </div>
+
+          {/* Stage form */}
+          {showForm && (
+            <div className="bg-[#13182a] border border-white/8 rounded-2xl p-5 mb-5">
+              <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">{editingId ? "Edit Stage" : "New Stage"}</p>
+              <div className="flex flex-col gap-3">
+                <textarea
+                  value={fPrompt} onChange={(e) => setFPrompt(e.target.value)}
+                  placeholder="Prompt shown during this stage… e.g. 'Focus on your breath'"
+                  rows={2}
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white resize-none focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-relaxed"
+                />
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-gray-500 shrink-0">Duration:</span>
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number" min={0} max={99} value={fMins}
+                        onChange={(e) => setFMins(Math.max(0, Math.min(99, parseInt(e.target.value) || 0)))}
+                        className="w-16 bg-white/5 border border-white/10 rounded-lg px-2 py-1.5 text-sm text-white text-center focus:outline-none focus:border-purple-500 transition-colors"
+                      />
+                      <span className="text-xs text-gray-600">min</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="number" min={0} max={59} value={fSecs}
+                        onChange={(e) => setFSecs(Math.max(0, Math.min(59, parseInt(e.target.value) || 0)))}
+                        className="w-16 bg-white/5 border border-white/10 rounded-lg px-2 py-1.5 text-sm text-white text-center focus:outline-none focus:border-purple-500 transition-colors"
+                      />
+                      <span className="text-xs text-gray-600">sec</span>
+                    </div>
+                  </div>
+                  <span className="text-xs text-gray-600 font-mono ml-1">= {fmt(fMins * 60 + fSecs)}</span>
+                </div>
+                <div className="flex gap-3 justify-end">
+                  <button onClick={() => { setShowForm(false); setEditingId(null); }} className="text-sm text-gray-500 hover:text-white px-4 py-2 transition-colors">Cancel</button>
+                  <button
+                    onClick={saveStage} disabled={!fPrompt.trim() || (fMins === 0 && fSecs === 0)}
+                    className="px-6 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-medium transition-colors"
+                  >
+                    {editingId ? "Save" : "Add Stage"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Stage list */}
+          {stages.length === 0 ? (
+            <div className="text-center py-16 text-gray-600">
+              <p className="text-4xl mb-3">🧘</p>
+              <p className="text-sm">No stages yet. Add your first stage above.</p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {stages.map((s, i) => (
+                <div
+                  key={s.id}
+                  draggable
+                  onDragStart={() => handleDragStart(s.id)}
+                  onDragOver={(e) => handleDragOver(e, s.id)}
+                  onDrop={() => handleDrop(s.id)}
+                  onDragEnd={handleDragEnd}
+                  className={`group flex items-center gap-4 bg-[#13182a] border rounded-2xl px-4 py-4 transition-all ${
+                    dragId === s.id ? "opacity-40 scale-[0.98]" :
+                    dragOverId === s.id ? "border-purple-500/60 bg-purple-500/5" :
+                    "border-white/8 hover:border-white/20"
+                  }`}
+                >
+                  <div className="text-gray-700 group-hover:text-gray-500 cursor-grab active:cursor-grabbing select-none shrink-0 text-lg leading-none">⠿</div>
+                  <span className="text-xs text-gray-600 shrink-0 w-5">{i + 1}</span>
+                  <p className="flex-1 text-sm text-gray-200 leading-snug">{s.prompt}</p>
+                  <span className="shrink-0 text-xs text-gray-500 font-mono">{fmt(s.durationSeconds)}</span>
+                  <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                    <button onClick={() => openEdit(s)} className="px-2 py-1 text-xs bg-white/5 text-gray-400 hover:text-white rounded-lg border border-white/10 hover:border-white/30 transition-all">Edit</button>
+                    <button onClick={() => deleteStage(s.id)} className="px-2 py-1 text-xs bg-white/5 text-red-500 hover:text-red-400 rounded-lg border border-red-500/20 hover:border-red-400/50 transition-all">Del</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Experiences Tab ──────────────────────────────────────────────────────────
 
 function ExperiencesTab() {
@@ -2813,7 +3185,7 @@ function PeriodModal({ logs, onLogsChange, onClose }: { logs: PeriodLog[]; onLog
 
 export default function Home() {
   const { isLoading: authLoading, isAuthenticated, login, logout } = useAuth();
-  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos" | "experiences">("tracker");
+  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos" | "experiences" | "meditation">("tracker");
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
@@ -3004,7 +3376,7 @@ export default function Home() {
 
         {/* Tab Switcher */}
         <div className="flex gap-1 mb-8 bg-white/5 border border-white/8 rounded-2xl p-1 w-fit">
-          {(["tracker", "ideas", "stories", "videos", "experiences"] as const).map((t) => (
+          {(["tracker", "ideas", "stories", "videos", "experiences", "meditation"] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -3014,7 +3386,7 @@ export default function Home() {
                   : "text-gray-400 hover:text-white"
               }`}
             >
-              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : t === "videos" ? "🎬 Videos" : "✨ Experiences"}
+              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : t === "videos" ? "🎬 Videos" : t === "experiences" ? "✨ Experiences" : "🧘 Meditation"}
             </button>
           ))}
         </div>
@@ -3380,6 +3752,7 @@ export default function Home() {
         {tab === "stories" && <StoriesTab />}
         {tab === "videos" && <VideosTab />}
         {tab === "experiences" && <ExperiencesTab />}
+        {tab === "meditation" && <MeditationTab />}
       </div>
     </div>
   );
