@@ -2815,7 +2815,7 @@ function MeditationTab() {
               const paused = status === "paused";
               const isContentStage = currentStage?.stageType === "content";
               return (
-                <div className="fixed inset-0 z-50 bg-[#0d1117] flex flex-col items-center justify-center select-none overflow-y-auto py-10">
+                <div className="fixed inset-0 z-50 bg-[#0d1117] flex select-none">
                   {/* Hidden audio player for hot thoughts */}
                   <video ref={contentVideoRef} className="hidden" playsInline />
 
@@ -2828,82 +2828,10 @@ function MeditationTab() {
                     ✕
                   </button>
 
-                  <div className="flex flex-col items-center w-full max-w-lg px-6">
-                    {/* ── Content card (content stages only) ── */}
-                    {isContentStage && (
-                      <div className="w-full mb-10">
-                        {currentContent ? (
-                          <div className={`rounded-2xl border p-5 transition-all duration-500 ${paused ? "border-white/5 bg-white/2" : "border-purple-500/20 bg-purple-500/5"}`}>
-                            {/* Hot Thought */}
-                            {currentContent.type === "hotthought" && (
-                              <div>
-                                <p className="text-[10px] text-purple-400/60 uppercase tracking-widest mb-3">Hot Thought</p>
-                                <p className={`text-lg leading-relaxed font-light transition-colors duration-700 ${paused ? "text-gray-600" : "text-white/90"}`}>
-                                  {currentContent.item.text}
-                                </p>
-                                {currentContent.item.videoPath && (
-                                  <p className="text-[10px] text-purple-400/50 mt-3">♪ ambient sound playing</p>
-                                )}
-                              </div>
-                            )}
-                            {/* Story */}
-                            {currentContent.type === "story" && (
-                              <div>
-                                <p className="text-[10px] text-purple-400/60 uppercase tracking-widest mb-3">Story</p>
-                                <p className={`text-lg font-light transition-colors duration-700 ${paused ? "text-gray-600" : "text-white/90"}`}>
-                                  {currentContent.item.title}
-                                </p>
-                                {currentContent.item.description && (
-                                  <p className={`text-sm mt-2 leading-relaxed transition-colors duration-700 ${paused ? "text-gray-700" : "text-gray-400"}`}>
-                                    {currentContent.item.description}
-                                  </p>
-                                )}
-                              </div>
-                            )}
-                            {/* Video */}
-                            {currentContent.type === "video" && (
-                              <div>
-                                <p className="text-[10px] text-purple-400/60 uppercase tracking-widest mb-3">Video</p>
-                                <p className={`text-lg font-light mb-3 transition-colors duration-700 ${paused ? "text-gray-600" : "text-white/90"}`}>
-                                  {currentContent.item.title}
-                                </p>
-                                {currentContent.item.url && (
-                                  <a
-                                    href={currentContent.item.url} target="_blank" rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1.5 text-xs text-purple-400 hover:text-purple-300 border border-purple-500/20 hover:border-purple-400/40 rounded-lg px-3 py-1.5 transition-all"
-                                    onClick={(e) => e.stopPropagation()}
-                                  >
-                                    Open ↗
-                                  </a>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <div className="w-full rounded-2xl border border-white/5 bg-white/2 p-5 text-center">
-                            <p className="text-sm text-gray-700">No content available for this stage</p>
-                          </div>
-                        )}
-                        {/* Shuffle button */}
-                        <div className="flex justify-center mt-3">
-                          <button
-                            onClick={() => { pickedForStageRef.current = null; const s = stages[stageIdx]; if (s) pickForStage(s, contentPool, currentContent); }}
-                            className={`text-xs tracking-widest uppercase transition-colors ${paused ? "text-gray-700" : "text-gray-600 hover:text-gray-400"}`}
-                          >
-                            ↻ Shuffle
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Prompt */}
-                    <p className={`text-xl font-light text-center leading-relaxed mb-12 tracking-wide transition-colors duration-700 ${paused ? "text-gray-600" : "text-white/60"} ${isContentStage ? "text-base text-white/40" : "text-2xl text-white/80"}`}>
-                      {currentStage?.prompt}
-                    </p>
-
-                    {/* SVG progress ring */}
-                    <div className="relative mb-12" style={{ width: 280, height: 280 }}>
-                      <svg width="280" height="280" viewBox="0 0 300 300" style={{ transform: "rotate(-90deg)" }}>
+                  {/* ── LEFT: Timer ring ── */}
+                  <div className="flex flex-col items-center justify-center shrink-0 w-[320px] border-r border-white/5">
+                    <div className="relative" style={{ width: 260, height: 260 }}>
+                      <svg width="260" height="260" viewBox="0 0 300 300" style={{ transform: "rotate(-90deg)" }}>
                         <circle cx="150" cy="150" r={R} fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="1.5" />
                         <circle
                           cx="150" cy="150" r={R} fill="none"
@@ -2926,16 +2854,130 @@ function MeditationTab() {
                         </span>
                       </div>
                     </div>
+                    <div className="mt-8">
+                      {paused ? (
+                        <button onClick={resume} className="text-sm text-gray-500 hover:text-gray-300 tracking-widest uppercase transition-colors">
+                          Resume
+                        </button>
+                      ) : (
+                        <button onClick={pause} className="text-sm text-gray-700 hover:text-gray-500 tracking-widest uppercase transition-colors">
+                          Pause
+                        </button>
+                      )}
+                    </div>
+                  </div>
 
-                    {/* Pause / Resume — very subtle */}
-                    {paused ? (
-                      <button onClick={resume} className="text-sm text-gray-500 hover:text-gray-300 tracking-widest uppercase transition-colors">
-                        Resume
-                      </button>
-                    ) : (
-                      <button onClick={pause} className="text-sm text-gray-700 hover:text-gray-500 tracking-widest uppercase transition-colors">
-                        Pause
-                      </button>
+                  {/* ── RIGHT: Prompt + content ── */}
+                  <div className="flex-1 overflow-y-auto flex flex-col justify-center px-10 py-10">
+                    {/* Stage prompt */}
+                    <p className={`font-light leading-relaxed tracking-wide transition-colors duration-700 mb-8 ${paused ? "text-gray-600" : isContentStage ? "text-white/50 text-sm" : "text-white/80 text-2xl"}`}>
+                      {currentStage?.prompt}
+                    </p>
+
+                    {/* ── Content panel (content stages only) ── */}
+                    {isContentStage && (
+                      <div className="w-full">
+                        {currentContent ? (
+                          <div className={`rounded-2xl border transition-all duration-500 overflow-hidden ${paused ? "border-white/5" : "border-purple-500/15"}`}>
+
+                            {/* Hot Thought */}
+                            {currentContent.type === "hotthought" && (
+                              <div className="p-6">
+                                <p className="text-[10px] text-purple-400/50 uppercase tracking-widest mb-4">🔥 Hot Thought</p>
+                                <p className={`text-xl leading-relaxed font-light transition-colors duration-700 ${paused ? "text-gray-600" : "text-white/90"}`}>
+                                  {currentContent.item.text}
+                                </p>
+                                {currentContent.item.videoPath && (
+                                  <p className="text-[10px] text-purple-400/40 mt-5">♪ ambient sound playing</p>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Story — full body rendered */}
+                            {currentContent.type === "story" && (() => {
+                              const blocks = parseBodyToBlocks(currentContent.item.body ?? "");
+                              return (
+                                <div className="p-6">
+                                  <p className="text-[10px] text-purple-400/50 uppercase tracking-widest mb-4">📖 Story</p>
+                                  <p className={`text-xl font-semibold mb-2 transition-colors duration-700 ${paused ? "text-gray-600" : "text-white"}`}>
+                                    {currentContent.item.title}
+                                  </p>
+                                  {currentContent.item.description && (
+                                    <p className={`text-sm mb-5 transition-colors duration-700 ${paused ? "text-gray-700" : "text-gray-400"}`}>
+                                      {currentContent.item.description}
+                                    </p>
+                                  )}
+                                  <div className={`text-sm leading-relaxed space-y-4 transition-colors duration-700 ${paused ? "text-gray-700" : "text-gray-300"}`}>
+                                    {blocks.map((block) =>
+                                      block.type === "text" ? (
+                                        <p key={block.id} className="whitespace-pre-wrap">{block.content}</p>
+                                      ) : (
+                                        <img
+                                          key={block.id}
+                                          src={`${BASE}api/storage${block.objectPath}`}
+                                          alt=""
+                                          className="w-full rounded-xl object-cover max-h-64"
+                                        />
+                                      )
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })()}
+
+                            {/* Video — title, description, thumbnail, link */}
+                            {currentContent.type === "video" && (
+                              <div>
+                                {currentContent.item.thumbnailPath && (
+                                  <img
+                                    src={`${BASE}api/storage${currentContent.item.thumbnailPath}`}
+                                    alt=""
+                                    className="w-full object-cover max-h-48"
+                                    style={{ opacity: paused ? 0.3 : 1, transition: "opacity 0.7s ease" }}
+                                  />
+                                )}
+                                <div className="p-6">
+                                  <p className="text-[10px] text-purple-400/50 uppercase tracking-widest mb-4">🎬 Video</p>
+                                  <p className={`text-xl font-semibold mb-3 transition-colors duration-700 ${paused ? "text-gray-600" : "text-white"}`}>
+                                    {currentContent.item.title}
+                                  </p>
+                                  {currentContent.item.description && (
+                                    <p className={`text-sm mb-5 leading-relaxed transition-colors duration-700 ${paused ? "text-gray-700" : "text-gray-400"}`}>
+                                      {currentContent.item.description}
+                                    </p>
+                                  )}
+                                  {currentContent.item.body && (
+                                    <p className={`text-sm mb-5 leading-relaxed transition-colors duration-700 ${paused ? "text-gray-700" : "text-gray-300"}`}>
+                                      {currentContent.item.body}
+                                    </p>
+                                  )}
+                                  {currentContent.item.url && (
+                                    <a
+                                      href={currentContent.item.url} target="_blank" rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-2 text-sm text-purple-400 hover:text-purple-300 border border-purple-500/25 hover:border-purple-400/50 rounded-xl px-4 py-2 transition-all"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      Open video ↗
+                                    </a>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="rounded-2xl border border-white/5 p-6 text-center">
+                            <p className="text-sm text-gray-700">No content available for this stage</p>
+                          </div>
+                        )}
+
+                        {/* Shuffle */}
+                        <button
+                          onClick={() => { pickedForStageRef.current = null; const s = stages[stageIdx]; if (s) pickForStage(s, contentPool, currentContent); }}
+                          className={`mt-4 text-xs tracking-widest uppercase transition-colors ${paused ? "text-gray-700" : "text-gray-600 hover:text-gray-300"}`}
+                        >
+                          ↻ Shuffle
+                        </button>
+                      </div>
                     )}
                   </div>
                 </div>
