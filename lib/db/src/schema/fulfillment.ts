@@ -123,6 +123,29 @@ export const periodLogsTable = pgTable("period_logs", {
 export type PeriodLog = typeof periodLogsTable.$inferSelect;
 export type InsertPeriodLog = typeof periodLogsTable.$inferInsert;
 
+export const habitsTable = pgTable("habits", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  name: text("name").notNull(),
+  emoji: text("emoji").notNull().default("🔥"),
+  color: text("color").notNull().default("purple"),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+});
+
+export type Habit = typeof habitsTable.$inferSelect;
+export type InsertHabit = typeof habitsTable.$inferInsert;
+
+export const habitLogsTable = pgTable("habit_logs", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  habitId: text("habit_id").notNull(),
+  date: text("date").notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+});
+
+export type HabitLog = typeof habitLogsTable.$inferSelect;
+export type InsertHabitLog = typeof habitLogsTable.$inferInsert;
+
 export const linkCategoriesTable = pgTable("link_categories", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),

@@ -14,6 +14,7 @@ import hotThoughtsRouter from "./hotThoughts";
 import meditationStagesRouter from "./meditationStages";
 import experiencesRouter from "./experiences";
 import experienceCategoriesRouter from "./experienceCategories";
+import habitsRouter from "./habits";
 
 const router: IRouter = Router();
 
@@ -32,5 +33,6 @@ router.use(hotThoughtsRouter);
 router.use(meditationStagesRouter);
 router.use(experiencesRouter);
 router.use(experienceCategoriesRouter);
+router.use(habitsRouter);
 
 export default router;

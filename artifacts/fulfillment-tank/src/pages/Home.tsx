@@ -3703,11 +3703,227 @@ function PeriodModal({ logs, onLogsChange, onClose }: { logs: PeriodLog[]; onLog
   );
 }
 
+// ─── Streaks Tab ──────────────────────────────────────────────────────────────
+
+function StreaksTab() {
+  const BASE = useBase();
+  type HabitRow = { id: string; name: string; emoji: string; color: string; createdAt: number };
+  type HabitLogRow = { id: string; habitId: string; date: string };
+
+  const [habits, setHabits] = useState<HabitRow[]>([]);
+  const [logs, setLogs] = useState<HabitLogRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [adding, setAdding] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newEmoji, setNewEmoji] = useState("🔥");
+
+  const today = new Date().toISOString().slice(0, 10);
+
+  const loadHabits = useCallback(async () => {
+    const res = await fetch(`${BASE}api/habits`, { credentials: "include" });
+    if (res.ok) {
+      const { habits: h, logs: l } = await res.json();
+      setHabits(h.sort((a: HabitRow, b: HabitRow) => a.createdAt - b.createdAt));
+      setLogs(l);
+    }
+    setLoading(false);
+  }, [BASE]);
+
+  useEffect(() => { loadHabits(); }, [loadHabits]);
+
+  function getStreak(habitId: string) {
+    const dates = new Set(logs.filter(l => l.habitId === habitId).map(l => l.date));
+    let current = 0;
+    const d = new Date();
+    if (!dates.has(d.toISOString().slice(0, 10))) d.setDate(d.getDate() - 1);
+    while (dates.has(d.toISOString().slice(0, 10))) {
+      current++;
+      d.setDate(d.getDate() - 1);
+    }
+    const sorted = [...dates].sort();
+    let longest = 0, streak = 0, prev: string | null = null;
+    for (const date of sorted) {
+      if (prev === null) { streak = 1; } else {
+        const p = new Date(prev + "T00:00:00"); p.setDate(p.getDate() + 1);
+        streak = p.toISOString().slice(0, 10) === date ? streak + 1 : 1;
+      }
+      prev = date;
+      if (streak > longest) longest = streak;
+    }
+    return { current, longest };
+  }
+
+  function isToday(habitId: string) {
+    return logs.some(l => l.habitId === habitId && l.date === today);
+  }
+
+  async function toggleToday(habit: HabitRow) {
+    if (isToday(habit.id)) {
+      const res = await fetch(`${BASE}api/habit-logs/${habit.id}/${today}`, { method: "DELETE", credentials: "include" });
+      if (res.ok) setLogs(prev => prev.filter(l => !(l.habitId === habit.id && l.date === today)));
+    } else {
+      const id = generateId();
+      const res = await fetch(`${BASE}api/habit-logs`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, habitId: habit.id, date: today, createdAt: Date.now() }),
+      });
+      if (res.ok) { const log = await res.json(); setLogs(prev => [...prev, log]); }
+    }
+  }
+
+  async function addHabit() {
+    if (!newName.trim()) return;
+    const id = generateId();
+    const res = await fetch(`${BASE}api/habits`, {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, name: newName.trim(), emoji: newEmoji, color: "purple", createdAt: Date.now() }),
+    });
+    if (res.ok) {
+      const habit = await res.json();
+      setHabits(prev => [...prev, habit]);
+      setNewName(""); setNewEmoji("🔥"); setAdding(false);
+    }
+  }
+
+  async function deleteHabit(id: string) {
+    const res = await fetch(`${BASE}api/habits/${id}`, { method: "DELETE", credentials: "include" });
+    if (res.ok) {
+      setHabits(prev => prev.filter(h => h.id !== id));
+      setLogs(prev => prev.filter(l => l.habitId !== id));
+    }
+  }
+
+  const last7 = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(); d.setDate(d.getDate() - (6 - i));
+    return d.toISOString().slice(0, 10);
+  });
+
+  const totalHabits = habits.length;
+  const checkedToday = habits.filter(h => isToday(h.id)).length;
+  const activeStreaks = habits.filter(h => getStreak(h.id).current > 0).length;
+  const longestEver = habits.length > 0 ? Math.max(...habits.map(h => getStreak(h.id).longest)) : 0;
+
+  const EMOJIS = ["🔥", "💪", "🧘", "❤️", "📚", "💧", "🏃", "🧠", "🌙", "⚡", "🎯", "✨", "🌿", "💊", "🍎"];
+
+  if (loading) return <div className="text-gray-600 text-sm py-16 text-center">Loading…</div>;
+
+  return (
+    <div>
+      {/* ── Metrics ── */}
+      <div className="grid grid-cols-4 gap-4 mb-8">
+        {[
+          { label: "Habits", value: totalHabits, icon: "📋" },
+          { label: "Done Today", value: `${checkedToday}/${totalHabits}`, icon: "✅" },
+          { label: "Active Streaks", value: activeStreaks, icon: "🔥" },
+          { label: "Longest Ever", value: longestEver > 0 ? `${longestEver}d` : "—", icon: "🏆" },
+        ].map(({ label, value, icon }) => (
+          <div key={label} className="bg-white/3 border border-white/8 rounded-2xl p-5">
+            <div className="text-2xl mb-2">{icon}</div>
+            <div className="text-2xl font-light text-white">{value}</div>
+            <div className="text-xs text-gray-500 mt-1">{label}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* ── Habit list ── */}
+      <div className="space-y-3">
+        {habits.map(habit => {
+          const { current, longest } = getStreak(habit.id);
+          const done = isToday(habit.id);
+          return (
+            <div key={habit.id} className={`group border rounded-2xl p-5 transition-all duration-300 ${done ? "bg-purple-500/8 border-purple-500/25" : "bg-white/3 border-white/8"}`}>
+              <div className="flex items-center gap-4">
+                <span className="text-3xl shrink-0">{habit.emoji}</span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-3 mb-2.5">
+                    <span className="font-medium text-white">{habit.name}</span>
+                    {current > 0 && (
+                      <span className="text-xs bg-orange-500/15 text-orange-400 border border-orange-500/25 rounded-full px-2.5 py-0.5">
+                        🔥 {current} day{current !== 1 ? "s" : ""}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {last7.map(date => {
+                      const logged = logs.some(l => l.habitId === habit.id && l.date === date);
+                      const isToday_ = date === today;
+                      return (
+                        <div key={date} title={date} className={`w-6 h-6 rounded-full flex items-center justify-center text-xs transition-all ${logged ? "bg-purple-500 text-white" : isToday_ ? "border border-purple-500/40 text-purple-600" : "bg-white/5 text-gray-700"}`}>
+                          {logged ? "✓" : ""}
+                        </div>
+                      );
+                    })}
+                    <span className="text-xs text-gray-700 ml-1">7 days</span>
+                  </div>
+                </div>
+                <div className="text-right mr-3 shrink-0 hidden sm:block">
+                  <div className="text-2xl font-light text-white">{current}</div>
+                  <div className="text-xs text-gray-600">current</div>
+                  {longest > 0 && <div className="text-xs text-gray-700 mt-0.5">best {longest}</div>}
+                </div>
+                <button
+                  onClick={() => toggleToday(habit)}
+                  className={`w-11 h-11 rounded-full border-2 flex items-center justify-center text-base transition-all duration-300 shrink-0 ${done ? "bg-purple-500 border-purple-500 text-white scale-105" : "border-white/15 text-gray-600 hover:border-purple-500/50 hover:text-purple-400 hover:scale-105"}`}
+                >
+                  {done ? "✓" : "○"}
+                </button>
+                <button
+                  onClick={() => deleteHabit(habit.id)}
+                  className="opacity-0 group-hover:opacity-100 text-gray-700 hover:text-red-400 transition-all text-lg leading-none shrink-0 ml-1"
+                >×</button>
+              </div>
+            </div>
+          );
+        })}
+
+        {habits.length === 0 && !adding && (
+          <div className="text-center py-16 text-gray-700">
+            <div className="text-4xl mb-3">🌱</div>
+            <p className="text-sm">No habits yet. Add one to start tracking your streaks.</p>
+          </div>
+        )}
+
+        {adding && (
+          <div className="bg-white/3 border border-white/10 rounded-2xl p-5">
+            <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">New Habit</p>
+            <div className="flex flex-wrap gap-2 mb-4">
+              {EMOJIS.map(e => (
+                <button key={e} onClick={() => setNewEmoji(e)} className={`w-9 h-9 rounded-lg text-lg flex items-center justify-center transition-all ${newEmoji === e ? "bg-purple-500/30 ring-1 ring-purple-500" : "hover:bg-white/10"}`}>{e}</button>
+              ))}
+            </div>
+            <div className="flex gap-3">
+              <input
+                autoFocus
+                value={newName}
+                onChange={e => setNewName(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && addHabit()}
+                placeholder="Habit name…"
+                className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-600 outline-none focus:border-purple-500/50"
+              />
+              <button onClick={addHabit} className="px-4 py-2.5 bg-purple-600 hover:bg-purple-500 rounded-xl text-sm text-white transition-colors">Add</button>
+              <button onClick={() => { setAdding(false); setNewName(""); setNewEmoji("🔥"); }} className="px-4 py-2.5 bg-white/5 hover:bg-white/10 rounded-xl text-sm text-gray-400 transition-colors">Cancel</button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {!adding && (
+        <button onClick={() => setAdding(true)} className="mt-4 flex items-center gap-2 text-sm text-gray-500 hover:text-purple-400 transition-colors">
+          <span className="w-6 h-6 rounded-full border border-white/15 flex items-center justify-center text-xs">+</span>
+          Add habit
+        </button>
+      )}
+    </div>
+  );
+}
+
 // ─── Main Home Component ──────────────────────────────────────────────────────
 
 export default function Home() {
   const { isLoading: authLoading, isAuthenticated, login, logout } = useAuth();
-  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos" | "experiences" | "meditation" | "hotthoughts">("tracker");
+  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos" | "experiences" | "meditation" | "hotthoughts" | "streaks">("tracker");
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
@@ -3898,7 +4114,7 @@ export default function Home() {
 
         {/* Tab Switcher */}
         <div className="flex gap-1 mb-8 bg-white/5 border border-white/8 rounded-2xl p-1 w-fit">
-          {(["tracker", "ideas", "stories", "videos", "experiences", "meditation", "hotthoughts"] as const).map((t) => (
+          {(["tracker", "ideas", "stories", "videos", "experiences", "meditation", "hotthoughts", "streaks"] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -3908,7 +4124,7 @@ export default function Home() {
                   : "text-gray-400 hover:text-white"
               }`}
             >
-              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : t === "videos" ? "🎬 Videos" : t === "experiences" ? "✨ Experiences" : t === "meditation" ? "🧘 Meditation" : "🔥 Hot Thoughts"}
+              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : t === "videos" ? "🎬 Videos" : t === "experiences" ? "✨ Experiences" : t === "meditation" ? "🧘 Meditation" : t === "hotthoughts" ? "🔥 Hot Thoughts" : "🏆 Streaks"}
             </button>
           ))}
         </div>
@@ -4276,6 +4492,7 @@ export default function Home() {
         {tab === "experiences" && <ExperiencesTab />}
         {tab === "meditation" && <MeditationTab />}
         {tab === "hotthoughts" && <HotThoughtsTab />}
+        {tab === "streaks" && <StreaksTab />}
       </div>
     </div>
   );
