@@ -2507,60 +2507,88 @@ function MeditationTab() {
             </div>
           ) : (
             /* ── RUNNING / PAUSED ── */
-            <div className="flex flex-col items-center w-full max-w-lg py-6">
-              {/* Stage indicator */}
-              <div className="flex items-center gap-1.5 mb-8">
-                {stages.map((_, i) => (
-                  <div key={i} className={`h-1 rounded-full transition-all ${i < stageIdx ? "bg-purple-400 w-6" : i === stageIdx ? "bg-purple-500 w-10" : "bg-white/10 w-4"}`} />
-                ))}
-              </div>
-              <p className="text-xs text-gray-500 uppercase tracking-widest mb-3">
-                Stage {stageIdx + 1} of {stages.length}
-              </p>
+            (() => {
+              const totalStageSecs = currentStage?.durationSeconds ?? 1;
+              const progress = Math.max(0, Math.min(1, secondsLeft / totalStageSecs));
+              const R = 130;
+              const circ = 2 * Math.PI * R;
+              const offset = circ * (1 - progress);
+              const paused = status === "paused";
+              return (
+                <div className="flex flex-col items-center w-full py-6 select-none">
+                  {/* Prompt */}
+                  <p className={`text-2xl font-light text-center leading-relaxed mb-12 px-6 max-w-lg tracking-wide transition-colors duration-700 ${paused ? "text-gray-600" : "text-white/90"}`}>
+                    {currentStage?.prompt}
+                  </p>
 
-              {/* Prompt */}
-              <p className="text-2xl font-semibold text-white text-center leading-snug mb-10 px-4">
-                {currentStage?.prompt}
-              </p>
+                  {/* SVG progress ring */}
+                  <div className="relative mb-12" style={{ width: 300, height: 300 }}>
+                    <svg width="300" height="300" viewBox="0 0 300 300" style={{ transform: "rotate(-90deg)" }}>
+                      {/* Track */}
+                      <circle
+                        cx="150" cy="150" r={R}
+                        fill="none"
+                        stroke="rgba(255,255,255,0.05)"
+                        strokeWidth="2"
+                      />
+                      {/* Progress arc */}
+                      <circle
+                        cx="150" cy="150" r={R}
+                        fill="none"
+                        stroke={paused ? "rgba(139,92,246,0.25)" : "rgba(139,92,246,0.7)"}
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeDasharray={`${circ}`}
+                        strokeDashoffset={`${offset}`}
+                        style={{ transition: "stroke-dashoffset 0.9s linear, stroke 0.6s ease" }}
+                      />
+                      {/* Subtle outer glow ring */}
+                      <circle
+                        cx="150" cy="150" r={R}
+                        fill="none"
+                        stroke={paused ? "rgba(139,92,246,0.06)" : "rgba(139,92,246,0.15)"}
+                        strokeWidth="12"
+                        strokeLinecap="round"
+                        strokeDasharray={`${circ}`}
+                        strokeDashoffset={`${offset}`}
+                        style={{ transition: "stroke-dashoffset 0.9s linear, stroke 0.6s ease", filter: "blur(4px)" }}
+                      />
+                    </svg>
+                    {/* Timer inside circle */}
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <span className={`text-5xl font-extralight tabular-nums tracking-widest transition-colors duration-700 ${paused ? "text-gray-700" : "text-white/80"}`}>
+                        {fmt(secondsLeft)}
+                      </span>
+                    </div>
+                  </div>
 
-              {/* Countdown */}
-              <div className={`text-7xl font-bold tabular-nums mb-10 transition-all ${status === "paused" ? "text-gray-600" : "text-white"}`}>
-                {fmt(secondsLeft)}
-              </div>
-
-              {/* Controls */}
-              <div className="flex items-center gap-4">
-                <button
-                  onClick={stop}
-                  className="px-5 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 text-gray-400 hover:text-white rounded-xl text-sm transition-all"
-                >
-                  Stop
-                </button>
-                {status === "running" ? (
-                  <button
-                    onClick={pause}
-                    className="px-8 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-semibold transition-all"
-                  >
-                    Pause
-                  </button>
-                ) : (
-                  <button
-                    onClick={resume}
-                    className="px-8 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-semibold transition-all"
-                  >
-                    Resume
-                  </button>
-                )}
-              </div>
-
-              {/* Next stage preview */}
-              {stageIdx + 1 < stages.length && (
-                <p className="mt-10 text-xs text-gray-600 text-center">
-                  Next: <span className="text-gray-500">{stages[stageIdx + 1].prompt}</span>
-                  <span className="ml-2 font-mono">{fmt(stages[stageIdx + 1].durationSeconds)}</span>
-                </p>
-              )}
-            </div>
+                  {/* Controls */}
+                  <div className="flex items-center gap-5">
+                    <button
+                      onClick={stop}
+                      className="px-5 py-2.5 rounded-full text-sm text-gray-600 hover:text-gray-400 transition-colors"
+                    >
+                      Stop
+                    </button>
+                    {paused ? (
+                      <button
+                        onClick={resume}
+                        className="px-8 py-2.5 bg-white/6 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white rounded-full text-sm tracking-wide transition-all"
+                      >
+                        Resume
+                      </button>
+                    ) : (
+                      <button
+                        onClick={pause}
+                        className="px-8 py-2.5 bg-white/4 hover:bg-white/7 border border-white/8 text-gray-500 hover:text-gray-300 rounded-full text-sm tracking-wide transition-all"
+                      >
+                        Pause
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()
           )}
         </div>
       )}
