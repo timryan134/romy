@@ -2515,77 +2515,57 @@ function MeditationTab() {
               const offset = circ * (1 - progress);
               const paused = status === "paused";
               return (
-                <div className="flex flex-col items-center w-full py-6 select-none">
+                <div className="fixed inset-0 z-50 bg-[#0d1117] flex flex-col items-center justify-center select-none">
+                  {/* Subtle X to exit */}
+                  <button
+                    onClick={stop}
+                    className="absolute top-6 right-7 text-gray-700 hover:text-gray-400 transition-colors text-xl leading-none"
+                    aria-label="End session"
+                  >
+                    ✕
+                  </button>
+
                   {/* Prompt */}
-                  <p className={`text-2xl font-light text-center leading-relaxed mb-12 px-6 max-w-lg tracking-wide transition-colors duration-700 ${paused ? "text-gray-600" : "text-white/90"}`}>
+                  <p className={`text-2xl font-light text-center leading-relaxed mb-14 px-8 max-w-lg tracking-wide transition-colors duration-700 ${paused ? "text-gray-600" : "text-white/80"}`}>
                     {currentStage?.prompt}
                   </p>
 
                   {/* SVG progress ring */}
-                  <div className="relative mb-12" style={{ width: 300, height: 300 }}>
+                  <div className="relative mb-14" style={{ width: 300, height: 300 }}>
                     <svg width="300" height="300" viewBox="0 0 300 300" style={{ transform: "rotate(-90deg)" }}>
-                      {/* Track */}
+                      <circle cx="150" cy="150" r={R} fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="1.5" />
                       <circle
-                        cx="150" cy="150" r={R}
-                        fill="none"
-                        stroke="rgba(255,255,255,0.05)"
-                        strokeWidth="2"
-                      />
-                      {/* Progress arc */}
-                      <circle
-                        cx="150" cy="150" r={R}
-                        fill="none"
-                        stroke={paused ? "rgba(139,92,246,0.25)" : "rgba(139,92,246,0.7)"}
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeDasharray={`${circ}`}
-                        strokeDashoffset={`${offset}`}
+                        cx="150" cy="150" r={R} fill="none"
+                        stroke={paused ? "rgba(139,92,246,0.2)" : "rgba(139,92,246,0.65)"}
+                        strokeWidth="1.5" strokeLinecap="round"
+                        strokeDasharray={`${circ}`} strokeDashoffset={`${offset}`}
                         style={{ transition: "stroke-dashoffset 0.9s linear, stroke 0.6s ease" }}
                       />
-                      {/* Subtle outer glow ring */}
                       <circle
-                        cx="150" cy="150" r={R}
-                        fill="none"
-                        stroke={paused ? "rgba(139,92,246,0.06)" : "rgba(139,92,246,0.15)"}
-                        strokeWidth="12"
-                        strokeLinecap="round"
-                        strokeDasharray={`${circ}`}
-                        strokeDashoffset={`${offset}`}
-                        style={{ transition: "stroke-dashoffset 0.9s linear, stroke 0.6s ease", filter: "blur(4px)" }}
+                        cx="150" cy="150" r={R} fill="none"
+                        stroke={paused ? "rgba(139,92,246,0.05)" : "rgba(139,92,246,0.12)"}
+                        strokeWidth="14" strokeLinecap="round"
+                        strokeDasharray={`${circ}`} strokeDashoffset={`${offset}`}
+                        style={{ transition: "stroke-dashoffset 0.9s linear, stroke 0.6s ease", filter: "blur(6px)" }}
                       />
                     </svg>
-                    {/* Timer inside circle */}
                     <div className="absolute inset-0 flex items-center justify-center">
-                      <span className={`text-5xl font-extralight tabular-nums tracking-widest transition-colors duration-700 ${paused ? "text-gray-700" : "text-white/80"}`}>
+                      <span className={`text-5xl font-extralight tabular-nums tracking-widest transition-colors duration-700 ${paused ? "text-gray-700" : "text-white/70"}`}>
                         {fmt(secondsLeft)}
                       </span>
                     </div>
                   </div>
 
-                  {/* Controls */}
-                  <div className="flex items-center gap-5">
-                    <button
-                      onClick={stop}
-                      className="px-5 py-2.5 rounded-full text-sm text-gray-600 hover:text-gray-400 transition-colors"
-                    >
-                      Stop
+                  {/* Pause / Resume — very subtle */}
+                  {paused ? (
+                    <button onClick={resume} className="text-sm text-gray-500 hover:text-gray-300 tracking-widest uppercase transition-colors">
+                      Resume
                     </button>
-                    {paused ? (
-                      <button
-                        onClick={resume}
-                        className="px-8 py-2.5 bg-white/6 hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white rounded-full text-sm tracking-wide transition-all"
-                      >
-                        Resume
-                      </button>
-                    ) : (
-                      <button
-                        onClick={pause}
-                        className="px-8 py-2.5 bg-white/4 hover:bg-white/7 border border-white/8 text-gray-500 hover:text-gray-300 rounded-full text-sm tracking-wide transition-all"
-                      >
-                        Pause
-                      </button>
-                    )}
-                  </div>
+                  ) : (
+                    <button onClick={pause} className="text-sm text-gray-700 hover:text-gray-500 tracking-widest uppercase transition-colors">
+                      Pause
+                    </button>
+                  )}
                 </div>
               );
             })()
