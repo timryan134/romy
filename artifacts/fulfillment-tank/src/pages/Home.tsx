@@ -2528,6 +2528,47 @@ function fmt(secs: number): string {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+// ── Meditation sound synthesis ────────────────────────────────────────────────
+let _medAudioCtx: AudioContext | null = null;
+function getMedAudioCtx(): AudioContext {
+  if (!_medAudioCtx || _medAudioCtx.state === "closed") _medAudioCtx = new AudioContext();
+  if (_medAudioCtx.state === "suspended") _medAudioCtx.resume();
+  return _medAudioCtx;
+}
+function playMeditationGong() {
+  try {
+    const ctx = getMedAudioCtx();
+    const now = ctx.currentTime;
+    // Fundamental + 4 overtones — long singing-bowl decay
+    [196, 294, 392, 490, 588].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const vol = i === 0 ? 0.45 : 0.22 / (i + 1);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 4.5);
+      osc.start(now); osc.stop(now + 4.5);
+    });
+  } catch { /* user hasn't interacted yet */ }
+}
+function playMeditationWaterDrop() {
+  try {
+    const ctx = getMedAudioCtx();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(1400, now);
+    osc.frequency.exponentialRampToValueAtTime(480, now + 0.18);
+    gain.gain.setValueAtTime(0.32, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    osc.start(now); osc.stop(now + 0.24);
+  } catch { /* ignore */ }
+}
+
 function MeditationTab() {
   const BASE = import.meta.env.BASE_URL;
 
@@ -2587,9 +2628,11 @@ function MeditationTab() {
                 if (next >= ss.length) {
                   setStatus("done");
                   clearInterval(intervalRef.current!);
+                  playMeditationGong();
                   return ss;
                 }
                 setSecondsLeft(ss[next].durationSeconds);
+                playMeditationWaterDrop();
                 return ss;
               });
               return next < stages.length ? next : idx;
@@ -2627,6 +2670,7 @@ function MeditationTab() {
     setStageIdx(0);
     setSecondsLeft(stages[0].durationSeconds);
     setStatus("running");
+    playMeditationGong();
   }
   function pause() { setStatus("paused"); }
   function resume() { setStatus("running"); }
