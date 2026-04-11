@@ -2535,11 +2535,26 @@ function getMedAudioCtx(): AudioContext {
   if (_medAudioCtx.state === "suspended") _medAudioCtx.resume();
   return _medAudioCtx;
 }
-function playMeditationGong() {
+
+// Custom sound URLs — set by MeditationTab on load
+const _customSounds: Record<"begin" | "stage_switch" | "end", string | null> = {
+  begin: null, stage_switch: null, end: null,
+};
+
+function playCustomOrSynth(type: "begin" | "stage_switch" | "end", synth: () => void) {
+  const url = _customSounds[type];
+  if (url) {
+    try { const a = new Audio(url); a.volume = 0.7; a.play().catch(() => synth()); }
+    catch { synth(); }
+  } else {
+    synth();
+  }
+}
+
+function synthGong() {
   try {
     const ctx = getMedAudioCtx();
     const now = ctx.currentTime;
-    // Fundamental + 4 overtones — long singing-bowl decay
     [196, 294, 392, 490, 588].forEach((freq, i) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -2551,9 +2566,10 @@ function playMeditationGong() {
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 4.5);
       osc.start(now); osc.stop(now + 4.5);
     });
-  } catch { /* user hasn't interacted yet */ }
+  } catch { /* ignore */ }
 }
-function playMeditationWaterDrop() {
+
+function synthWaterDrop() {
   try {
     const ctx = getMedAudioCtx();
     const now = ctx.currentTime;
@@ -2569,6 +2585,13 @@ function playMeditationWaterDrop() {
   } catch { /* ignore */ }
 }
 
+function playMeditationGong(type: "begin" | "end" = "begin") {
+  playCustomOrSynth(type, synthGong);
+}
+function playMeditationWaterDrop() {
+  playCustomOrSynth("stage_switch", synthWaterDrop);
+}
+
 function MeditationTab() {
   const BASE = import.meta.env.BASE_URL;
 
@@ -2576,6 +2599,12 @@ function MeditationTab() {
   const [stages, setStages] = useState<MeditationStage[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<"timer" | "settings">("timer");
+
+  // ── custom sounds ─────────────────────────────────────────────────────────
+  type SoundType = "begin" | "stage_switch" | "end";
+  type SoundRow = { soundType: SoundType; objectPath: string; originalName: string };
+  const [customSounds, setCustomSounds] = useState<Record<SoundType, SoundRow | null>>({ begin: null, stage_switch: null, end: null });
+  const [soundUploading, setSoundUploading] = useState<SoundType | null>(null);
 
   // ── settings form ─────────────────────────────────────────────────────────
   const [showForm, setShowForm] = useState(false);
@@ -2605,15 +2634,63 @@ function MeditationTab() {
   const contentVideoRef = useRef<HTMLVideoElement>(null);
 
   const load = useCallback(async () => {
-    const res = await fetch(`${BASE}api/meditation-stages`, { credentials: "include" });
-    if (res.ok) {
-      const { stages: s } = await res.json();
+    const [stagesRes, soundsRes] = await Promise.all([
+      fetch(`${BASE}api/meditation-stages`, { credentials: "include" }),
+      fetch(`${BASE}api/meditation-sounds`, { credentials: "include" }),
+    ]);
+    if (stagesRes.ok) {
+      const { stages: s } = await stagesRes.json();
       setStages(s.sort((a: MeditationStage, b: MeditationStage) => a.sortOrder - b.sortOrder));
+    }
+    if (soundsRes.ok) {
+      const { sounds } = await soundsRes.json();
+      const map: Record<SoundType, SoundRow | null> = { begin: null, stage_switch: null, end: null };
+      for (const s of sounds) map[s.soundType as SoundType] = s;
+      setCustomSounds(map);
+      _customSounds.begin = map.begin ? `${BASE}api/storage${map.begin.objectPath}` : null;
+      _customSounds.stage_switch = map.stage_switch ? `${BASE}api/storage${map.stage_switch.objectPath}` : null;
+      _customSounds.end = map.end ? `${BASE}api/storage${map.end.objectPath}` : null;
     }
     setLoading(false);
   }, [BASE]);
 
   useEffect(() => { load(); }, [load]);
+
+  async function uploadSound(type: SoundType, file: File) {
+    if (!file.type.startsWith("audio/")) return;
+    setSoundUploading(type);
+    try {
+      const metaRes = await fetch(`${BASE}api/storage/uploads/request-url`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
+      });
+      if (!metaRes.ok) throw new Error("Failed to get upload URL");
+      const { uploadURL, objectPath } = await metaRes.json();
+      const putRes = await fetch(uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
+      if (!putRes.ok) throw new Error("Upload failed");
+      await fetch(`${BASE}api/meditation-sounds/${type}`, {
+        method: "PUT", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ objectPath, originalName: file.name }),
+      });
+      const row: SoundRow = { soundType: type, objectPath, originalName: file.name };
+      setCustomSounds(prev => ({ ...prev, [type]: row }));
+      _customSounds[type] = `${BASE}api/storage${objectPath}`;
+    } catch { /* silent */ }
+    setSoundUploading(null);
+  }
+
+  async function deleteSound(type: SoundType) {
+    await fetch(`${BASE}api/meditation-sounds/${type}`, { method: "DELETE", credentials: "include" });
+    setCustomSounds(prev => ({ ...prev, [type]: null }));
+    _customSounds[type] = null;
+  }
+
+  function previewSound(type: SoundType) {
+    if (type === "stage_switch") playMeditationWaterDrop();
+    else playMeditationGong(type);
+  }
 
   // interval tick
   useEffect(() => {
@@ -2628,7 +2705,7 @@ function MeditationTab() {
                 if (next >= ss.length) {
                   setStatus("done");
                   clearInterval(intervalRef.current!);
-                  playMeditationGong();
+                  playMeditationGong("end");
                   return ss;
                 }
                 setSecondsLeft(ss[next].durationSeconds);
@@ -3224,6 +3301,50 @@ function MeditationTab() {
               ))}
             </div>
           )}
+
+          {/* ── Sounds section ── */}
+          <div className="mt-10 border-t border-white/8 pt-8">
+            <p className="text-xs text-gray-600 uppercase tracking-widest mb-5">Custom Sounds</p>
+            <div className="space-y-3">
+              {([ 
+                { type: "begin" as SoundType, label: "Session begins", icon: "🔔" },
+                { type: "stage_switch" as SoundType, label: "Stage switches", icon: "💧" },
+                { type: "end" as SoundType, label: "Session ends", icon: "🔔" },
+              ]).map(({ type, label, icon }) => {
+                const row = customSounds[type];
+                const uploading = soundUploading === type;
+                return (
+                  <div key={type} className="flex items-center gap-3 bg-white/3 border border-white/8 rounded-xl px-4 py-3">
+                    <span className="text-lg shrink-0">{icon}</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm text-gray-300">{label}</p>
+                      <p className="text-xs text-gray-600 truncate mt-0.5">{row ? row.originalName : "Default (synthesized)"}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        onClick={() => previewSound(type)}
+                        className="px-2.5 py-1.5 text-xs bg-white/5 border border-white/10 text-gray-400 hover:text-white rounded-lg transition-all"
+                      >▶ Preview</button>
+                      <label className={`px-2.5 py-1.5 text-xs border rounded-lg cursor-pointer transition-all ${uploading ? "opacity-50 cursor-wait bg-white/5 border-white/10 text-gray-500" : "bg-purple-600/20 border-purple-500/40 text-purple-300 hover:bg-purple-600/30"}`}>
+                        {uploading ? "Uploading…" : "Upload"}
+                        <input
+                          type="file" accept="audio/*" className="hidden"
+                          disabled={uploading}
+                          onChange={e => { const f = e.target.files?.[0]; if (f) uploadSound(type, f); e.target.value = ""; }}
+                        />
+                      </label>
+                      {row && (
+                        <button
+                          onClick={() => deleteSound(type)}
+                          className="px-2.5 py-1.5 text-xs bg-white/5 border border-red-500/20 text-red-500 hover:text-red-400 hover:border-red-400/50 rounded-lg transition-all"
+                        >Reset</button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
     </div>
