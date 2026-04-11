@@ -2886,7 +2886,7 @@ function MeditationTab() {
                         </p>
                       </div>
                     ) : (
-                      <div className="flex-1 overflow-y-auto px-8 py-10">
+                      <div className="flex-1 overflow-y-auto px-8 py-10 flex flex-col justify-center">
                         <p className={`text-xs font-light tracking-widest uppercase mb-8 transition-colors duration-700 ${paused ? "text-gray-700" : "text-white/30"}`}>
                           {currentStage?.prompt}
                         </p>
