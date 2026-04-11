@@ -12,18 +12,20 @@ router.get("/meditation-stages", async (req, res) => {
 
 router.post("/meditation-stages", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const { id, prompt, durationSeconds, sortOrder, createdAt } = req.body;
+  const { id, prompt, durationSeconds, stageType, contentTypes, sortOrder, createdAt } = req.body;
   const [stage] = await db.insert(meditationStagesTable).values({
-    id, userId: req.user.id, prompt, durationSeconds, sortOrder: sortOrder ?? 0, createdAt,
+    id, userId: req.user.id, prompt, durationSeconds,
+    stageType: stageType ?? "standard", contentTypes: contentTypes ?? "[]",
+    sortOrder: sortOrder ?? 0, createdAt,
   }).returning();
   res.status(201).json(stage);
 });
 
 router.put("/meditation-stages/:id", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const { prompt, durationSeconds } = req.body;
+  const { prompt, durationSeconds, stageType, contentTypes } = req.body;
   const [stage] = await db.update(meditationStagesTable)
-    .set({ prompt, durationSeconds })
+    .set({ prompt, durationSeconds, stageType: stageType ?? "standard", contentTypes: contentTypes ?? "[]" })
     .where(and(eq(meditationStagesTable.id, req.params.id), eq(meditationStagesTable.userId, req.user.id)))
     .returning();
   if (!stage) { res.status(404).json({ error: "Not found" }); return; }

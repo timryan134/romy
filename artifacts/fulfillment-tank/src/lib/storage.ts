@@ -26,6 +26,8 @@ export interface MeditationStage {
   userId: string;
   prompt: string;
   durationSeconds: number;
+  stageType: string;
+  contentTypes: string;
   sortOrder: number;
   createdAt: number;
 }

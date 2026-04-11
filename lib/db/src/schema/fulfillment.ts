@@ -78,6 +78,8 @@ export const meditationStagesTable = pgTable("meditation_stages", {
   userId: text("user_id").notNull(),
   prompt: text("prompt").notNull(),
   durationSeconds: integer("duration_seconds").notNull().default(60),
+  stageType: text("stage_type").notNull().default("standard"),
+  contentTypes: text("content_types").notNull().default("[]"),
   sortOrder: integer("sort_order").notNull().default(0),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
 });

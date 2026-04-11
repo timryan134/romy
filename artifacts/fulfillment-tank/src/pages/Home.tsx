@@ -2542,6 +2542,8 @@ function MeditationTab() {
   const [fPrompt, setFPrompt] = useState("");
   const [fMins, setFMins] = useState(5);
   const [fSecs, setFSecs] = useState(0);
+  const [fStageType, setFStageType] = useState<"standard" | "content">("standard");
+  const [fContentTypes, setFContentTypes] = useState<string[]>([]);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
 
@@ -2551,6 +2553,13 @@ function MeditationTab() {
   const [stageIdx, setStageIdx] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // ── content stage state ───────────────────────────────────────────────────
+  type ContentItem = { type: "hotthought" | "story" | "video"; item: any };
+  const [contentPool, setContentPool] = useState<ContentItem[]>([]);
+  const [currentContent, setCurrentContent] = useState<ContentItem | null>(null);
+  const pickedForStageRef = useRef<string | null>(null);
+  const contentVideoRef = useRef<HTMLVideoElement>(null);
 
   const load = useCallback(async () => {
     const res = await fetch(`${BASE}api/meditation-stages`, { credentials: "include" });
@@ -2594,41 +2603,104 @@ function MeditationTab() {
     return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
   }, [status]);  // eslint-disable-line
 
-  function begin() {
+  async function begin() {
     if (stages.length === 0) return;
+    const hasContentStage = stages.some((s) => s.stageType === "content");
+    if (hasContentStage) {
+      const [htRes, stRes, vdRes] = await Promise.all([
+        fetch(`${BASE}api/hot-thoughts`, { credentials: "include" }),
+        fetch(`${BASE}api/stories`, { credentials: "include" }),
+        fetch(`${BASE}api/links`, { credentials: "include" }),
+      ]);
+      const pool: ContentItem[] = [];
+      if (htRes.ok) { const { thoughts } = await htRes.json(); pool.push(...thoughts.map((t: any) => ({ type: "hotthought" as const, item: t }))); }
+      if (stRes.ok) { const { stories } = await stRes.json(); pool.push(...stories.map((s: any) => ({ type: "story" as const, item: s }))); }
+      if (vdRes.ok) { const { links } = await vdRes.json(); pool.push(...links.map((v: any) => ({ type: "video" as const, item: v }))); }
+      setContentPool(pool);
+    }
+    pickedForStageRef.current = null;
+    setCurrentContent(null);
     setStageIdx(0);
     setSecondsLeft(stages[0].durationSeconds);
     setStatus("running");
   }
   function pause() { setStatus("paused"); }
   function resume() { setStatus("running"); }
-  function stop() { setStatus("idle"); if (intervalRef.current) clearInterval(intervalRef.current); }
+  function stop() {
+    setStatus("idle");
+    if (intervalRef.current) clearInterval(intervalRef.current);
+    pickedForStageRef.current = null;
+    setCurrentContent(null);
+  }
+
+  // ── content pool logic ────────────────────────────────────────────────────
+  function pickForStage(stage: MeditationStage, pool: ContentItem[], exclude?: ContentItem | null) {
+    const types: string[] = (() => { try { return JSON.parse(stage.contentTypes ?? "[]"); } catch { return []; } })();
+    const filtered = pool.filter((c) => types.includes(c.type));
+    if (filtered.length === 0) { setCurrentContent(null); return; }
+    let candidates = filtered;
+    if (exclude && filtered.length > 1) {
+      candidates = filtered.filter((c) => !(c.type === exclude.type && c.item.id === exclude.item.id));
+    }
+    setCurrentContent(candidates[Math.floor(Math.random() * candidates.length)]);
+  }
+
+  // When stageIdx or contentPool changes, auto-pick content for content stages
+  useEffect(() => {
+    if (status !== "running" && status !== "paused") { setCurrentContent(null); pickedForStageRef.current = null; return; }
+    const stage = stages[stageIdx];
+    if (!stage || stage.stageType !== "content") { setCurrentContent(null); pickedForStageRef.current = null; return; }
+    if (pickedForStageRef.current !== stage.id) {
+      pickedForStageRef.current = stage.id;
+      pickForStage(stage, contentPool, null);
+    }
+  }, [stageIdx, status, contentPool]); // eslint-disable-line
+
+  // Hot thought audio during content stage
+  useEffect(() => {
+    const vid = contentVideoRef.current;
+    if (!vid) return;
+    if (currentContent?.type === "hotthought" && currentContent.item.videoPath) {
+      vid.src = `${BASE}api/storage${currentContent.item.videoPath}`;
+      vid.loop = true;
+      vid.play().catch(() => {});
+    } else {
+      vid.pause();
+      vid.src = "";
+    }
+  }, [currentContent, BASE]);
 
   // ── stage CRUD ────────────────────────────────────────────────────────────
   function openNew() {
-    setEditingId(null); setFPrompt(""); setFMins(5); setFSecs(0); setShowForm(true);
+    setEditingId(null); setFPrompt(""); setFMins(5); setFSecs(0);
+    setFStageType("standard"); setFContentTypes([]);
+    setShowForm(true);
   }
   function openEdit(s: MeditationStage) {
     setEditingId(s.id);
     setFPrompt(s.prompt);
     setFMins(Math.floor(s.durationSeconds / 60));
     setFSecs(s.durationSeconds % 60);
+    setFStageType((s.stageType ?? "standard") as "standard" | "content");
+    setFContentTypes(() => { try { return JSON.parse(s.contentTypes ?? "[]"); } catch { return []; } });
     setShowForm(true);
   }
   async function saveStage() {
     const prompt = fPrompt.trim();
     if (!prompt) return;
     const durationSeconds = fMins * 60 + fSecs;
+    const stageType = fStageType;
+    const contentTypes = JSON.stringify(stageType === "content" ? fContentTypes : []);
     if (editingId) {
       const res = await fetch(`${BASE}api/meditation-stages/${editingId}`, {
         method: "PUT", headers: { "Content-Type": "application/json" }, credentials: "include",
-        body: JSON.stringify({ prompt, durationSeconds }),
+        body: JSON.stringify({ prompt, durationSeconds, stageType, contentTypes }),
       });
       if (res.ok) { const updated = await res.json(); setStages((p) => p.map((s) => s.id === editingId ? updated : s)); }
     } else {
       const res = await fetch(`${BASE}api/meditation-stages`, {
         method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include",
-        body: JSON.stringify({ id: generateId(), prompt, durationSeconds, sortOrder: stages.length, createdAt: Date.now() }),
+        body: JSON.stringify({ id: generateId(), prompt, durationSeconds, stageType, contentTypes, sortOrder: stages.length, createdAt: Date.now() }),
       });
       if (res.ok) { const created = await res.json(); setStages((p) => [...p, created]); }
     }
@@ -2741,58 +2813,131 @@ function MeditationTab() {
               const circ = 2 * Math.PI * R;
               const offset = circ * (1 - progress);
               const paused = status === "paused";
+              const isContentStage = currentStage?.stageType === "content";
               return (
-                <div className="fixed inset-0 z-50 bg-[#0d1117] flex flex-col items-center justify-center select-none">
+                <div className="fixed inset-0 z-50 bg-[#0d1117] flex flex-col items-center justify-center select-none overflow-y-auto py-10">
+                  {/* Hidden audio player for hot thoughts */}
+                  <video ref={contentVideoRef} className="hidden" playsInline />
+
                   {/* Subtle X to exit */}
                   <button
                     onClick={stop}
-                    className="absolute top-6 right-7 text-gray-700 hover:text-gray-400 transition-colors text-xl leading-none"
+                    className="fixed top-6 right-7 text-gray-700 hover:text-gray-400 transition-colors text-xl leading-none z-10"
                     aria-label="End session"
                   >
                     ✕
                   </button>
 
-                  {/* Prompt */}
-                  <p className={`text-2xl font-light text-center leading-relaxed mb-14 px-8 max-w-lg tracking-wide transition-colors duration-700 ${paused ? "text-gray-600" : "text-white/80"}`}>
-                    {currentStage?.prompt}
-                  </p>
+                  <div className="flex flex-col items-center w-full max-w-lg px-6">
+                    {/* ── Content card (content stages only) ── */}
+                    {isContentStage && (
+                      <div className="w-full mb-10">
+                        {currentContent ? (
+                          <div className={`rounded-2xl border p-5 transition-all duration-500 ${paused ? "border-white/5 bg-white/2" : "border-purple-500/20 bg-purple-500/5"}`}>
+                            {/* Hot Thought */}
+                            {currentContent.type === "hotthought" && (
+                              <div>
+                                <p className="text-[10px] text-purple-400/60 uppercase tracking-widest mb-3">Hot Thought</p>
+                                <p className={`text-lg leading-relaxed font-light transition-colors duration-700 ${paused ? "text-gray-600" : "text-white/90"}`}>
+                                  {currentContent.item.text}
+                                </p>
+                                {currentContent.item.videoPath && (
+                                  <p className="text-[10px] text-purple-400/50 mt-3">♪ ambient sound playing</p>
+                                )}
+                              </div>
+                            )}
+                            {/* Story */}
+                            {currentContent.type === "story" && (
+                              <div>
+                                <p className="text-[10px] text-purple-400/60 uppercase tracking-widest mb-3">Story</p>
+                                <p className={`text-lg font-light transition-colors duration-700 ${paused ? "text-gray-600" : "text-white/90"}`}>
+                                  {currentContent.item.title}
+                                </p>
+                                {currentContent.item.description && (
+                                  <p className={`text-sm mt-2 leading-relaxed transition-colors duration-700 ${paused ? "text-gray-700" : "text-gray-400"}`}>
+                                    {currentContent.item.description}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                            {/* Video */}
+                            {currentContent.type === "video" && (
+                              <div>
+                                <p className="text-[10px] text-purple-400/60 uppercase tracking-widest mb-3">Video</p>
+                                <p className={`text-lg font-light mb-3 transition-colors duration-700 ${paused ? "text-gray-600" : "text-white/90"}`}>
+                                  {currentContent.item.title}
+                                </p>
+                                {currentContent.item.url && (
+                                  <a
+                                    href={currentContent.item.url} target="_blank" rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 text-xs text-purple-400 hover:text-purple-300 border border-purple-500/20 hover:border-purple-400/40 rounded-lg px-3 py-1.5 transition-all"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    Open ↗
+                                  </a>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="w-full rounded-2xl border border-white/5 bg-white/2 p-5 text-center">
+                            <p className="text-sm text-gray-700">No content available for this stage</p>
+                          </div>
+                        )}
+                        {/* Shuffle button */}
+                        <div className="flex justify-center mt-3">
+                          <button
+                            onClick={() => { pickedForStageRef.current = null; const s = stages[stageIdx]; if (s) pickForStage(s, contentPool, currentContent); }}
+                            className={`text-xs tracking-widest uppercase transition-colors ${paused ? "text-gray-700" : "text-gray-600 hover:text-gray-400"}`}
+                          >
+                            ↻ Shuffle
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
-                  {/* SVG progress ring */}
-                  <div className="relative mb-14" style={{ width: 300, height: 300 }}>
-                    <svg width="300" height="300" viewBox="0 0 300 300" style={{ transform: "rotate(-90deg)" }}>
-                      <circle cx="150" cy="150" r={R} fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="1.5" />
-                      <circle
-                        cx="150" cy="150" r={R} fill="none"
-                        stroke={paused ? "rgba(139,92,246,0.2)" : "rgba(139,92,246,0.65)"}
-                        strokeWidth="1.5" strokeLinecap="round"
-                        strokeDasharray={`${circ}`} strokeDashoffset={`${offset}`}
-                        style={{ transition: "stroke-dashoffset 0.9s linear, stroke 0.6s ease" }}
-                      />
-                      <circle
-                        cx="150" cy="150" r={R} fill="none"
-                        stroke={paused ? "rgba(139,92,246,0.05)" : "rgba(139,92,246,0.12)"}
-                        strokeWidth="14" strokeLinecap="round"
-                        strokeDasharray={`${circ}`} strokeDashoffset={`${offset}`}
-                        style={{ transition: "stroke-dashoffset 0.9s linear, stroke 0.6s ease", filter: "blur(6px)" }}
-                      />
-                    </svg>
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <span className={`text-5xl font-extralight tabular-nums tracking-widest transition-colors duration-700 ${paused ? "text-gray-700" : "text-white/70"}`}>
-                        {fmt(secondsLeft)}
-                      </span>
+                    {/* Prompt */}
+                    <p className={`text-xl font-light text-center leading-relaxed mb-12 tracking-wide transition-colors duration-700 ${paused ? "text-gray-600" : "text-white/60"} ${isContentStage ? "text-base text-white/40" : "text-2xl text-white/80"}`}>
+                      {currentStage?.prompt}
+                    </p>
+
+                    {/* SVG progress ring */}
+                    <div className="relative mb-12" style={{ width: 280, height: 280 }}>
+                      <svg width="280" height="280" viewBox="0 0 300 300" style={{ transform: "rotate(-90deg)" }}>
+                        <circle cx="150" cy="150" r={R} fill="none" stroke="rgba(255,255,255,0.04)" strokeWidth="1.5" />
+                        <circle
+                          cx="150" cy="150" r={R} fill="none"
+                          stroke={paused ? "rgba(139,92,246,0.2)" : "rgba(139,92,246,0.65)"}
+                          strokeWidth="1.5" strokeLinecap="round"
+                          strokeDasharray={`${circ}`} strokeDashoffset={`${offset}`}
+                          style={{ transition: "stroke-dashoffset 0.9s linear, stroke 0.6s ease" }}
+                        />
+                        <circle
+                          cx="150" cy="150" r={R} fill="none"
+                          stroke={paused ? "rgba(139,92,246,0.05)" : "rgba(139,92,246,0.12)"}
+                          strokeWidth="14" strokeLinecap="round"
+                          strokeDasharray={`${circ}`} strokeDashoffset={`${offset}`}
+                          style={{ transition: "stroke-dashoffset 0.9s linear, stroke 0.6s ease", filter: "blur(6px)" }}
+                        />
+                      </svg>
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <span className={`text-5xl font-extralight tabular-nums tracking-widest transition-colors duration-700 ${paused ? "text-gray-700" : "text-white/70"}`}>
+                          {fmt(secondsLeft)}
+                        </span>
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Pause / Resume — very subtle */}
-                  {paused ? (
-                    <button onClick={resume} className="text-sm text-gray-500 hover:text-gray-300 tracking-widest uppercase transition-colors">
-                      Resume
-                    </button>
-                  ) : (
-                    <button onClick={pause} className="text-sm text-gray-700 hover:text-gray-500 tracking-widest uppercase transition-colors">
-                      Pause
-                    </button>
-                  )}
+                    {/* Pause / Resume — very subtle */}
+                    {paused ? (
+                      <button onClick={resume} className="text-sm text-gray-500 hover:text-gray-300 tracking-widest uppercase transition-colors">
+                        Resume
+                      </button>
+                    ) : (
+                      <button onClick={pause} className="text-sm text-gray-700 hover:text-gray-500 tracking-widest uppercase transition-colors">
+                        Pause
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })()
@@ -2818,12 +2963,59 @@ function MeditationTab() {
             <div className="bg-[#13182a] border border-white/8 rounded-2xl p-5 mb-5">
               <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">{editingId ? "Edit Stage" : "New Stage"}</p>
               <div className="flex flex-col gap-3">
+                {/* Stage type toggle */}
+                <div className="flex gap-2">
+                  {(["standard", "content"] as const).map((type) => (
+                    <button
+                      key={type}
+                      onClick={() => setFStageType(type)}
+                      className={`px-4 py-1.5 rounded-lg text-xs font-medium transition-all border ${
+                        fStageType === type
+                          ? "bg-purple-600 border-purple-500 text-white"
+                          : "bg-white/5 border-white/10 text-gray-500 hover:text-white"
+                      }`}
+                    >
+                      {type === "standard" ? "Standard" : "✦ Content Exploration"}
+                    </button>
+                  ))}
+                </div>
+
                 <textarea
                   value={fPrompt} onChange={(e) => setFPrompt(e.target.value)}
-                  placeholder="Prompt shown during this stage… e.g. 'Focus on your breath'"
+                  placeholder={fStageType === "content" ? "Prompt shown alongside the content…" : "Prompt shown during this stage… e.g. 'Focus on your breath'"}
                   rows={2}
                   className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white resize-none focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600 leading-relaxed"
                 />
+
+                {/* Content type checkboxes — only for content stages */}
+                {fStageType === "content" && (
+                  <div className="bg-white/3 border border-white/8 rounded-xl p-4">
+                    <p className="text-[10px] text-gray-500 uppercase tracking-widest mb-3">Draw randomly from:</p>
+                    <div className="flex flex-wrap gap-3">
+                      {(["hotthought", "story", "video"] as const).map((ct) => {
+                        const labels: Record<string, string> = { hotthought: "🔥 Hot Thoughts", story: "📖 Stories", video: "🎬 Videos" };
+                        const checked = fContentTypes.includes(ct);
+                        return (
+                          <label key={ct} className="flex items-center gap-2 cursor-pointer group">
+                            <div
+                              onClick={() => setFContentTypes((p) => checked ? p.filter((x) => x !== ct) : [...p, ct])}
+                              className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${
+                                checked ? "bg-purple-600 border-purple-500" : "border-white/20 group-hover:border-white/40"
+                              }`}
+                            >
+                              {checked && <span className="text-white text-[10px] leading-none">✓</span>}
+                            </div>
+                            <span className="text-sm text-gray-400 group-hover:text-gray-200 transition-colors">{labels[ct]}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {fContentTypes.length === 0 && (
+                      <p className="text-[10px] text-amber-500/60 mt-3">Select at least one content type</p>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex items-center gap-3">
                   <span className="text-xs text-gray-500 shrink-0">Duration:</span>
                   <div className="flex items-center gap-2">
@@ -2883,7 +3075,14 @@ function MeditationTab() {
                 >
                   <div className="text-gray-700 group-hover:text-gray-500 cursor-grab active:cursor-grabbing select-none shrink-0 text-lg leading-none">⠿</div>
                   <span className="text-xs text-gray-600 shrink-0 w-5">{i + 1}</span>
-                  <p className="flex-1 text-sm text-gray-200 leading-snug">{s.prompt}</p>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-gray-200 leading-snug">{s.prompt}</p>
+                    {s.stageType === "content" && (() => {
+                      const types: string[] = (() => { try { return JSON.parse(s.contentTypes ?? "[]"); } catch { return []; } })();
+                      const labels: Record<string, string> = { hotthought: "Hot Thoughts", story: "Stories", video: "Videos" };
+                      return <p className="text-[10px] text-purple-400/60 mt-1">✦ Content · {types.map((t) => labels[t] ?? t).join(", ") || "none selected"}</p>;
+                    })()}
+                  </div>
                   <span className="shrink-0 text-xs text-gray-500 font-mono">{fmt(s.durationSeconds)}</span>
                   <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                     <button onClick={() => openEdit(s)} className="px-2 py-1 text-xs bg-white/5 text-gray-400 hover:text-white rounded-lg border border-white/10 hover:border-white/30 transition-all">Edit</button>
