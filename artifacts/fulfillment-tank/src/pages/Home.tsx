@@ -3715,6 +3715,9 @@ function EmailsTab() {
   const [adding, setAdding] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendResult, setSendResult] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [testEmail, setTestEmail] = useState("");
+  const [testSending, setTestSending] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const loadRecipients = useCallback(async () => {
     const res = await fetch(`${BASE}api/email-recipients`, { credentials: "include" });
@@ -3748,6 +3751,26 @@ function EmailsTab() {
   async function deleteRecipient(id: string) {
     await fetch(`${BASE}api/email-recipients/${id}`, { method: "DELETE", credentials: "include" });
     setRecipients(prev => prev.filter(r => r.id !== id));
+  }
+
+  async function sendTest() {
+    const trimmed = testEmail.trim().toLowerCase();
+    if (!trimmed || !trimmed.includes("@")) return;
+    setTestSending(true);
+    setTestResult(null);
+    const res = await fetch(`${BASE}api/email-summary/test`, {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: trimmed }),
+    });
+    if (res.ok) {
+      setTestResult({ ok: true, msg: `Test email sent to ${trimmed}` });
+    } else {
+      const { error } = await res.json().catch(() => ({ error: "Unknown error" }));
+      setTestResult({ ok: false, msg: error });
+    }
+    setTestSending(false);
+    setTimeout(() => setTestResult(null), 6000);
   }
 
   async function sendSummary() {
@@ -3849,6 +3872,35 @@ function EmailsTab() {
           {sendResult.msg}
         </div>
       )}
+
+      {/* ── Test email ── */}
+      <div className="mt-10 border-t border-white/8 pt-8">
+        <p className="text-xs text-gray-600 uppercase tracking-widest mb-4">Send a test email</p>
+        <div className="flex gap-2">
+          <input
+            value={testEmail}
+            onChange={e => setTestEmail(e.target.value)}
+            onKeyDown={e => e.key === "Enter" && sendTest()}
+            placeholder="email@example.com"
+            type="email"
+            className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-600 outline-none focus:border-purple-500/50"
+          />
+          <button
+            onClick={sendTest}
+            disabled={testSending || !testEmail.includes("@")}
+            className="px-4 py-2.5 bg-white/8 hover:bg-white/12 disabled:opacity-40 disabled:cursor-not-allowed border border-white/10 rounded-xl text-sm text-gray-300 transition-all whitespace-nowrap flex items-center gap-2"
+          >
+            {testSending ? (
+              <><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Sending…</>
+            ) : "Send Test Email"}
+          </button>
+        </div>
+        {testResult && (
+          <div className={`mt-3 text-sm px-4 py-3 rounded-xl border ${testResult.ok ? "bg-green-500/10 border-green-500/30 text-green-400" : "bg-red-500/10 border-red-500/30 text-red-400"}`}>
+            {testResult.msg}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

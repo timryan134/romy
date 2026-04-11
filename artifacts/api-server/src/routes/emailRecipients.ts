@@ -166,4 +166,42 @@ router.post("/email-summary/send", async (req, res) => {
   }
 });
 
+// ── Send test email ────────────────────────────────────────────────────────────
+
+router.post("/email-summary/test", async (req, res) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+  const { email } = req.body;
+  if (!email || !email.includes("@")) { res.status(400).json({ error: "Invalid email address" }); return; }
+
+  const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="margin:0;padding:0;background:#0d0f17;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+  <div style="max-width:600px;margin:0 auto;padding:40px 24px;">
+    <h1 style="font-size:28px;font-weight:300;color:transparent;background:linear-gradient(135deg,#a78bfa,#67e8f9);-webkit-background-clip:text;background-clip:text;margin:0 0 8px;">Fulfillment Tank</h1>
+    <p style="color:#6b7280;font-size:13px;margin:0 0 40px;">Test email · ${new Date().toLocaleString()}</p>
+    <div style="background:#13182a;border:1px solid rgba(255,255,255,0.08);border-radius:16px;padding:32px;text-align:center;">
+      <div style="font-size:48px;margin-bottom:16px;">✅</div>
+      <h2 style="color:#e5e7eb;font-weight:400;font-size:20px;margin:0 0 8px;">Email is working!</h2>
+      <p style="color:#9ca3af;font-size:14px;margin:0;">Your Fulfillment Tank email setup is configured correctly. Summary emails will deliver to this address.</p>
+    </div>
+    <p style="color:#374151;font-size:11px;text-align:center;margin-top:32px;">Sent from Fulfillment Tank</p>
+  </div>
+</body>
+</html>`;
+
+  try {
+    const { client, fromEmail } = await getUncachableResendClient();
+    await client.emails.send({
+      from: fromEmail || "Fulfillment Tank <onboarding@resend.dev>",
+      to: [email.trim().toLowerCase()],
+      subject: "Fulfillment Tank · Test Email",
+      html,
+    });
+    res.json({ success: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message ?? "Failed to send email" });
+  }
+});
+
 export default router;
