@@ -2868,7 +2868,7 @@ function MeditationTab() {
                   </div>
 
                   {/* ── RIGHT: Prompt + content ── */}
-                  <div className="flex-1 overflow-y-auto flex flex-col justify-center px-10 py-10">
+                  <div className="flex-1 overflow-y-auto px-6 py-10" style={{ maxWidth: "672px" }}>
                     {/* Stage prompt */}
                     <p className={`font-light leading-relaxed tracking-wide transition-colors duration-700 mb-8 ${paused ? "text-gray-600" : isContentStage ? "text-white/50 text-sm" : "text-white/80 text-2xl"}`}>
                       {currentStage?.prompt}
