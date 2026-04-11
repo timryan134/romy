@@ -2971,16 +2971,25 @@ function MeditationTab() {
                           </div>
                         )}
 
-                        {/* Shuffle */}
-                        <button
-                          onClick={() => { pickedForStageRef.current = null; const s = stages[stageIdx]; if (s) pickForStage(s, contentPool, currentContent); }}
-                          className={`mt-4 text-xs tracking-widest uppercase transition-colors ${paused ? "text-gray-700" : "text-gray-600 hover:text-gray-300"}`}
-                        >
-                          ↻ Shuffle
-                        </button>
                       </div>
                     )}
                   </div>
+
+                  {/* ── RIGHT: Next-content arrow ── */}
+                  {isContentStage && (
+                    <div className="shrink-0 w-[72px] flex flex-col items-center justify-center border-l border-white/5">
+                      <button
+                        onClick={() => { pickedForStageRef.current = null; const s = stages[stageIdx]; if (s) pickForStage(s, contentPool, currentContent); }}
+                        disabled={paused}
+                        className={`flex items-center justify-center w-12 h-12 rounded-full border transition-all duration-300 ${paused ? "border-white/5 text-white/10 cursor-not-allowed" : "border-purple-500/30 text-purple-400 hover:border-purple-400 hover:text-purple-300 hover:bg-purple-500/10 active:scale-95"}`}
+                        aria-label="Next content"
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="w-6 h-6">
+                          <polyline points="9 18 15 12 9 6" />
+                        </svg>
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })()
