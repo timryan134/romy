@@ -2878,92 +2878,93 @@ function MeditationTab() {
                     {isContentStage && (
                       <div className="w-full">
                         {currentContent ? (
-                          <div className={`rounded-2xl border transition-all duration-500 overflow-hidden ${paused ? "border-white/5" : "border-purple-500/15"}`}>
-
-                            {/* Hot Thought */}
+                          <>
+                            {/* ── Hot Thought — same card style as HotThoughtsTab ── */}
                             {currentContent.type === "hotthought" && (
-                              <div className="p-6">
-                                <p className="text-[10px] text-purple-400/50 uppercase tracking-widest mb-4">🔥 Hot Thought</p>
-                                <p className={`text-xl leading-relaxed font-light transition-colors duration-700 ${paused ? "text-gray-600" : "text-white/90"}`}>
+                              <div className={`rounded-2xl border p-6 transition-all duration-500 ${paused ? "bg-[#13182a] border-white/8" : "bg-purple-500/10 border-purple-500/40 shadow-lg shadow-purple-900/20"}`}>
+                                <p className="text-base leading-relaxed text-white/90">
                                   {currentContent.item.text}
                                 </p>
                                 {currentContent.item.videoPath && (
-                                  <p className="text-[10px] text-purple-400/40 mt-5">♪ ambient sound playing</p>
+                                  <div className="flex items-center gap-0.5 mt-5">
+                                    {[1,2,3].map((bar) => (
+                                      <div key={bar} className="w-0.5 bg-purple-400 rounded-full" style={{
+                                        height: `${8 + bar * 4}px`,
+                                        animation: paused ? "none" : `pulse ${0.6 + bar * 0.15}s ease-in-out infinite alternate`,
+                                      }} />
+                                    ))}
+                                    <span className="text-[10px] text-purple-400/50 ml-2">ambient sound</span>
+                                  </div>
                                 )}
                               </div>
                             )}
 
-                            {/* Story — full body rendered */}
-                            {currentContent.type === "story" && (() => {
-                              const blocks = parseBodyToBlocks(currentContent.item.body ?? "");
-                              return (
-                                <div className="p-6">
-                                  <p className="text-[10px] text-purple-400/50 uppercase tracking-widest mb-4">📖 Story</p>
-                                  <p className={`text-xl font-semibold mb-2 transition-colors duration-700 ${paused ? "text-gray-600" : "text-white"}`}>
-                                    {currentContent.item.title}
+                            {/* ── Story — exact same as Stories reader view ── */}
+                            {currentContent.type === "story" && (
+                              <div className="bg-[#13182a] border border-white/8 rounded-2xl p-8">
+                                <h2 className="text-xl font-bold text-white leading-snug mb-2">
+                                  {currentContent.item.title}
+                                </h2>
+                                {currentContent.item.description && (
+                                  <p className="text-gray-400 text-sm italic mb-6 leading-relaxed">
+                                    {currentContent.item.description}
                                   </p>
-                                  {currentContent.item.description && (
-                                    <p className={`text-sm mb-5 transition-colors duration-700 ${paused ? "text-gray-700" : "text-gray-400"}`}>
-                                      {currentContent.item.description}
-                                    </p>
-                                  )}
-                                  <div className={`text-sm leading-relaxed space-y-4 transition-colors duration-700 ${paused ? "text-gray-700" : "text-gray-300"}`}>
-                                    {blocks.map((block) =>
-                                      block.type === "text" ? (
-                                        <p key={block.id} className="whitespace-pre-wrap">{block.content}</p>
-                                      ) : (
-                                        <img
-                                          key={block.id}
-                                          src={`${BASE}api/storage${block.objectPath}`}
-                                          alt=""
-                                          className="w-full rounded-xl object-cover max-h-64"
-                                        />
-                                      )
-                                    )}
-                                  </div>
+                                )}
+                                <div className="text-gray-300 text-sm leading-relaxed">
+                                  {renderStoryBody(currentContent.item.body ?? "", BASE)}
                                 </div>
-                              );
-                            })()}
+                              </div>
+                            )}
 
-                            {/* Video — title, description, thumbnail, link */}
+                            {/* ── Video — exact same as Videos reader view ── */}
                             {currentContent.type === "video" && (
                               <div>
-                                {currentContent.item.thumbnailPath && (
-                                  <img
-                                    src={`${BASE}api/storage${currentContent.item.thumbnailPath}`}
-                                    alt=""
-                                    className="w-full object-cover max-h-48"
-                                    style={{ opacity: paused ? 0.3 : 1, transition: "opacity 0.7s ease" }}
-                                  />
-                                )}
-                                <div className="p-6">
-                                  <p className="text-[10px] text-purple-400/50 uppercase tracking-widest mb-4">🎬 Video</p>
-                                  <p className={`text-xl font-semibold mb-3 transition-colors duration-700 ${paused ? "text-gray-600" : "text-white"}`}>
+                                <div className="mb-2 flex items-start justify-between gap-4">
+                                  <h2 className="text-2xl font-bold text-white leading-snug">
                                     {currentContent.item.title}
-                                  </p>
-                                  {currentContent.item.description && (
-                                    <p className={`text-sm mb-5 leading-relaxed transition-colors duration-700 ${paused ? "text-gray-700" : "text-gray-400"}`}>
-                                      {currentContent.item.description}
-                                    </p>
-                                  )}
-                                  {currentContent.item.body && (
-                                    <p className={`text-sm mb-5 leading-relaxed transition-colors duration-700 ${paused ? "text-gray-700" : "text-gray-300"}`}>
-                                      {currentContent.item.body}
-                                    </p>
-                                  )}
-                                  {currentContent.item.url && (
-                                    <a
-                                      href={currentContent.item.url} target="_blank" rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-2 text-sm text-purple-400 hover:text-purple-300 border border-purple-500/25 hover:border-purple-400/50 rounded-xl px-4 py-2 transition-all"
-                                      onClick={(e) => e.stopPropagation()}
-                                    >
-                                      Open video ↗
-                                    </a>
-                                  )}
+                                  </h2>
                                 </div>
+                                <p className="text-xs text-purple-400/70 font-mono mb-4">
+                                  {extractDomain(currentContent.item.url)}
+                                </p>
+                                {currentContent.item.description && (
+                                  <p className="text-sm text-gray-400 italic mb-6 leading-relaxed border-l-2 border-white/10 pl-4">
+                                    {currentContent.item.description}
+                                  </p>
+                                )}
+                                {currentContent.item.body && (
+                                  <div className="text-gray-200 text-sm leading-loose whitespace-pre-wrap mb-8">
+                                    {currentContent.item.body}
+                                  </div>
+                                )}
+                                {currentContent.item.thumbnailPath && (
+                                  <a
+                                    href={currentContent.item.url} target="_blank" rel="noopener noreferrer"
+                                    className="relative block w-full rounded-2xl overflow-hidden mb-8 border border-white/8 hover:border-white/20 transition-colors group"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <img
+                                      src={`${BASE}api/storage${currentContent.item.thumbnailPath}`}
+                                      alt={currentContent.item.title}
+                                      className="w-full object-cover group-hover:opacity-80 transition-opacity"
+                                    />
+                                    <div className="absolute inset-0 flex items-center justify-center">
+                                      <div className="w-16 h-16 rounded-full bg-black/50 backdrop-blur-sm border border-white/20 flex items-center justify-center group-hover:scale-110 group-hover:bg-black/70 transition-all duration-200">
+                                        <svg viewBox="0 0 24 24" fill="white" className="w-7 h-7 ml-1"><polygon points="5,3 19,12 5,21"/></svg>
+                                      </div>
+                                    </div>
+                                  </a>
+                                )}
+                                <a
+                                  href={currentContent.item.url} target="_blank" rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-2 px-6 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm font-medium transition-colors"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  Open link ↗
+                                </a>
                               </div>
                             )}
-                          </div>
+                          </>
                         ) : (
                           <div className="rounded-2xl border border-white/5 p-6 text-center">
                             <p className="text-sm text-gray-700">No content available for this stage</p>
