@@ -3790,10 +3790,13 @@ function EmailsTab() {
       body: JSON.stringify({ email: trimmed }),
     });
     if (res.ok) {
-      setTestResult({ ok: true, msg: `Test email sent to ${trimmed}` });
+      const body = await res.json().catch(() => ({}));
+      const fromNote = body.from ? ` (sent from ${body.from})` : "";
+      setTestResult({ ok: true, msg: `Test email sent to ${trimmed}${fromNote}` });
     } else {
-      const { error } = await res.json().catch(() => ({ error: "Unknown error" }));
-      setTestResult({ ok: false, msg: error });
+      const body = await res.json().catch(() => ({ error: "Unknown error" }));
+      const fromNote = body.from ? ` · sender: ${body.from}` : "";
+      setTestResult({ ok: false, msg: `${body.error ?? "Unknown error"}${fromNote}` });
     }
     setTestSending(false);
     setTimeout(() => setTestResult(null), 6000);

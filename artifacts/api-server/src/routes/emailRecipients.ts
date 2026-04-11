@@ -71,14 +71,22 @@ router.post("/email-summary/test", async (req, res) => {
 
   try {
     const { client, fromEmail } = await getUncachableResendClient();
-    await client.emails.send({
-      from: fromEmail || "Fulfillment Tank <onboarding@resend.dev>",
+    const from = fromEmail || "Fulfillment Tank <onboarding@resend.dev>";
+    console.log(`[test-email] sending from="${from}" to="${email.trim()}"`);
+    const { data, error } = await client.emails.send({
+      from,
       to: [email.trim().toLowerCase()],
       subject: "Fulfillment Tank · Test Email",
       html,
     });
-    res.json({ success: true });
+    console.log(`[test-email] resend response data=${JSON.stringify(data)} error=${JSON.stringify(error)}`);
+    if (error) {
+      res.status(500).json({ error: `Resend error: ${error.message ?? JSON.stringify(error)}`, from });
+      return;
+    }
+    res.json({ success: true, from, id: data?.id });
   } catch (err: any) {
+    console.error("[test-email] exception:", err);
     res.status(500).json({ error: err.message ?? "Failed to send email" });
   }
 });
