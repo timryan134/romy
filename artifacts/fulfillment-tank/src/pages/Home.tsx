@@ -643,7 +643,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
   const [selectedCat, setSelectedCat] = useState<string | null>(null);
 
   // list vs browse mode inside the ideas view
-  const [browseMode, setBrowseMode] = useState(false);
+  const [browseMode, setBrowseMode] = useState(true);
   const [browseStack, setBrowseStack] = useState<number[]>([]);
   const [browsePos, setBrowsePos] = useState(-1);
   const browseQueueRef = useRef<number[]>([]);
@@ -841,16 +841,6 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
       <div className="flex gap-2 mb-4 items-center">
         <div className="flex gap-1 bg-white/3 border border-white/8 rounded-2xl p-1 flex-1">
           <button
-            onClick={() => setView("history")}
-            className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
-              view === "history"
-                ? "bg-[#1e2740] text-white shadow-sm border border-white/10"
-                : "text-gray-500 hover:text-gray-300"
-            }`}
-          >
-            History
-          </button>
-          <button
             onClick={() => setView("ideas")}
             className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
               view === "ideas"
@@ -859,6 +849,16 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
             }`}
           >
             All Ideas
+          </button>
+          <button
+            onClick={() => setView("history")}
+            className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
+              view === "history"
+                ? "bg-[#1e2740] text-white shadow-sm border border-white/10"
+                : "text-gray-500 hover:text-gray-300"
+            }`}
+          >
+            History
           </button>
         </div>
         <button
