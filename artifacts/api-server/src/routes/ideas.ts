@@ -14,10 +14,10 @@ router.get("/ideas", async (req, res) => {
 router.post("/ideas", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
-  const { id, title, details, categoryId, createdAt } = req.body;
+  const { id, title, details, categoryId, worth, createdAt } = req.body;
   const [idea] = await db
     .insert(ideasTable)
-    .values({ id, userId, title, details: details ?? null, categoryId: categoryId ?? null, createdAt })
+    .values({ id, userId, title, details: details ?? null, categoryId: categoryId ?? null, worth: worth ?? null, createdAt })
     .returning();
   res.status(201).json(idea);
 });
@@ -26,10 +26,10 @@ router.put("/ideas/:id", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id } = req.params;
-  const { title, details, categoryId } = req.body;
+  const { title, details, categoryId, worth } = req.body;
   const [idea] = await db
     .update(ideasTable)
-    .set({ title, details: details ?? null, categoryId: categoryId ?? null })
+    .set({ title, details: details ?? null, categoryId: categoryId ?? null, worth: worth ?? null })
     .where(and(eq(ideasTable.id, id), eq(ideasTable.userId, userId)))
     .returning();
   if (!idea) { res.status(404).json({ error: "Not found" }); return; }

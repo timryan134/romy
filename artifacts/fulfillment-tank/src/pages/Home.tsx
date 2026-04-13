@@ -582,6 +582,46 @@ function getCatColor(idx: number) {
   return CAT_COLORS[idx % CAT_COLORS.length];
 }
 
+const WORTH_LEVELS = [
+  { value: 100,  label: "+100", short: "Extreme / Peak",           color: "text-purple-300",  border: "border-purple-500/40",  bg: "bg-purple-500/10"  },
+  { value: 50,   label: "+50",  short: "Intense / Passionate",     color: "text-purple-400",  border: "border-purple-400/30",  bg: "bg-purple-400/8"   },
+  { value: 30,   label: "+30",  short: "Good Mutual",              color: "text-indigo-300",  border: "border-indigo-400/30",  bg: "bg-indigo-400/8"   },
+  { value: 10,   label: "+10",  short: "Low Connection / Solo",    color: "text-blue-400",    border: "border-blue-400/30",    bg: "bg-blue-400/8"     },
+  { value: 0,    label: "0",    short: "No Intimacy Day",          color: "text-gray-500",    border: "border-white/10",       bg: "bg-white/3"        },
+  { value: -10,  label: "−10",  short: "Soft Miss / Mismatch",     color: "text-orange-400",  border: "border-orange-400/30",  bg: "bg-orange-400/8"   },
+  { value: -30,  label: "−30",  short: "Rejection / Disconnect",   color: "text-red-400",     border: "border-red-400/30",     bg: "bg-red-400/8"      },
+] as const;
+
+function getWorthLevel(worth: number | null | undefined) {
+  if (worth == null) return null;
+  return WORTH_LEVELS.find(w => w.value === worth) ?? null;
+}
+
+function WorthPicker({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {WORTH_LEVELS.map(w => {
+        const active = value === w.value;
+        return (
+          <button
+            key={w.value}
+            type="button"
+            onClick={() => onChange(active ? null : w.value)}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs transition-all ${
+              active
+                ? `${w.bg} ${w.border} ${w.color} ring-1 ring-inset ring-white/10`
+                : "bg-white/3 border-white/8 text-gray-500 hover:border-white/20 hover:text-gray-300"
+            }`}
+          >
+            <span className={`font-semibold tabular-nums ${active ? w.color : ""}`}>{w.label}</span>
+            <span className="opacity-70 hidden sm:inline">{w.short}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
@@ -597,12 +637,14 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
   const [title, setTitle] = useState("");
   const [details, setDetails] = useState("");
   const [newCatId, setNewCatId] = useState<string>("");
+  const [newWorth, setNewWorth] = useState<number | null>(null);
 
   // edit idea
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editDetails, setEditDetails] = useState("");
   const [editCatId, setEditCatId] = useState<string>("");
+  const [editWorth, setEditWorth] = useState<number | null>(null);
 
   // category management
   const [showAddCat, setShowAddCat] = useState(false);
@@ -659,6 +701,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
       title: title.trim(),
       details: details.trim() || undefined,
       categoryId: newCatId || null,
+      worth: newWorth ?? null,
       createdAt: Date.now(),
     };
     const saved = await api.createIdea(idea);
@@ -666,6 +709,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
     setTitle("");
     setDetails("");
     setNewCatId("");
+    setNewWorth(null);
   };
 
   const startEdit = (idea: Idea) => {
@@ -673,6 +717,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
     setEditTitle(idea.title);
     setEditDetails(idea.details || "");
     setEditCatId(idea.categoryId ?? "");
+    setEditWorth(idea.worth ?? null);
   };
 
   const saveEdit = async (id: string) => {
@@ -684,6 +729,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
       title: editTitle.trim(),
       details: editDetails.trim() || undefined,
       categoryId: editCatId || null,
+      worth: editWorth,
     };
     const saved = await api.updateIdea(updated);
     setIdeas((prev) => prev.map((i) => (i.id === id ? saved : i)));
@@ -980,6 +1026,10 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
               ))}
             </select>
           )}
+          <div>
+            <p className="text-xs text-gray-600 mb-1.5">Worth (optional)</p>
+            <WorthPicker value={newWorth} onChange={setNewWorth} />
+          </div>
           <button
             onClick={addIdea}
             disabled={!title.trim()}
@@ -1038,6 +1088,10 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
                         <option key={c.id} value={c.id}>{c.name}</option>
                       ))}
                     </select>
+                    <div>
+                      <p className="text-xs text-gray-600 mb-1.5">Worth</p>
+                      <WorthPicker value={editWorth} onChange={setEditWorth} />
+                    </div>
                   </div>
                   <div className="flex gap-2 justify-end">
                     <button onClick={() => setEditingId(null)} className="text-xs text-gray-500 hover:text-white px-3 py-1.5 transition-colors">Cancel</button>
@@ -1049,24 +1103,35 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
                   key={idea.id}
                   className="relative bg-white/3 border border-white/8 rounded-2xl px-4 py-4 group hover:border-white/12 transition-colors"
                 >
-                  <div className="min-w-0 pr-2">
-                    <p className="text-sm font-medium text-white">{idea.title}</p>
-                    {idea.details && (
-                      <p className="text-xs text-gray-500 mt-1 leading-relaxed">{idea.details}</p>
-                    )}
-                    <div className="flex flex-wrap gap-1.5 mt-2">
-                      {catEntry && color && (
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border ${color.bg} ${color.border} ${color.text}`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${color.dot}`} />
-                          {catEntry.name}
-                        </span>
+                  <div className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1 pr-2">
+                      <p className="text-sm font-medium text-white">{idea.title}</p>
+                      {idea.details && (
+                        <p className="text-xs text-gray-500 mt-1 leading-relaxed">{idea.details}</p>
                       )}
-                      {idea.usedAt && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border bg-amber-500/10 border-amber-500/25 text-amber-400">
-                          ✓ Used {fmtUsedDate(idea.usedAt)} · {daysAgo(idea.usedAt)}
-                        </span>
-                      )}
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {catEntry && color && (
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border ${color.bg} ${color.border} ${color.text}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${color.dot}`} />
+                            {catEntry.name}
+                          </span>
+                        )}
+                        {idea.usedAt && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border bg-amber-500/10 border-amber-500/25 text-amber-400">
+                            ✓ Used {fmtUsedDate(idea.usedAt)} · {daysAgo(idea.usedAt)}
+                          </span>
+                        )}
+                      </div>
                     </div>
+                    {(() => {
+                      const wl = getWorthLevel(idea.worth);
+                      return wl ? (
+                        <div className={`shrink-0 text-right mt-0.5`}>
+                          <span className={`text-lg font-bold tabular-nums ${wl.color}`}>{wl.label}</span>
+                          <p className={`text-xs mt-0.5 ${wl.color} opacity-60 hidden sm:block`}>{wl.short}</p>
+                        </div>
+                      ) : null;
+                    })()}
                   </div>
                   <div className="absolute top-2.5 right-2.5 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity bg-[#13182a]/90 rounded-xl px-1 py-0.5 backdrop-blur-sm">
                     <button

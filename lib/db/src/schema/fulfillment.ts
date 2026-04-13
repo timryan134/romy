@@ -30,6 +30,7 @@ export const ideasTable = pgTable("ideas", {
   title: text("title").notNull(),
   details: text("details"),
   categoryId: text("category_id"),
+  worth: integer("worth"),
   usedAt: bigint("used_at", { mode: "number" }),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
 });
