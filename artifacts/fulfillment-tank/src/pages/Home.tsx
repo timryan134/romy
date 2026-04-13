@@ -4627,11 +4627,11 @@ function EmailAITab() {
   const BASE = import.meta.env.BASE_URL;
   const SETTINGS_CODE = "pineapple";
 
-  const [topic, setTopic] = useState("");
   const [result, setResult] = useState("");
   const [generating, setGenerating] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [history, setHistory] = useState<{ topic: string; text: string }[]>([]);
+  const [genError, setGenError] = useState("");
+  const [history, setHistory] = useState<string[]>([]);
 
   // Settings panel
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -4651,21 +4651,25 @@ function EmailAITab() {
   }, [BASE]);
 
   async function generate() {
-    if (!topic.trim()) return;
     setGenerating(true);
     setResult("");
     setCopied(false);
+    setGenError("");
     try {
       const res = await fetch(`${BASE}api/email-ai/generate`, {
         method: "POST", credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topic: topic.trim() }),
+        body: JSON.stringify({}),
       });
       const data = await res.json();
       if (data.text) {
         setResult(data.text);
-        setHistory(prev => [{ topic: topic.trim(), text: data.text }, ...prev.slice(0, 19)]);
+        setHistory(prev => [data.text, ...prev.slice(0, 9)]);
+      } else if (data.error) {
+        setGenError(data.error);
       }
+    } catch {
+      setGenError("Something went wrong. Please try again.");
     } finally {
       setGenerating(false);
     }
@@ -4701,13 +4705,15 @@ function EmailAITab() {
     setTimeout(() => setCopied(false), 2000);
   }
 
+  const hasPrompt = savedPrompt.trim().length > 0;
+
   return (
     <div className="max-w-2xl mx-auto">
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
           <h2 className="text-lg font-semibold text-white">Email Opener</h2>
-          <p className="text-sm text-gray-500 mt-0.5">Describe what your email is about and get the first three sentences drafted for you.</p>
+          <p className="text-sm text-gray-500 mt-0.5">Hit Generate to get the first three sentences of your email, drafted by AI.</p>
         </div>
         <button
           onClick={() => { setSettingsOpen(s => !s); setCodeInput(""); setCodeError(false); }}
@@ -4738,13 +4744,13 @@ function EmailAITab() {
           ) : (
             <div className="flex flex-col gap-4">
               <div>
-                <p className="text-xs text-gray-500 uppercase tracking-widest mb-2">AI System Prompt</p>
-                <p className="text-xs text-gray-600 mb-3">This is the instruction given to the AI. Describe the tone, style, and context of the emails you want to write.</p>
+                <p className="text-xs text-gray-500 uppercase tracking-widest mb-2">Email Prompt</p>
+                <p className="text-xs text-gray-600 mb-3">Describe the email you want to write — the AI will use this to generate the opening every time you hit Generate.</p>
                 <textarea
                   value={prompt}
                   onChange={e => setPrompt(e.target.value)}
                   rows={6}
-                  placeholder="e.g. You are helping write warm, professional emails for a small business owner. The emails should be friendly yet concise, and always lead with empathy."
+                  placeholder="e.g. Write the opening of a warm, professional follow-up email to a client after our discovery call. The tone should be confident but approachable."
                   className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-purple-500/50 transition-colors resize-none"
                 />
               </div>
@@ -4764,60 +4770,55 @@ function EmailAITab() {
         </div>
       )}
 
-      {/* Generator */}
-      <div className="bg-white/3 border border-white/8 rounded-2xl p-5 mb-4">
-        <p className="text-xs text-gray-500 uppercase tracking-widest mb-3">What's your email about?</p>
-        <textarea
-          value={topic}
-          onChange={e => setTopic(e.target.value)}
-          onKeyDown={e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) generate(); }}
-          rows={3}
-          placeholder="e.g. Following up after our meeting last week about the Q3 proposal…"
-          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-purple-500/50 transition-colors resize-none mb-3"
-        />
-        <button
-          onClick={generate}
-          disabled={generating || !topic.trim()}
-          className="w-full py-2.5 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white rounded-xl text-sm font-medium transition-all flex items-center justify-center gap-2"
-        >
-          {generating ? (
-            <><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Generating…</>
-          ) : "Generate Opening"}
-        </button>
-      </div>
+      {/* No prompt warning */}
+      {!hasPrompt && !settingsOpen && (
+        <div className="mb-5 bg-amber-500/8 border border-amber-500/20 rounded-2xl px-5 py-4 text-sm text-amber-400/80">
+          No prompt set yet — open <button onClick={() => setSettingsOpen(true)} className="underline hover:text-amber-300 transition-colors">Settings</button> to add one before generating.
+        </div>
+      )}
+
+      {/* Generate button */}
+      <button
+        onClick={generate}
+        disabled={generating || !hasPrompt}
+        className="w-full py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white rounded-2xl text-sm font-medium transition-all flex items-center justify-center gap-2 mb-5"
+      >
+        {generating ? (
+          <><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Generating…</>
+        ) : result ? "↻ Generate Again" : "Generate Opening"}
+      </button>
+
+      {/* Error */}
+      {genError && (
+        <div className="mb-5 bg-red-500/8 border border-red-500/20 rounded-2xl px-5 py-4 text-sm text-red-400">{genError}</div>
+      )}
 
       {/* Result */}
       {result && (
         <div className="bg-white/3 border border-purple-500/20 rounded-2xl p-5 mb-6">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between mb-4">
             <p className="text-xs text-purple-400/80 uppercase tracking-widest">Generated Opening</p>
             <button
               onClick={copyResult}
               className="text-xs text-gray-500 hover:text-gray-300 border border-white/10 hover:border-white/20 rounded-lg px-3 py-1 transition-all"
             >{copied ? "✓ Copied" : "Copy"}</button>
           </div>
-          <p className="text-gray-200 text-sm leading-relaxed whitespace-pre-wrap">{result}</p>
-          <button
-            onClick={generate}
-            disabled={generating}
-            className="mt-4 text-xs text-purple-400 hover:text-purple-300 transition-colors disabled:opacity-40"
-          >↻ Regenerate</button>
+          <p className="text-gray-100 text-base leading-relaxed whitespace-pre-wrap">{result}</p>
         </div>
       )}
 
       {/* History */}
-      {history.length > 0 && (
+      {history.length > 1 && (
         <div>
-          <p className="text-xs text-gray-600 uppercase tracking-widest mb-3">Recent</p>
+          <p className="text-xs text-gray-600 uppercase tracking-widest mb-3">Previous generations</p>
           <div className="flex flex-col gap-2">
-            {history.map((h, i) => (
+            {history.slice(1).map((h, i) => (
               <div
                 key={i}
                 className="bg-white/2 border border-white/6 rounded-xl px-4 py-3 cursor-pointer hover:border-white/12 transition-all"
-                onClick={() => { setTopic(h.topic); setResult(h.text); setCopied(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                onClick={() => { setResult(h); setCopied(false); }}
               >
-                <p className="text-xs text-gray-500 truncate mb-1">{h.topic}</p>
-                <p className="text-sm text-gray-400 line-clamp-2 leading-snug">{h.text}</p>
+                <p className="text-sm text-gray-500 line-clamp-2 leading-snug">{h}</p>
               </div>
             ))}
           </div>

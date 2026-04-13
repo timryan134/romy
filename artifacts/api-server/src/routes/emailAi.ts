@@ -29,11 +29,10 @@ router.put("/email-ai/settings", async (req, res) => {
 
 router.post("/email-ai/generate", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const { topic } = req.body;
-  if (!topic) { res.status(400).json({ error: "topic required" }); return; }
 
   const [row] = await db.select().from(emailAiSettingsTable).where(eq(emailAiSettingsTable.userId, USER_ID));
-  const systemPrompt = row?.prompt?.trim() || "You are an assistant helping write professional, engaging emails.";
+  const userPrompt = row?.prompt?.trim() || "";
+  if (!userPrompt) { res.status(400).json({ error: "No prompt configured. Add one in Settings." }); return; }
 
   const apiKey = process.env.XAI_API_KEY;
   if (!apiKey) { res.status(500).json({ error: "API key not configured" }); return; }
@@ -44,11 +43,14 @@ router.post("/email-ai/generate", async (req, res) => {
     body: JSON.stringify({
       model: "grok-3-latest",
       messages: [
-        { role: "system", content: systemPrompt + "\n\nYour task: Generate ONLY the first three sentences of an email body. Do not include a subject line, greeting, or sign-off. Just the first three sentences of the email body text, nothing else." },
-        { role: "user", content: topic },
+        {
+          role: "system",
+          content: "You are an expert email writing assistant. Generate ONLY the first three sentences of an email body — no subject line, no greeting, no sign-off. Just the opening three sentences, nothing else.",
+        },
+        { role: "user", content: userPrompt },
       ],
       max_tokens: 300,
-      temperature: 0.8,
+      temperature: 0.9,
     }),
   });
 
