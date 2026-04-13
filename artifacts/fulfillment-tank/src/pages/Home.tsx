@@ -4645,9 +4645,7 @@ function EmailAITab() {
 
   // Generation state
   const [result, setResult] = useState("");
-  const [generating, setGenerating] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [genError, setGenError] = useState("");
   const [history, setHistory] = useState<string[]>([]);
 
   // Settings panel
@@ -4689,31 +4687,12 @@ function EmailAITab() {
     return prompts[idx] ?? prompts[0];
   }
 
-  async function generate() {
-    const selectedPrompt = pickNext();
-    if (selectedPrompt === null) return;
-    setGenerating(true);
-    setResult("");
+  function generate() {
+    const picked = pickNext();
+    if (picked === null) return;
+    setResult(picked);
     setCopied(false);
-    setGenError("");
-    try {
-      const res = await fetch(`${BASE}api/email-ai/generate`, {
-        method: "POST", credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ selectedPrompt }),
-      });
-      const data = await res.json();
-      if (data.text) {
-        setResult(data.text);
-        setHistory(prev => [data.text, ...prev.slice(0, 9)]);
-      } else if (data.error) {
-        setGenError(data.error);
-      }
-    } catch {
-      setGenError("Something went wrong. Please try again.");
-    } finally {
-      setGenerating(false);
-    }
+    setHistory(prev => [picked, ...prev.slice(0, 9)]);
   }
 
   async function savePrompts(prompts: string[]) {
@@ -4770,7 +4749,7 @@ function EmailAITab() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h2 className="text-lg font-semibold text-white">Email Opener</h2>
-          <p className="text-sm text-gray-500 mt-0.5">Picks a prompt at random each time — cycles through all before repeating.</p>
+          <p className="text-sm text-gray-500 mt-0.5">Picks a random opener each time — cycles through all before repeating.</p>
         </div>
         <button
           onClick={() => { setSettingsOpen(s => !s); setCodeInput(""); setCodeError(false); }}
@@ -4801,8 +4780,8 @@ function EmailAITab() {
           ) : (
             <div className="flex flex-col gap-4">
               <div>
-                <p className="text-xs text-gray-500 uppercase tracking-widest mb-1">Email Prompts</p>
-                <p className="text-xs text-gray-600 mb-4">Each prompt describes a different kind of email opening. Generate picks one at random each time, cycling through all before repeating.</p>
+                <p className="text-xs text-gray-500 uppercase tracking-widest mb-1">Email Openers</p>
+                <p className="text-xs text-gray-600 mb-4">Write each email opener as the actual text you want to send. Generate picks one at random, cycling through all before repeating.</p>
 
                 {/* Existing prompts */}
                 <div className="flex flex-col gap-2 mb-3">
@@ -4830,7 +4809,7 @@ function EmailAITab() {
                     onChange={e => setNewPromptText(e.target.value)}
                     onKeyDown={e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) addPrompt(); }}
                     rows={3}
-                    placeholder="Add a new prompt… (e.g. Write the opening of an email describing someone attractive I saw today)"
+                    placeholder="Add a new opener… (e.g. I just had to tell you about the woman I saw at the coffee shop this morning…)"
                     className="flex-1 bg-white/5 border border-white/10 border-dashed rounded-xl px-3 py-2 text-white text-sm outline-none focus:border-purple-500/50 transition-colors resize-none placeholder:text-gray-700"
                   />
                   <button
@@ -4858,10 +4837,10 @@ function EmailAITab() {
         </div>
       )}
 
-      {/* No prompts warning */}
+      {/* No openers warning */}
       {!hasPrompts && !settingsOpen && (
         <div className="mb-5 bg-amber-500/8 border border-amber-500/20 rounded-2xl px-5 py-4 text-sm text-amber-400/80">
-          No prompts added yet — open <button onClick={() => setSettingsOpen(true)} className="underline hover:text-amber-300 transition-colors">Settings</button> to add some.
+          No openers added yet — open <button onClick={() => setSettingsOpen(true)} className="underline hover:text-amber-300 transition-colors">Settings</button> to add some.
         </div>
       )}
 
@@ -4888,24 +4867,17 @@ function EmailAITab() {
       {/* Generate button */}
       <button
         onClick={generate}
-        disabled={generating || !hasPrompts}
+        disabled={!hasPrompts}
         className="w-full py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white rounded-2xl text-sm font-medium transition-all flex items-center justify-center gap-2 mb-5"
       >
-        {generating ? (
-          <><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Generating…</>
-        ) : result ? "↻ Generate Again" : "Generate Opening"}
+        {result ? "↻ Next Opener" : "Show Opener"}
       </button>
-
-      {/* Error */}
-      {genError && (
-        <div className="mb-5 bg-red-500/8 border border-red-500/20 rounded-2xl px-5 py-4 text-sm text-red-400">{genError}</div>
-      )}
 
       {/* Result */}
       {result && (
         <div className="bg-white/3 border border-purple-500/20 rounded-2xl p-5 mb-6">
           <div className="flex items-center justify-between mb-4">
-            <p className="text-xs text-purple-400/80 uppercase tracking-widest">Generated Opening</p>
+            <p className="text-xs text-purple-400/80 uppercase tracking-widest">Opener</p>
             <button
               onClick={copyResult}
               className="text-xs text-gray-500 hover:text-gray-300 border border-white/10 hover:border-white/20 rounded-lg px-3 py-1 transition-all"
