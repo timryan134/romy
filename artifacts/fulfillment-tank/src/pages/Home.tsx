@@ -3324,8 +3324,8 @@ function MeditationTab() {
                     <p className="text-sm text-gray-200 leading-snug">{s.prompt}</p>
                     {s.stageType === "content" && (() => {
                       const types: string[] = (() => { try { return JSON.parse(s.contentTypes ?? "[]"); } catch { return []; } })();
-                      const labels: Record<string, string> = { hotthought: "Hot Thoughts", story: "Stories", video: "Videos", photo: "Photos" };
-                      return <p className="text-[10px] text-purple-400/60 mt-1">✦ Content · {types.map((t) => labels[t] ?? t).join(", ") || "none selected"}</p>;
+                      const labels: Record<string, string> = { hotthought: "🔥 Hot Thoughts", story: "📖 Stories", video: "🎬 Videos", photo: "📷 Photos" };
+                      return <p className="text-[10px] text-purple-400/60 mt-1">{types.length === 0 ? "⚠ No content types selected" : types.map((t) => labels[t] ?? t).join(" · ")}</p>;
                     })()}
                   </div>
                   <span className="shrink-0 text-xs text-gray-500 font-mono">{fmt(s.durationSeconds)}</span>
