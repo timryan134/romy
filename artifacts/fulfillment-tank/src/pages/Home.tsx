@@ -4636,11 +4636,12 @@ function EmailAITab() {
   const BASE = import.meta.env.BASE_URL;
   const SETTINGS_CODE = "pineapple";
 
-  // Saved prompts from DB
-  const [savedPrompts, setSavedPrompts] = useState<string[]>([]);
+  // Single stable ref holds both prompts and shuffle queue — no stale closure issues
+  const genRef = useRef<{ prompts: string[]; queue: number[] }>({ prompts: [], queue: [] });
 
-  // Shuffle queue: indices into savedPrompts
-  const queueRef = useRef<number[]>([]);
+  // Saved prompts (for display / UI only)
+  const [savedPrompts, setSavedPrompts] = useState<string[]>([]);
+  const [queueRemaining, setQueueRemaining] = useState(0);
 
   // Generation state
   const [result, setResult] = useState("");
@@ -4648,9 +4649,6 @@ function EmailAITab() {
   const [copied, setCopied] = useState(false);
   const [genError, setGenError] = useState("");
   const [history, setHistory] = useState<string[]>([]);
-
-  // Progress indicator: how many left in current cycle
-  const [queueRemaining, setQueueRemaining] = useState(0);
 
   // Settings panel
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -4667,32 +4665,33 @@ function EmailAITab() {
       .then(r => r.json())
       .then(d => {
         const p: string[] = Array.isArray(d.prompts) ? d.prompts : [];
-        setSavedPrompts(p);
+        applyPrompts(p);
         setDraftPrompts(p);
-        resetQueue(p);
       })
       .catch(() => {});
   }, [BASE]);
 
-  function resetQueue(prompts: string[]) {
-    const indices = prompts.map((_, i) => i);
-    queueRef.current = shuffle(indices);
+  function applyPrompts(prompts: string[]) {
+    genRef.current.prompts = prompts;
+    genRef.current.queue = shuffle(prompts.map((_, i) => i));
+    setSavedPrompts(prompts);
     setQueueRemaining(prompts.length);
   }
 
-  function popFromQueue(prompts: string[]): string | null {
+  function pickNext(): string | null {
+    const { prompts } = genRef.current;
     if (prompts.length === 0) return null;
-    if (queueRef.current.length === 0) {
-      queueRef.current = shuffle(prompts.map((_, i) => i));
+    if (genRef.current.queue.length === 0) {
+      genRef.current.queue = shuffle(prompts.map((_, i) => i));
     }
-    const idx = queueRef.current.shift()!;
-    setQueueRemaining(queueRef.current.length);
-    return prompts[idx] ?? null;
+    const idx = genRef.current.queue.shift()!;
+    setQueueRemaining(genRef.current.queue.length);
+    return prompts[idx] ?? prompts[0];
   }
 
   async function generate() {
-    const selectedPrompt = popFromQueue(savedPrompts);
-    if (!selectedPrompt) return;
+    const selectedPrompt = pickNext();
+    if (selectedPrompt === null) return;
     setGenerating(true);
     setResult("");
     setCopied(false);
@@ -4725,8 +4724,7 @@ function EmailAITab() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ prompts }),
     });
-    setSavedPrompts(prompts);
-    resetQueue(prompts);
+    applyPrompts(prompts);
     setSaving(false);
     setSaveMsg("Saved!");
     setTimeout(() => setSaveMsg(""), 2000);
