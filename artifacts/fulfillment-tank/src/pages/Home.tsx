@@ -4424,17 +4424,17 @@ function PhotosTab() {
     const allowed = Array.from(files).filter(f => f.type.startsWith("image/"));
     if (!allowed.length) return;
     setUploading(true);
-    for (const file of allowed) {
+    await Promise.all(allowed.map(async (file) => {
       try {
         const metaRes = await fetch(`${BASE}api/storage/uploads/request-url`, {
           method: "POST", credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
         });
-        if (!metaRes.ok) continue;
+        if (!metaRes.ok) return;
         const { uploadURL, objectPath } = await metaRes.json();
         const putRes = await fetch(uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
-        if (!putRes.ok) continue;
+        if (!putRes.ok) return;
         const id = generateId();
         const res = await fetch(`${BASE}api/photos`, {
           method: "POST", credentials: "include",
@@ -4443,7 +4443,7 @@ function PhotosTab() {
         });
         if (res.ok) { const p = await res.json(); setPhotos(prev => [p, ...prev]); }
       } catch { /* silent */ }
-    }
+    }));
     setUploading(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
