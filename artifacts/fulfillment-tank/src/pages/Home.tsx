@@ -4656,26 +4656,95 @@ function StreaksTab() {
 
 function PhotosTab() {
   const BASE = import.meta.env.BASE_URL;
-  type PhotoRow = { id: string; objectPath: string; caption: string; createdAt: number };
+  type PhotoRow = { id: string; objectPath: string; caption: string; categoryId: string | null; createdAt: number };
+  type PhotoCat = { id: string; name: string; createdAt: number };
 
+  // ── State ──────────────────────────────────────────────────────────────────
   const [photos, setPhotos] = useState<PhotoRow[]>([]);
+  const [categories, setCategories] = useState<PhotoCat[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [selectedCat, setSelectedCat] = useState<string | null>(null);
+
+  // caption editing in grid
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editCaption, setEditCaption] = useState("");
-  const [lightbox, setLightbox] = useState<PhotoRow | null>(null);
+
+  // category management
+  const [showAddCat, setShowAddCat] = useState(false);
+  const [newCatName, setNewCatName] = useState("");
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editingCatName, setEditingCatName] = useState("");
+
+  // lightbox carousel
+  const [lbOpen, setLbOpen] = useState(false);
+  const [lbStack, setLbStack] = useState<number[]>([]);   // indices into visiblePhotos
+  const [lbPos, setLbPos] = useState(0);
+  const lbQueueRef = useRef<number[]>([]);
+
+  // lightbox caption editing
+  const [lbEditCaption, setLbEditCaption] = useState<string | null>(null);
+  const [lbEditCatId, setLbEditCatId] = useState<string | null>(null);
+
+  // drag & drop
   const [isDragging, setIsDragging] = useState(false);
   const dragCounterRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // ── Load ───────────────────────────────────────────────────────────────────
   const load = useCallback(async () => {
-    const res = await fetch(`${BASE}api/photos`, { credentials: "include" });
-    if (res.ok) { const { photos: p } = await res.json(); setPhotos(p); }
+    const [pRes, cRes] = await Promise.all([
+      fetch(`${BASE}api/photos`, { credentials: "include" }),
+      fetch(`${BASE}api/photo-categories`, { credentials: "include" }),
+    ]);
+    if (pRes.ok) { const { photos: p } = await pRes.json(); setPhotos(p); }
+    if (cRes.ok) { const { categories: c } = await cRes.json(); setCategories(c); }
     setLoading(false);
   }, [BASE]);
-
   useEffect(() => { load(); }, [load]);
 
+  // ── Filtered pool ──────────────────────────────────────────────────────────
+  const visiblePhotos = selectedCat === null
+    ? photos
+    : selectedCat === "none"
+      ? photos.filter(p => !p.categoryId)
+      : photos.filter(p => p.categoryId === selectedCat);
+
+  // ── Category colors (reuse module-level getCatColor) ────────────────────
+  const catMap = Object.fromEntries(categories.map((c, i) => [c.id, { ...c, colorIdx: i }]));
+
+  // ── Category CRUD ──────────────────────────────────────────────────────────
+  async function addCat() {
+    const name = newCatName.trim();
+    if (!name) return;
+    const id = generateId();
+    const res = await fetch(`${BASE}api/photo-categories`, {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, name, createdAt: Date.now() }),
+    });
+    if (res.ok) { const c = await res.json(); setCategories(prev => [...prev, c]); }
+    setNewCatName(""); setShowAddCat(false);
+  }
+  async function saveCatName(id: string) {
+    const name = editingCatName.trim();
+    if (!name) return;
+    await fetch(`${BASE}api/photo-categories/${id}`, {
+      method: "PATCH", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    setCategories(prev => prev.map(c => c.id === id ? { ...c, name } : c));
+    setEditingCatId(null);
+  }
+  async function deleteCat(id: string) {
+    await fetch(`${BASE}api/photo-categories/${id}`, { method: "DELETE", credentials: "include" });
+    setCategories(prev => prev.filter(c => c.id !== id));
+    setPhotos(prev => prev.map(p => p.categoryId === id ? { ...p, categoryId: null } : p));
+    if (selectedCat === id) setSelectedCat(null);
+  }
+
+  // ── Photo CRUD ─────────────────────────────────────────────────────────────
   async function uploadFiles(files: FileList) {
     const allowed = Array.from(files).filter(f => f.type.startsWith("image/"));
     if (!allowed.length) return;
@@ -4695,7 +4764,7 @@ function PhotosTab() {
         const res = await fetch(`${BASE}api/photos`, {
           method: "POST", credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id, objectPath, caption: "", createdAt: Date.now() }),
+          body: JSON.stringify({ id, objectPath, caption: "", categoryId: selectedCat !== "none" ? selectedCat : null, createdAt: Date.now() }),
         });
         if (res.ok) { const p = await res.json(); setPhotos(prev => [p, ...prev]); }
       } catch { /* silent */ }
@@ -4704,49 +4773,111 @@ function PhotosTab() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
-  async function saveCaption(id: string) {
-    await fetch(`${BASE}api/photos/${id}`, {
+  async function patchPhoto(id: string, data: Partial<{ caption: string; categoryId: string | null }>) {
+    const res = await fetch(`${BASE}api/photos/${id}`, {
       method: "PATCH", credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ caption: editCaption }),
+      body: JSON.stringify(data),
     });
-    setPhotos(prev => prev.map(p => p.id === id ? { ...p, caption: editCaption } : p));
-    setEditingId(null);
+    if (res.ok) {
+      const updated = await res.json();
+      setPhotos(prev => prev.map(p => p.id === id ? { ...p, ...updated } : p));
+    }
   }
 
   async function deletePhoto(id: string) {
     await fetch(`${BASE}api/photos/${id}`, { method: "DELETE", credentials: "include" });
     setPhotos(prev => prev.filter(p => p.id !== id));
-    if (lightbox?.id === id) setLightbox(null);
+    if (lbOpen) {
+      // remove from stack if present
+      const newStack = lbStack.filter(i => visiblePhotos[i]?.id !== id);
+      if (newStack.length === 0) { setLbOpen(false); }
+      else { setLbStack(newStack); setLbPos(p => Math.min(p, newStack.length - 1)); }
+    }
   }
 
-  if (loading) return <div className="text-gray-600 text-sm py-16 text-center">Loading…</div>;
+  // ── Lightbox carousel ──────────────────────────────────────────────────────
+  function openLightbox(photo: PhotoRow) {
+    const pool = selectedCat === null ? photos : selectedCat === "none"
+      ? photos.filter(p => !p.categoryId) : photos.filter(p => p.categoryId === selectedCat);
+    const startIdx = pool.findIndex(p => p.id === photo.id);
+    if (startIdx === -1) return;
+    const rest = shuffle(pool.map((_, i) => i).filter(i => i !== startIdx));
+    lbQueueRef.current = rest;
+    setLbStack([startIdx]);
+    setLbPos(0);
+    setLbEditCaption(null);
+    setLbEditCatId(null);
+    setLbOpen(true);
+  }
 
+  function lbNext() {
+    if (lbPos < lbStack.length - 1) { setLbPos(p => p + 1); setLbEditCaption(null); setLbEditCatId(null); return; }
+    if (lbQueueRef.current.length === 0) {
+      // refill
+      const pool = selectedCat === null ? photos : selectedCat === "none"
+        ? photos.filter(p => !p.categoryId) : photos.filter(p => p.categoryId === selectedCat);
+      lbQueueRef.current = shuffle(pool.map((_, i) => i));
+    }
+    const next = lbQueueRef.current.shift()!;
+    setLbStack(prev => [...prev, next]);
+    setLbPos(prev => prev + 1);
+    setLbEditCaption(null);
+    setLbEditCatId(null);
+  }
+  function lbPrev() {
+    if (lbPos > 0) { setLbPos(p => p - 1); setLbEditCaption(null); setLbEditCatId(null); }
+  }
+
+  const lbPool = selectedCat === null ? photos : selectedCat === "none"
+    ? photos.filter(p => !p.categoryId) : photos.filter(p => p.categoryId === selectedCat);
+  const lbPhoto = lbOpen && lbStack.length > 0 ? (lbPool[lbStack[lbPos]] ?? null) : null;
+
+  // caption save in lightbox
+  async function saveLbCaption() {
+    if (!lbPhoto || lbEditCaption === null) return;
+    await patchPhoto(lbPhoto.id, { caption: lbEditCaption });
+    setLbEditCaption(null);
+  }
+  async function saveLbCat() {
+    if (!lbPhoto || lbEditCatId === undefined) return;
+    await patchPhoto(lbPhoto.id, { categoryId: lbEditCatId ?? null });
+    setLbEditCatId(null);
+  }
+
+  // ── Drag & drop ────────────────────────────────────────────────────────────
   function onDragEnter(e: React.DragEvent) {
-    e.preventDefault();
-    dragCounterRef.current++;
+    e.preventDefault(); dragCounterRef.current++;
     if (e.dataTransfer.types.includes("Files")) setIsDragging(true);
   }
   function onDragLeave(e: React.DragEvent) {
-    e.preventDefault();
-    dragCounterRef.current--;
+    e.preventDefault(); dragCounterRef.current--;
     if (dragCounterRef.current <= 0) { dragCounterRef.current = 0; setIsDragging(false); }
   }
   function onDragOver(e: React.DragEvent) { e.preventDefault(); }
   function onDrop(e: React.DragEvent) {
-    e.preventDefault();
-    dragCounterRef.current = 0;
-    setIsDragging(false);
+    e.preventDefault(); dragCounterRef.current = 0; setIsDragging(false);
     if (e.dataTransfer.files?.length) uploadFiles(e.dataTransfer.files);
   }
 
+  // keyboard nav in lightbox
+  useEffect(() => {
+    if (!lbOpen) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "ArrowRight") lbNext();
+      if (e.key === "ArrowLeft") lbPrev();
+      if (e.key === "Escape") { setLbOpen(false); setLbEditCaption(null); setLbEditCatId(null); }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lbOpen, lbPos, lbStack.length]);
+
+  if (loading) return <div className="text-gray-600 text-sm py-16 text-center">Loading…</div>;
+
   return (
-    <div
-      className="relative"
-      onDragEnter={onDragEnter}
-      onDragLeave={onDragLeave}
-      onDragOver={onDragOver}
-      onDrop={onDrop}
+    <div className="relative"
+      onDragEnter={onDragEnter} onDragLeave={onDragLeave} onDragOver={onDragOver} onDrop={onDrop}
     >
       {/* Drag overlay */}
       {isDragging && (
@@ -4757,98 +4888,204 @@ function PhotosTab() {
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <p className="text-sm text-gray-500 leading-relaxed max-w-md">
-          Upload photos here — they'll be available as content in meditation sessions when you enable <span className="text-purple-400">📷 Photos</span> on a content stage.
-        </p>
+      <div className="flex items-center justify-between mb-4">
+        <p className="text-sm text-gray-500">Click any photo to browse randomly.</p>
         <label className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium cursor-pointer transition-all shrink-0 ${uploading ? "bg-white/5 text-gray-500 cursor-wait" : "bg-purple-600 hover:bg-purple-500 text-white"}`}>
-          {uploading ? (
-            <><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Uploading…</>
-          ) : "+ Upload Photos"}
-          <input
-            ref={fileInputRef}
-            type="file" accept="image/*" multiple className="hidden"
-            disabled={uploading}
-            onChange={e => { if (e.target.files?.length) uploadFiles(e.target.files); }}
-          />
+          {uploading ? (<><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Uploading…</>) : "+ Upload"}
+          <input ref={fileInputRef} type="file" accept="image/*" multiple className="hidden" disabled={uploading}
+            onChange={e => { if (e.target.files?.length) uploadFiles(e.target.files); }} />
         </label>
       </div>
 
-      {photos.length === 0 ? (
-        <div
-          className="border-2 border-dashed border-white/10 rounded-2xl flex flex-col items-center justify-center py-24 gap-4 cursor-pointer hover:border-purple-500/30 transition-colors"
-          onClick={() => fileInputRef.current?.click()}
-        >
+      {/* Category filter bar */}
+      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-4 mb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={() => setSelectedCat(null)}
+            className={`px-3 py-1 rounded-lg text-xs font-medium transition-all border ${selectedCat === null ? "bg-purple-600/20 border-purple-500/40 text-purple-300" : "border-white/8 text-gray-500 hover:text-gray-300"}`}>
+            All ({photos.length})
+          </button>
+          {photos.some(p => !p.categoryId) && (
+            <button onClick={() => setSelectedCat("none")}
+              className={`px-3 py-1 rounded-lg text-xs font-medium transition-all border ${selectedCat === "none" ? "bg-purple-600/20 border-purple-500/40 text-purple-300" : "border-white/8 text-gray-500 hover:text-gray-300"}`}>
+              Uncategorized ({photos.filter(p => !p.categoryId).length})
+            </button>
+          )}
+          {categories.map((cat) => {
+            const color = getCatColor(catMap[cat.id]?.colorIdx ?? 0);
+            const count = photos.filter(p => p.categoryId === cat.id).length;
+            return editingCatId === cat.id ? (
+              <div key={cat.id} className="flex items-center gap-1">
+                <input autoFocus value={editingCatName} onChange={e => setEditingCatName(e.target.value)}
+                  onKeyDown={e => { if (e.key === "Enter") saveCatName(cat.id); if (e.key === "Escape") setEditingCatId(null); }}
+                  className="text-xs bg-white/5 border border-purple-500/40 rounded-lg px-2 py-1 text-white outline-none w-24" />
+                <button onClick={() => saveCatName(cat.id)} className="text-xs text-green-400 hover:text-green-300 px-1">✓</button>
+                <button onClick={() => setEditingCatId(null)} className="text-xs text-gray-500 hover:text-white px-1">✕</button>
+              </div>
+            ) : (
+              <div key={cat.id} className="relative group/cat flex items-center">
+                <button onClick={() => setSelectedCat(cat.id)}
+                  className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium transition-all border ${selectedCat === cat.id ? `${color.bg} ${color.border} ${color.text}` : "border-white/8 text-gray-500 hover:text-gray-300"}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${color.dot}`} />
+                  {cat.name} ({count})
+                </button>
+                <div className="absolute -top-1 -right-1 hidden group-hover/cat:flex gap-0.5 bg-[#0f1525]/90 rounded-lg p-0.5 backdrop-blur-sm z-10">
+                  <button onClick={() => { setEditingCatId(cat.id); setEditingCatName(cat.name); }} className="text-[10px] text-gray-500 hover:text-cyan-400 px-1 py-0.5 rounded transition-colors">✎</button>
+                  <button onClick={() => deleteCat(cat.id)} className="text-[10px] text-gray-500 hover:text-red-400 px-1 py-0.5 rounded transition-colors">×</button>
+                </div>
+              </div>
+            );
+          })}
+          {showAddCat ? (
+            <div className="flex items-center gap-1">
+              <input autoFocus value={newCatName} onChange={e => setNewCatName(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter") addCat(); if (e.key === "Escape") setShowAddCat(false); }}
+                placeholder="Category name…"
+                className="text-xs bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-white outline-none focus:border-purple-500 w-32 placeholder:text-gray-600" />
+              <button onClick={addCat} disabled={!newCatName.trim()} className="text-xs bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white px-2 py-1 rounded-lg transition-colors">Add</button>
+              <button onClick={() => setShowAddCat(false)} className="text-xs text-gray-600 hover:text-white px-1">✕</button>
+            </div>
+          ) : (
+            <button onClick={() => setShowAddCat(true)}
+              className="px-3 py-1 rounded-lg text-xs border border-dashed border-white/15 text-gray-600 hover:text-gray-400 hover:border-white/30 transition-all">
+              + Category
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Grid */}
+      {visiblePhotos.length === 0 ? (
+        <div className="border-2 border-dashed border-white/10 rounded-2xl flex flex-col items-center justify-center py-24 gap-4 cursor-pointer hover:border-purple-500/30 transition-colors"
+          onClick={() => fileInputRef.current?.click()}>
           <div className="text-5xl opacity-30">📷</div>
           <p className="text-gray-600 text-sm">Drop photos here, or click to upload</p>
         </div>
       ) : (
         <>
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-          {photos.map(photo => (
-            <div key={photo.id} className="group relative rounded-xl overflow-hidden border border-white/8 hover:border-white/20 transition-all bg-white/3">
-              <img
-                src={`${BASE}api/storage${photo.objectPath}`}
-                alt={photo.caption || "Photo"}
-                className="w-full aspect-square object-cover cursor-pointer hover:opacity-90 transition-opacity"
-                onClick={() => setLightbox(photo)}
-              />
-              {/* Caption */}
-              <div className="px-2 py-1.5">
-                {editingId === photo.id ? (
-                  <div className="flex gap-1">
-                    <input
-                      autoFocus
-                      value={editCaption}
-                      onChange={e => setEditCaption(e.target.value)}
-                      onKeyDown={e => { if (e.key === "Enter") saveCaption(photo.id); if (e.key === "Escape") setEditingId(null); }}
-                      className="flex-1 text-xs bg-white/5 border border-purple-500/40 rounded-lg px-2 py-1 text-white outline-none"
-                    />
-                    <button onClick={() => saveCaption(photo.id)} className="text-xs text-purple-400 hover:text-purple-300 px-1">✓</button>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            {visiblePhotos.map(photo => {
+              const catEntry = photo.categoryId ? catMap[photo.categoryId] : null;
+              const color = catEntry ? getCatColor(catEntry.colorIdx) : null;
+              return (
+                <div key={photo.id} className="group relative rounded-xl overflow-hidden border border-white/8 hover:border-white/20 transition-all bg-white/3">
+                  <img
+                    src={`${BASE}api/storage${photo.objectPath}`}
+                    alt={photo.caption || "Photo"}
+                    className="w-full aspect-square object-cover cursor-pointer hover:opacity-90 transition-opacity"
+                    onClick={() => openLightbox(photo)}
+                  />
+                  {/* Category badge */}
+                  {catEntry && color && (
+                    <div className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[10px] font-medium ${color.bg} ${color.text} border ${color.border}`}>
+                      {catEntry.name}
+                    </div>
+                  )}
+                  {/* Caption */}
+                  <div className="px-2 py-1.5">
+                    {editingId === photo.id ? (
+                      <div className="flex gap-1">
+                        <input autoFocus value={editCaption}
+                          onChange={e => setEditCaption(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === "Enter") { patchPhoto(photo.id, { caption: editCaption }); setEditingId(null); }
+                            if (e.key === "Escape") setEditingId(null);
+                          }}
+                          className="flex-1 text-xs bg-white/5 border border-purple-500/40 rounded-lg px-2 py-1 text-white outline-none" />
+                        <button onClick={() => { patchPhoto(photo.id, { caption: editCaption }); setEditingId(null); }} className="text-xs text-purple-400 hover:text-purple-300 px-1">✓</button>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-gray-600 hover:text-gray-400 cursor-text truncate transition-colors"
+                        onClick={() => { setEditingId(photo.id); setEditCaption(photo.caption); }}>
+                        {photo.caption || <span className="italic">Add caption…</span>}
+                      </p>
+                    )}
                   </div>
-                ) : (
-                  <p
-                    className="text-xs text-gray-600 hover:text-gray-400 cursor-text truncate transition-colors"
-                    onClick={() => { setEditingId(photo.id); setEditCaption(photo.caption); }}
-                  >
-                    {photo.caption || <span className="italic">Add caption…</span>}
-                  </p>
-                )}
-              </div>
-              {/* Delete */}
-              <button
-                onClick={() => deletePhoto(photo.id)}
-                className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/60 text-white/60 hover:text-white hover:bg-red-600/80 opacity-0 group-hover:opacity-100 transition-all flex items-center justify-center text-xs leading-none"
-              >×</button>
-            </div>
-          ))}
-        </div>
-        {/* Drop more strip */}
-        <div
-          className="mt-3 border border-dashed border-white/8 hover:border-purple-500/30 rounded-xl py-4 flex items-center justify-center gap-2 cursor-pointer transition-colors text-gray-600 hover:text-gray-400 text-sm"
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <span className="text-base">+</span> Drop more photos here, or click to add
-        </div>
+                  {/* Delete */}
+                  <button onClick={() => deletePhoto(photo.id)}
+                    className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/60 text-white/60 hover:text-white hover:bg-red-600/80 opacity-0 group-hover:opacity-100 transition-all flex items-center justify-center text-xs leading-none">×</button>
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-3 border border-dashed border-white/8 hover:border-purple-500/30 rounded-xl py-4 flex items-center justify-center gap-2 cursor-pointer transition-colors text-gray-600 hover:text-gray-400 text-sm"
+            onClick={() => fileInputRef.current?.click()}>
+            <span className="text-base">+</span> Drop more photos here, or click to add
+          </div>
         </>
       )}
 
-      {/* Lightbox */}
-      {lightbox && (
-        <div
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setLightbox(null)}
-        >
-          <div className="relative max-w-5xl max-h-full flex flex-col items-center gap-4" onClick={e => e.stopPropagation()}>
-            <img
-              src={`${BASE}api/storage${lightbox.objectPath}`}
-              alt={lightbox.caption || "Photo"}
-              className="max-h-[85vh] max-w-full rounded-2xl object-contain shadow-2xl"
-            />
-            {lightbox.caption && <p className="text-gray-400 text-sm italic">{lightbox.caption}</p>}
-            <div className="flex gap-3">
-              <button onClick={() => setLightbox(null)} className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-sm transition-colors">Close</button>
-              <button onClick={() => { deletePhoto(lightbox.id); }} className="px-4 py-2 bg-red-600/20 hover:bg-red-600/40 text-red-400 border border-red-500/30 rounded-xl text-sm transition-colors">Delete</button>
+      {/* ── Carousel Lightbox ── */}
+      {lbOpen && lbPhoto && (
+        <div className="fixed inset-0 z-50 bg-black/95 backdrop-blur-sm flex flex-col" onClick={() => { setLbOpen(false); setLbEditCaption(null); setLbEditCatId(null); }}>
+          {/* Top bar */}
+          <div className="flex items-center justify-between px-6 py-4 shrink-0" onClick={e => e.stopPropagation()}>
+            <p className="text-xs text-gray-600 tabular-nums">
+              {lbPos + 1} of {lbPool.length}
+              {lbQueueRef.current.length === 0 && lbPool.length > 1 && <span className="ml-2 text-purple-400/60">· cycle complete</span>}
+            </p>
+            <button onClick={() => { setLbOpen(false); setLbEditCaption(null); setLbEditCatId(null); }}
+              className="text-gray-500 hover:text-white text-2xl leading-none transition-colors">✕</button>
+          </div>
+
+          {/* Main carousel row */}
+          <div className="flex-1 flex items-center justify-center gap-4 px-4 min-h-0" onClick={e => e.stopPropagation()}>
+            {/* Left arrow */}
+            <button onClick={lbPrev} disabled={lbPos <= 0}
+              className="shrink-0 w-12 h-12 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-center text-gray-400 hover:text-white hover:border-white/30 disabled:opacity-20 transition-all text-2xl">‹</button>
+
+            {/* Photo */}
+            <div className="flex-1 flex items-center justify-center min-h-0 max-h-full">
+              <img src={`${BASE}api/storage${lbPhoto.objectPath}`} alt={lbPhoto.caption || "Photo"}
+                className="max-h-[72vh] max-w-full rounded-2xl object-contain shadow-2xl" />
+            </div>
+
+            {/* Right arrow */}
+            <button onClick={lbNext}
+              className="shrink-0 w-12 h-12 rounded-2xl border border-white/10 bg-white/5 flex items-center justify-center text-gray-400 hover:text-white hover:border-white/30 transition-all text-2xl">›</button>
+          </div>
+
+          {/* Bottom meta bar */}
+          <div className="shrink-0 px-6 py-4 flex flex-col gap-3" onClick={e => e.stopPropagation()}>
+            {/* Caption */}
+            {lbEditCaption !== null ? (
+              <div className="flex gap-2 items-center">
+                <input autoFocus value={lbEditCaption} onChange={e => setLbEditCaption(e.target.value)}
+                  onKeyDown={e => { if (e.key === "Enter") saveLbCaption(); if (e.key === "Escape") setLbEditCaption(null); }}
+                  className="flex-1 bg-white/5 border border-purple-500/40 rounded-xl px-4 py-2 text-sm text-white outline-none placeholder:text-gray-600"
+                  placeholder="Add a caption…" />
+                <button onClick={saveLbCaption} className="text-sm text-purple-400 hover:text-purple-300 px-3 py-2 rounded-xl transition-colors">Save</button>
+                <button onClick={() => setLbEditCaption(null)} className="text-sm text-gray-600 hover:text-white px-2 py-2 transition-colors">✕</button>
+              </div>
+            ) : (
+              <p className="text-sm text-gray-500 italic cursor-pointer hover:text-gray-300 transition-colors text-center"
+                onClick={() => setLbEditCaption(lbPhoto.caption)}>
+                {lbPhoto.caption || <span className="text-gray-700">Tap to add caption…</span>}
+              </p>
+            )}
+
+            {/* Category + actions row */}
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              {/* Category selector */}
+              {lbEditCatId !== null ? (
+                <div className="flex items-center gap-2">
+                  <select value={lbEditCatId ?? ""} onChange={e => setLbEditCatId(e.target.value || null)}
+                    className="bg-white/5 border border-white/10 rounded-xl px-3 py-1.5 text-xs text-white outline-none focus:border-purple-500 [color-scheme:dark]">
+                    <option value="">No category</option>
+                    {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  </select>
+                  <button onClick={saveLbCat} className="text-xs text-purple-400 hover:text-purple-300 px-2 py-1.5 rounded-lg transition-colors">Save</button>
+                  <button onClick={() => setLbEditCatId(null)} className="text-xs text-gray-600 hover:text-white px-1.5 py-1.5 transition-colors">✕</button>
+                </div>
+              ) : (
+                <button onClick={() => setLbEditCatId(lbPhoto.categoryId ?? "")}
+                  className="flex items-center gap-1.5 text-xs text-gray-600 hover:text-gray-300 border border-white/8 hover:border-white/20 px-3 py-1.5 rounded-xl transition-all">
+                  {lbPhoto.categoryId && catMap[lbPhoto.categoryId] ? (
+                    <><span className={`w-1.5 h-1.5 rounded-full ${getCatColor(catMap[lbPhoto.categoryId].colorIdx).dot}`} />{catMap[lbPhoto.categoryId].name}</>
+                  ) : "＋ Category"}
+                </button>
+              )}
+              <button onClick={() => deletePhoto(lbPhoto.id)}
+                className="text-xs text-red-500/70 hover:text-red-400 border border-red-500/20 hover:border-red-500/40 px-3 py-1.5 rounded-xl transition-all">Delete</button>
             </div>
           </div>
         </div>

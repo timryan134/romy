@@ -124,11 +124,22 @@ export const periodLogsTable = pgTable("period_logs", {
 export type PeriodLog = typeof periodLogsTable.$inferSelect;
 export type InsertPeriodLog = typeof periodLogsTable.$inferInsert;
 
+export const photoCategoriesTable = pgTable("photo_categories", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  name: text("name").notNull(),
+  createdAt: bigint("created_at", { mode: "number" }).notNull(),
+});
+
+export type PhotoCategory = typeof photoCategoriesTable.$inferSelect;
+export type InsertPhotoCategory = typeof photoCategoriesTable.$inferInsert;
+
 export const photosTable = pgTable("photos", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
   objectPath: text("object_path").notNull(),
   caption: text("caption").notNull().default(""),
+  categoryId: text("category_id"),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
 });
 
