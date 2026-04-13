@@ -4621,11 +4621,217 @@ function PhotosTab() {
   );
 }
 
+// ─── Email AI Tab ─────────────────────────────────────────────────────────────
+
+function EmailAITab() {
+  const BASE = import.meta.env.BASE_URL;
+  const SETTINGS_CODE = "pineapple";
+
+  const [topic, setTopic] = useState("");
+  const [result, setResult] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [history, setHistory] = useState<{ topic: string; text: string }[]>([]);
+
+  // Settings panel
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [codeInput, setCodeInput] = useState("");
+  const [codeError, setCodeError] = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
+  const [prompt, setPrompt] = useState("");
+  const [savedPrompt, setSavedPrompt] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState("");
+
+  useEffect(() => {
+    fetch(`${BASE}api/email-ai/settings`, { credentials: "include" })
+      .then(r => r.json())
+      .then(d => { setPrompt(d.prompt ?? ""); setSavedPrompt(d.prompt ?? ""); })
+      .catch(() => {});
+  }, [BASE]);
+
+  async function generate() {
+    if (!topic.trim()) return;
+    setGenerating(true);
+    setResult("");
+    setCopied(false);
+    try {
+      const res = await fetch(`${BASE}api/email-ai/generate`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic: topic.trim() }),
+      });
+      const data = await res.json();
+      if (data.text) {
+        setResult(data.text);
+        setHistory(prev => [{ topic: topic.trim(), text: data.text }, ...prev.slice(0, 19)]);
+      }
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function savePrompt() {
+    setSaving(true);
+    setSaveMsg("");
+    await fetch(`${BASE}api/email-ai/settings`, {
+      method: "PUT", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt }),
+    });
+    setSavedPrompt(prompt);
+    setSaving(false);
+    setSaveMsg("Saved!");
+    setTimeout(() => setSaveMsg(""), 2000);
+  }
+
+  function tryUnlock() {
+    if (codeInput.toLowerCase().trim() === SETTINGS_CODE) {
+      setUnlocked(true);
+      setCodeError(false);
+    } else {
+      setCodeError(true);
+      setCodeInput("");
+    }
+  }
+
+  function copyResult() {
+    navigator.clipboard.writeText(result);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  return (
+    <div className="max-w-2xl mx-auto">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h2 className="text-lg font-semibold text-white">Email Opener</h2>
+          <p className="text-sm text-gray-500 mt-0.5">Describe what your email is about and get the first three sentences drafted for you.</p>
+        </div>
+        <button
+          onClick={() => { setSettingsOpen(s => !s); setCodeInput(""); setCodeError(false); }}
+          className="text-xs text-gray-500 hover:text-gray-300 border border-white/10 hover:border-white/20 rounded-xl px-3 py-1.5 transition-all"
+        >⚙ Settings</button>
+      </div>
+
+      {/* Settings panel */}
+      {settingsOpen && (
+        <div className="mb-6 bg-white/3 border border-white/8 rounded-2xl p-5">
+          {!unlocked ? (
+            <div className="flex flex-col items-center gap-4 py-4">
+              <p className="text-sm text-gray-400">Enter the code word to edit settings</p>
+              <div className="flex gap-2 w-full max-w-xs">
+                <input
+                  type="password"
+                  autoFocus
+                  value={codeInput}
+                  onChange={e => { setCodeInput(e.target.value); setCodeError(false); }}
+                  onKeyDown={e => { if (e.key === "Enter") tryUnlock(); }}
+                  placeholder="Code word…"
+                  className={`flex-1 bg-white/5 border ${codeError ? "border-red-500/60" : "border-white/10"} rounded-xl px-4 py-2 text-white text-sm outline-none focus:border-purple-500/50 transition-colors`}
+                />
+                <button onClick={tryUnlock} className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-xl text-sm transition-colors">Unlock</button>
+              </div>
+              {codeError && <p className="text-xs text-red-400">Incorrect code word</p>}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <div>
+                <p className="text-xs text-gray-500 uppercase tracking-widest mb-2">AI System Prompt</p>
+                <p className="text-xs text-gray-600 mb-3">This is the instruction given to the AI. Describe the tone, style, and context of the emails you want to write.</p>
+                <textarea
+                  value={prompt}
+                  onChange={e => setPrompt(e.target.value)}
+                  rows={6}
+                  placeholder="e.g. You are helping write warm, professional emails for a small business owner. The emails should be friendly yet concise, and always lead with empathy."
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-purple-500/50 transition-colors resize-none"
+                />
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={savePrompt}
+                  disabled={saving || prompt === savedPrompt}
+                  className="px-4 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white rounded-xl text-sm transition-all"
+                >
+                  {saving ? "Saving…" : "Save"}
+                </button>
+                {saveMsg && <span className="text-xs text-green-400">{saveMsg}</span>}
+                <button onClick={() => { setUnlocked(false); setSettingsOpen(false); }} className="ml-auto text-xs text-gray-600 hover:text-gray-400 transition-colors">Lock & Close</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Generator */}
+      <div className="bg-white/3 border border-white/8 rounded-2xl p-5 mb-4">
+        <p className="text-xs text-gray-500 uppercase tracking-widest mb-3">What's your email about?</p>
+        <textarea
+          value={topic}
+          onChange={e => setTopic(e.target.value)}
+          onKeyDown={e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) generate(); }}
+          rows={3}
+          placeholder="e.g. Following up after our meeting last week about the Q3 proposal…"
+          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-purple-500/50 transition-colors resize-none mb-3"
+        />
+        <button
+          onClick={generate}
+          disabled={generating || !topic.trim()}
+          className="w-full py-2.5 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white rounded-xl text-sm font-medium transition-all flex items-center justify-center gap-2"
+        >
+          {generating ? (
+            <><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Generating…</>
+          ) : "Generate Opening"}
+        </button>
+      </div>
+
+      {/* Result */}
+      {result && (
+        <div className="bg-white/3 border border-purple-500/20 rounded-2xl p-5 mb-6">
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-xs text-purple-400/80 uppercase tracking-widest">Generated Opening</p>
+            <button
+              onClick={copyResult}
+              className="text-xs text-gray-500 hover:text-gray-300 border border-white/10 hover:border-white/20 rounded-lg px-3 py-1 transition-all"
+            >{copied ? "✓ Copied" : "Copy"}</button>
+          </div>
+          <p className="text-gray-200 text-sm leading-relaxed whitespace-pre-wrap">{result}</p>
+          <button
+            onClick={generate}
+            disabled={generating}
+            className="mt-4 text-xs text-purple-400 hover:text-purple-300 transition-colors disabled:opacity-40"
+          >↻ Regenerate</button>
+        </div>
+      )}
+
+      {/* History */}
+      {history.length > 0 && (
+        <div>
+          <p className="text-xs text-gray-600 uppercase tracking-widest mb-3">Recent</p>
+          <div className="flex flex-col gap-2">
+            {history.map((h, i) => (
+              <div
+                key={i}
+                className="bg-white/2 border border-white/6 rounded-xl px-4 py-3 cursor-pointer hover:border-white/12 transition-all"
+                onClick={() => { setTopic(h.topic); setResult(h.text); setCopied(false); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+              >
+                <p className="text-xs text-gray-500 truncate mb-1">{h.topic}</p>
+                <p className="text-sm text-gray-400 line-clamp-2 leading-snug">{h.text}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Main Home Component ──────────────────────────────────────────────────────
 
 export default function Home() {
   const { isLoading: authLoading, isAuthenticated, login, logout } = useAuth();
-  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos" | "experiences" | "meditation" | "hotthoughts" | "streaks" | "emails" | "photos">("tracker");
+  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos" | "experiences" | "meditation" | "hotthoughts" | "streaks" | "emails" | "photos" | "emailai">("tracker");
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
@@ -4816,7 +5022,7 @@ export default function Home() {
 
         {/* Tab Switcher */}
         <div className="flex gap-1 mb-8 bg-white/5 border border-white/8 rounded-2xl p-1 w-fit">
-          {(["tracker", "ideas", "stories", "videos", "experiences", "meditation", "hotthoughts", "streaks", "emails", "photos"] as const).map((t) => (
+          {(["tracker", "ideas", "stories", "videos", "experiences", "meditation", "hotthoughts", "streaks", "emails", "photos", "emailai"] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -4826,7 +5032,7 @@ export default function Home() {
                   : "text-gray-400 hover:text-white"
               }`}
             >
-              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : t === "videos" ? "🎬 Videos" : t === "experiences" ? "✨ Experiences" : t === "meditation" ? "🧘 Meditation" : t === "hotthoughts" ? "🔥 Hot Thoughts" : t === "streaks" ? "🏆 Streaks" : t === "emails" ? "📬 Emails" : "📷 Photos"}
+              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : t === "videos" ? "🎬 Videos" : t === "experiences" ? "✨ Experiences" : t === "meditation" ? "🧘 Meditation" : t === "hotthoughts" ? "🔥 Hot Thoughts" : t === "streaks" ? "🏆 Streaks" : t === "emails" ? "📬 Emails" : t === "photos" ? "📷 Photos" : "✉️ Email AI"}
             </button>
           ))}
         </div>
@@ -5197,6 +5403,7 @@ export default function Home() {
         {tab === "streaks" && <StreaksTab />}
         {tab === "emails" && <EmailsTab />}
         {tab === "photos" && <PhotosTab />}
+        {tab === "emailai" && <EmailAITab />}
       </div>
     </div>
   );
