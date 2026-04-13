@@ -4623,34 +4623,76 @@ function PhotosTab() {
 
 // ─── Email AI Tab ─────────────────────────────────────────────────────────────
 
+function shuffle<T>(arr: T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 function EmailAITab() {
   const BASE = import.meta.env.BASE_URL;
   const SETTINGS_CODE = "pineapple";
 
+  // Saved prompts from DB
+  const [savedPrompts, setSavedPrompts] = useState<string[]>([]);
+
+  // Shuffle queue: indices into savedPrompts
+  const queueRef = useRef<number[]>([]);
+
+  // Generation state
   const [result, setResult] = useState("");
   const [generating, setGenerating] = useState(false);
   const [copied, setCopied] = useState(false);
   const [genError, setGenError] = useState("");
   const [history, setHistory] = useState<string[]>([]);
 
+  // Progress indicator: how many left in current cycle
+  const [queueRemaining, setQueueRemaining] = useState(0);
+
   // Settings panel
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [codeInput, setCodeInput] = useState("");
   const [codeError, setCodeError] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
-  const [prompt, setPrompt] = useState("");
-  const [savedPrompt, setSavedPrompt] = useState("");
+  const [draftPrompts, setDraftPrompts] = useState<string[]>([]);
+  const [newPromptText, setNewPromptText] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState("");
 
   useEffect(() => {
     fetch(`${BASE}api/email-ai/settings`, { credentials: "include" })
       .then(r => r.json())
-      .then(d => { setPrompt(d.prompt ?? ""); setSavedPrompt(d.prompt ?? ""); })
+      .then(d => {
+        const p: string[] = Array.isArray(d.prompts) ? d.prompts : [];
+        setSavedPrompts(p);
+        setDraftPrompts(p);
+        resetQueue(p);
+      })
       .catch(() => {});
   }, [BASE]);
 
+  function resetQueue(prompts: string[]) {
+    const indices = prompts.map((_, i) => i);
+    queueRef.current = shuffle(indices);
+    setQueueRemaining(prompts.length);
+  }
+
+  function popFromQueue(prompts: string[]): string | null {
+    if (prompts.length === 0) return null;
+    if (queueRef.current.length === 0) {
+      queueRef.current = shuffle(prompts.map((_, i) => i));
+    }
+    const idx = queueRef.current.shift()!;
+    setQueueRemaining(queueRef.current.length);
+    return prompts[idx] ?? null;
+  }
+
   async function generate() {
+    const selectedPrompt = popFromQueue(savedPrompts);
+    if (!selectedPrompt) return;
     setGenerating(true);
     setResult("");
     setCopied(false);
@@ -4659,7 +4701,7 @@ function EmailAITab() {
       const res = await fetch(`${BASE}api/email-ai/generate`, {
         method: "POST", credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ selectedPrompt }),
       });
       const data = await res.json();
       if (data.text) {
@@ -4675,18 +4717,34 @@ function EmailAITab() {
     }
   }
 
-  async function savePrompt() {
+  async function savePrompts(prompts: string[]) {
     setSaving(true);
     setSaveMsg("");
     await fetch(`${BASE}api/email-ai/settings`, {
       method: "PUT", credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt }),
+      body: JSON.stringify({ prompts }),
     });
-    setSavedPrompt(prompt);
+    setSavedPrompts(prompts);
+    resetQueue(prompts);
     setSaving(false);
     setSaveMsg("Saved!");
     setTimeout(() => setSaveMsg(""), 2000);
+  }
+
+  function addPrompt() {
+    const trimmed = newPromptText.trim();
+    if (!trimmed) return;
+    setDraftPrompts(prev => [...prev, trimmed]);
+    setNewPromptText("");
+  }
+
+  function removePrompt(i: number) {
+    setDraftPrompts(prev => prev.filter((_, idx) => idx !== i));
+  }
+
+  function updateDraftPrompt(i: number, val: string) {
+    setDraftPrompts(prev => prev.map((p, idx) => idx === i ? val : p));
   }
 
   function tryUnlock() {
@@ -4705,7 +4763,8 @@ function EmailAITab() {
     setTimeout(() => setCopied(false), 2000);
   }
 
-  const hasPrompt = savedPrompt.trim().length > 0;
+  const hasPrompts = savedPrompts.length > 0;
+  const cycleComplete = hasPrompts && queueRemaining === 0;
 
   return (
     <div className="max-w-2xl mx-auto">
@@ -4713,7 +4772,7 @@ function EmailAITab() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h2 className="text-lg font-semibold text-white">Email Opener</h2>
-          <p className="text-sm text-gray-500 mt-0.5">Hit Generate to get the first three sentences of your email, drafted by AI.</p>
+          <p className="text-sm text-gray-500 mt-0.5">Picks a prompt at random each time — cycles through all before repeating.</p>
         </div>
         <button
           onClick={() => { setSettingsOpen(s => !s); setCodeInput(""); setCodeError(false); }}
@@ -4744,20 +4803,51 @@ function EmailAITab() {
           ) : (
             <div className="flex flex-col gap-4">
               <div>
-                <p className="text-xs text-gray-500 uppercase tracking-widest mb-2">Email Prompt</p>
-                <p className="text-xs text-gray-600 mb-3">Describe the email you want to write — the AI will use this to generate the opening every time you hit Generate.</p>
-                <textarea
-                  value={prompt}
-                  onChange={e => setPrompt(e.target.value)}
-                  rows={6}
-                  placeholder="e.g. Write the opening of a warm, professional follow-up email to a client after our discovery call. The tone should be confident but approachable."
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm outline-none focus:border-purple-500/50 transition-colors resize-none"
-                />
+                <p className="text-xs text-gray-500 uppercase tracking-widest mb-1">Email Prompts</p>
+                <p className="text-xs text-gray-600 mb-4">Each prompt describes a different kind of email opening. Generate picks one at random each time, cycling through all before repeating.</p>
+
+                {/* Existing prompts */}
+                <div className="flex flex-col gap-2 mb-3">
+                  {draftPrompts.map((p, i) => (
+                    <div key={i} className="flex gap-2 items-start">
+                      <textarea
+                        value={p}
+                        onChange={e => updateDraftPrompt(i, e.target.value)}
+                        rows={3}
+                        className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-white text-sm outline-none focus:border-purple-500/50 transition-colors resize-none"
+                      />
+                      <button
+                        onClick={() => removePrompt(i)}
+                        className="mt-1 text-gray-600 hover:text-red-400 transition-colors text-lg leading-none px-1"
+                        title="Remove"
+                      >×</button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Add new prompt */}
+                <div className="flex gap-2 items-start">
+                  <textarea
+                    value={newPromptText}
+                    onChange={e => setNewPromptText(e.target.value)}
+                    onKeyDown={e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) addPrompt(); }}
+                    rows={3}
+                    placeholder="Add a new prompt… (e.g. Write the opening of an email describing someone attractive I saw today)"
+                    className="flex-1 bg-white/5 border border-white/10 border-dashed rounded-xl px-3 py-2 text-white text-sm outline-none focus:border-purple-500/50 transition-colors resize-none placeholder:text-gray-700"
+                  />
+                  <button
+                    onClick={addPrompt}
+                    disabled={!newPromptText.trim()}
+                    className="mt-1 text-gray-500 hover:text-purple-400 disabled:opacity-30 transition-colors text-xl leading-none px-1"
+                    title="Add prompt"
+                  >+</button>
+                </div>
               </div>
+
               <div className="flex items-center gap-3">
                 <button
-                  onClick={savePrompt}
-                  disabled={saving || prompt === savedPrompt}
+                  onClick={() => savePrompts(draftPrompts)}
+                  disabled={saving}
                   className="px-4 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white rounded-xl text-sm transition-all"
                 >
                   {saving ? "Saving…" : "Save"}
@@ -4770,17 +4860,37 @@ function EmailAITab() {
         </div>
       )}
 
-      {/* No prompt warning */}
-      {!hasPrompt && !settingsOpen && (
+      {/* No prompts warning */}
+      {!hasPrompts && !settingsOpen && (
         <div className="mb-5 bg-amber-500/8 border border-amber-500/20 rounded-2xl px-5 py-4 text-sm text-amber-400/80">
-          No prompt set yet — open <button onClick={() => setSettingsOpen(true)} className="underline hover:text-amber-300 transition-colors">Settings</button> to add one before generating.
+          No prompts added yet — open <button onClick={() => setSettingsOpen(true)} className="underline hover:text-amber-300 transition-colors">Settings</button> to add some.
+        </div>
+      )}
+
+      {/* Cycle complete notice */}
+      {cycleComplete && !settingsOpen && (
+        <div className="mb-5 bg-purple-500/8 border border-purple-500/20 rounded-2xl px-5 py-3 text-sm text-purple-400/80">
+          All {savedPrompts.length} prompts used — next generate starts a new cycle.
+        </div>
+      )}
+
+      {/* Queue progress */}
+      {hasPrompts && !cycleComplete && (
+        <div className="mb-4 flex items-center gap-2">
+          <div className="flex-1 h-1 bg-white/6 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-purple-500/50 rounded-full transition-all duration-500"
+              style={{ width: `${((savedPrompts.length - queueRemaining) / savedPrompts.length) * 100}%` }}
+            />
+          </div>
+          <span className="text-xs text-gray-600">{savedPrompts.length - queueRemaining}/{savedPrompts.length}</span>
         </div>
       )}
 
       {/* Generate button */}
       <button
         onClick={generate}
-        disabled={generating || !hasPrompt}
+        disabled={generating || !hasPrompts}
         className="w-full py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white rounded-2xl text-sm font-medium transition-all flex items-center justify-center gap-2 mb-5"
       >
         {generating ? (

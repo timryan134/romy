@@ -224,5 +224,6 @@ export const emailAiSettingsTable = pgTable("email_ai_settings", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
   prompt: text("prompt").notNull().default(""),
+  prompts: text("prompts").notNull().default("[]"),
   updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
 });
