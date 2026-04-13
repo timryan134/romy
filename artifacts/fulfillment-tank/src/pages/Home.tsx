@@ -622,16 +622,34 @@ function WorthPicker({ value, onChange }: { value: number | null; onChange: (v: 
   );
 }
 
+function shuffle<T>(arr: T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // top-level view toggle
-  const [view, setView] = useState<"history" | "ideas">("history");
+  // top-level view toggle — default to ideas list
+  const [view, setView] = useState<"history" | "ideas">("ideas");
 
   // filter: null = All, "none" = Uncategorized, else categoryId
   const [selectedCat, setSelectedCat] = useState<string | null>(null);
+
+  // list vs browse mode inside the ideas view
+  const [browseMode, setBrowseMode] = useState(false);
+  const [browseStack, setBrowseStack] = useState<number[]>([]);
+  const [browsePos, setBrowsePos] = useState(-1);
+  const browseQueueRef = useRef<number[]>([]);
+
+  // add idea modal
+  const [showAddModal, setShowAddModal] = useState(false);
 
   // add idea form
   const [title, setTitle] = useState("");
@@ -710,6 +728,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
     setDetails("");
     setNewCatId("");
     setNewWorth(null);
+    setShowAddModal(false);
   };
 
   const startEdit = (idea: Idea) => {
@@ -777,6 +796,41 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
 
   const catMap = Object.fromEntries(categories.map((c, i) => [c.id, { ...c, colorIdx: i }]));
 
+  // ── Browse (carousel) logic ─────────────────────────────────────────────────
+
+  // Reset queue whenever the filtered pool or mode changes
+  useEffect(() => {
+    if (browseMode) {
+      browseQueueRef.current = shuffle(visibleIdeas.map((_, i) => i));
+      setBrowseStack([]);
+      setBrowsePos(-1);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [browseMode, selectedCat, ideas.length]);
+
+  function browseRight() {
+    // If we haven't reached the end of already-visited history, just advance
+    if (browsePos < browseStack.length - 1) {
+      setBrowsePos(p => p + 1);
+      return;
+    }
+    // Refill queue if exhausted
+    if (browseQueueRef.current.length === 0) {
+      browseQueueRef.current = shuffle(visibleIdeas.map((_, i) => i));
+    }
+    const idx = browseQueueRef.current.shift()!;
+    setBrowseStack(prev => [...prev, idx]);
+    setBrowsePos(prev => prev + 1);
+  }
+
+  function browseLeft() {
+    if (browsePos > 0) setBrowsePos(p => p - 1);
+  }
+
+  const browseIdea = browsePos >= 0 && browsePos < browseStack.length
+    ? (visibleIdeas[browseStack[browsePos]] ?? null)
+    : null;
+
   if (loading) {
     return <div className="text-center py-20 text-gray-500 text-sm">Loading…</div>;
   }
@@ -784,27 +838,34 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
   return (
     <div>
       {/* ── View Toggle ── */}
-      <div className="flex gap-1 bg-white/3 border border-white/8 rounded-2xl p-1 mb-4">
+      <div className="flex gap-2 mb-4 items-center">
+        <div className="flex gap-1 bg-white/3 border border-white/8 rounded-2xl p-1 flex-1">
+          <button
+            onClick={() => setView("history")}
+            className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
+              view === "history"
+                ? "bg-[#1e2740] text-white shadow-sm border border-white/10"
+                : "text-gray-500 hover:text-gray-300"
+            }`}
+          >
+            History
+          </button>
+          <button
+            onClick={() => setView("ideas")}
+            className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
+              view === "ideas"
+                ? "bg-[#1e2740] text-white shadow-sm border border-white/10"
+                : "text-gray-500 hover:text-gray-300"
+            }`}
+          >
+            All Ideas
+          </button>
+        </div>
         <button
-          onClick={() => setView("history")}
-          className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
-            view === "history"
-              ? "bg-[#1e2740] text-white shadow-sm border border-white/10"
-              : "text-gray-500 hover:text-gray-300"
-          }`}
-        >
-          Idea History
-        </button>
-        <button
-          onClick={() => setView("ideas")}
-          className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
-            view === "ideas"
-              ? "bg-[#1e2740] text-white shadow-sm border border-white/10"
-              : "text-gray-500 hover:text-gray-300"
-          }`}
-        >
-          All Ideas
-        </button>
+          onClick={() => setShowAddModal(true)}
+          className="w-10 h-10 flex items-center justify-center bg-purple-600 hover:bg-purple-500 text-white rounded-2xl text-xl font-light transition-all shrink-0"
+          title="Add idea"
+        >+</button>
       </div>
 
       {/* ── HISTORY VIEW ── */}
@@ -995,52 +1056,99 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
         </div>
       </div>
 
-      {/* ── Add Idea Form ── */}
-      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6 mb-4">
-        <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">Add New Idea</p>
-        <div className="flex flex-col gap-3">
-          <input
-            type="text"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && addIdea()}
-            placeholder="Idea title..."
-            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
-          />
-          <textarea
-            value={details}
-            onChange={(e) => setDetails(e.target.value)}
-            placeholder="Details or description (optional)..."
-            rows={2}
-            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white resize-none focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
-          />
-          {categories.length > 0 && (
-            <select
-              value={newCatId}
-              onChange={(e) => setNewCatId(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors [color-scheme:dark]"
-            >
-              <option value="">No category</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-          )}
-          <div>
-            <p className="text-xs text-gray-600 mb-1.5">Worth (optional)</p>
-            <WorthPicker value={newWorth} onChange={setNewWorth} />
-          </div>
-          <button
-            onClick={addIdea}
-            disabled={!title.trim()}
-            className="self-start px-5 py-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-medium transition-colors"
-          >
-            Add to Bank
-          </button>
-        </div>
+      {/* ── List / Browse toggle ── */}
+      <div className="flex gap-1 bg-white/3 border border-white/8 rounded-2xl p-1 mb-4">
+        <button
+          onClick={() => setBrowseMode(false)}
+          className={`flex-1 py-1.5 rounded-xl text-xs font-medium transition-all ${!browseMode ? "bg-[#1e2740] text-white border border-white/10 shadow-sm" : "text-gray-500 hover:text-gray-300"}`}
+        >List</button>
+        <button
+          onClick={() => setBrowseMode(true)}
+          className={`flex-1 py-1.5 rounded-xl text-xs font-medium transition-all ${browseMode ? "bg-[#1e2740] text-white border border-white/10 shadow-sm" : "text-gray-500 hover:text-gray-300"}`}
+        >Browse</button>
       </div>
 
-      {/* ── Ideas List ── */}
+      {/* ── BROWSE MODE (carousel) ── */}
+      {browseMode && (
+        <div className="flex flex-col items-center py-4">
+          {visibleIdeas.length === 0 ? (
+            <p className="text-gray-500 text-sm">No ideas to browse.</p>
+          ) : (
+            <>
+              {/* Progress */}
+              <p className="text-xs text-gray-600 mb-6 tabular-nums">
+                {browsePos + 1} of {visibleIdeas.length}
+                {browseQueueRef.current.length === 0 && browsePos >= 0 && (
+                  <span className="ml-2 text-purple-400/70">· cycle complete</span>
+                )}
+              </p>
+
+              <div className="flex items-center gap-4 w-full">
+                {/* Left arrow */}
+                <button
+                  onClick={browseLeft}
+                  disabled={browsePos <= 0}
+                  className="shrink-0 w-11 h-11 rounded-2xl border border-white/10 bg-white/3 flex items-center justify-center text-gray-400 hover:text-white hover:border-white/25 disabled:opacity-20 transition-all text-lg"
+                >‹</button>
+
+                {/* Card */}
+                <div className="flex-1 min-h-[220px] bg-[#13182a] border border-white/10 rounded-3xl p-6 flex flex-col">
+                  {browseIdea ? (() => {
+                    const catEntry = browseIdea.categoryId ? catMap[browseIdea.categoryId] : null;
+                    const color = catEntry ? getCatColor(catEntry.colorIdx) : null;
+                    const wl = getWorthLevel(browseIdea.worth);
+                    return (
+                      <>
+                        <div className="flex items-start justify-between gap-3 mb-3">
+                          <p className="text-white text-lg font-semibold leading-snug flex-1">{browseIdea.title}</p>
+                          {wl && (
+                            <span className={`text-2xl font-bold tabular-nums shrink-0 ${wl.color}`}>{wl.label}</span>
+                          )}
+                        </div>
+                        {browseIdea.details && (
+                          <p className="text-gray-400 text-sm leading-relaxed mb-4">{browseIdea.details}</p>
+                        )}
+                        <div className="mt-auto flex flex-wrap gap-2 items-center">
+                          {catEntry && color && (
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs border ${color.bg} ${color.border} ${color.text}`}>
+                              <span className={`w-1.5 h-1.5 rounded-full ${color.dot}`} />
+                              {catEntry.name}
+                            </span>
+                          )}
+                          {wl && (
+                            <span className={`text-xs ${wl.color} opacity-70`}>{wl.short}</span>
+                          )}
+                          {browseIdea.usedAt && (
+                            <span className="text-xs text-amber-400/70">✓ Used {daysAgo(browseIdea.usedAt)}</span>
+                          )}
+                          <button
+                            onClick={() => markUsed(browseIdea)}
+                            className="ml-auto text-xs text-gray-600 hover:text-amber-400 transition-colors"
+                          >{browseIdea.usedAt ? "↻ Mark used" : "✓ Mark used"}</button>
+                        </div>
+                      </>
+                    );
+                  })() : (
+                    <div className="flex-1 flex flex-col items-center justify-center text-center">
+                      <p className="text-3xl mb-3">👈</p>
+                      <p className="text-gray-500 text-sm">Hit → to reveal your first idea</p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Right arrow */}
+                <button
+                  onClick={browseRight}
+                  className="shrink-0 w-11 h-11 rounded-2xl border border-white/10 bg-white/3 flex items-center justify-center text-gray-400 hover:text-white hover:border-white/25 transition-all text-lg"
+                >›</button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ── LIST MODE ── */}
+      {!browseMode && (
       <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
         <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">
           {selectedCat === null
@@ -1056,7 +1164,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
           <div className="text-center py-12">
             <p className="text-4xl mb-3">💡</p>
             <p className="text-gray-500 text-sm">No ideas here yet.</p>
-            <p className="text-gray-600 text-xs mt-1">Add one above.</p>
+            <p className="text-gray-600 text-xs mt-1">Hit + to add one.</p>
           </div>
         ) : (
           <div className="flex flex-col gap-3">
@@ -1150,6 +1258,63 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
           </div>
         )}
       </div>
+      )}
+
+      {/* ── Add Idea Modal ── */}
+      {showAddModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm"
+          onClick={(e) => e.target === e.currentTarget && setShowAddModal(false)}
+        >
+          <div className="w-full max-w-lg bg-[#0f1525] border border-white/10 rounded-t-3xl p-6 pb-10 shadow-2xl">
+            <div className="flex items-center justify-between mb-5">
+              <p className="text-sm font-semibold text-white">New Idea</p>
+              <button onClick={() => setShowAddModal(false)} className="text-gray-600 hover:text-white text-lg leading-none transition-colors">✕</button>
+            </div>
+            <div className="flex flex-col gap-3">
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addIdea()}
+                placeholder="Idea title..."
+                autoFocus
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+              />
+              <textarea
+                value={details}
+                onChange={(e) => setDetails(e.target.value)}
+                placeholder="Details or description (optional)..."
+                rows={2}
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white resize-none focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+              />
+              {categories.length > 0 && (
+                <select
+                  value={newCatId}
+                  onChange={(e) => setNewCatId(e.target.value)}
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-purple-500 transition-colors [color-scheme:dark]"
+                >
+                  <option value="">No category</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              )}
+              <div>
+                <p className="text-xs text-gray-600 mb-1.5">Worth (optional)</p>
+                <WorthPicker value={newWorth} onChange={setNewWorth} />
+              </div>
+              <button
+                onClick={addIdea}
+                disabled={!title.trim()}
+                className="w-full py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-semibold transition-colors mt-1"
+              >
+                Add to Bank
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       </div>
       )}
@@ -4687,15 +4852,6 @@ function PhotosTab() {
 }
 
 // ─── Email AI Tab ─────────────────────────────────────────────────────────────
-
-function shuffle<T>(arr: T[]): T[] {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
 
 function EmailAITab() {
   const BASE = import.meta.env.BASE_URL;
