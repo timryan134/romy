@@ -2625,7 +2625,7 @@ function MeditationTab() {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // ── content stage state ───────────────────────────────────────────────────
-  type ContentItem = { type: "hotthought" | "story" | "video"; item: any };
+  type ContentItem = { type: "hotthought" | "story" | "video" | "photo"; item: any };
   const [contentPool, setContentPool] = useState<ContentItem[]>([]);
   const [currentContent, setCurrentContent] = useState<ContentItem | null>(null);
   const [contentHistory, setContentHistory] = useState<ContentItem[]>([]);
@@ -2735,9 +2735,11 @@ function MeditationTab() {
         fetch(`${BASE}api/links`, { credentials: "include" }),
       ]);
       const pool: ContentItem[] = [];
+      const phRes = await fetch(`${BASE}api/photos`, { credentials: "include" });
       if (htRes.ok) { const { thoughts } = await htRes.json(); pool.push(...thoughts.map((t: any) => ({ type: "hotthought" as const, item: t }))); }
       if (stRes.ok) { const { stories } = await stRes.json(); pool.push(...stories.map((s: any) => ({ type: "story" as const, item: s }))); }
       if (vdRes.ok) { const { links } = await vdRes.json(); pool.push(...links.map((v: any) => ({ type: "video" as const, item: v }))); }
+      if (phRes.ok) { const { photos } = await phRes.json(); pool.push(...photos.map((p: any) => ({ type: "photo" as const, item: p }))); }
       setContentPool(pool);
     }
     pickedForStageRef.current = null;
@@ -3056,6 +3058,20 @@ function MeditationTab() {
                               </div>
                             )}
 
+                            {/* ── Photo ── */}
+                            {currentContent.type === "photo" && (
+                              <div className="flex flex-col items-center gap-4">
+                                <img
+                                  src={`${BASE}api/storage${currentContent.item.objectPath}`}
+                                  alt={currentContent.item.caption || "Photo"}
+                                  className="max-w-full max-h-[55vh] rounded-2xl object-contain border border-white/10 shadow-xl"
+                                />
+                                {currentContent.item.caption && (
+                                  <p className="text-sm text-gray-400 italic text-center">{currentContent.item.caption}</p>
+                                )}
+                              </div>
+                            )}
+
                             {/* ── Video — exact same as Videos reader view ── */}
                             {currentContent.type === "video" && (
                               <div>
@@ -3201,8 +3217,8 @@ function MeditationTab() {
                   <div className="bg-white/3 border border-white/8 rounded-xl p-4">
                     <p className="text-[10px] text-gray-500 uppercase tracking-widest mb-3">Draw randomly from:</p>
                     <div className="flex flex-wrap gap-3">
-                      {(["hotthought", "story", "video"] as const).map((ct) => {
-                        const labels: Record<string, string> = { hotthought: "🔥 Hot Thoughts", story: "📖 Stories", video: "🎬 Videos" };
+                      {(["hotthought", "story", "video", "photo"] as const).map((ct) => {
+                        const labels: Record<string, string> = { hotthought: "🔥 Hot Thoughts", story: "📖 Stories", video: "🎬 Videos", photo: "📷 Photos" };
                         const checked = fContentTypes.includes(ct);
                         return (
                           <label key={ct} className="flex items-center gap-2 cursor-pointer group">
@@ -3288,7 +3304,7 @@ function MeditationTab() {
                     <p className="text-sm text-gray-200 leading-snug">{s.prompt}</p>
                     {s.stageType === "content" && (() => {
                       const types: string[] = (() => { try { return JSON.parse(s.contentTypes ?? "[]"); } catch { return []; } })();
-                      const labels: Record<string, string> = { hotthought: "Hot Thoughts", story: "Stories", video: "Videos" };
+                      const labels: Record<string, string> = { hotthought: "Hot Thoughts", story: "Stories", video: "Videos", photo: "Photos" };
                       return <p className="text-[10px] text-purple-400/60 mt-1">✦ Content · {types.map((t) => labels[t] ?? t).join(", ") || "none selected"}</p>;
                     })()}
                   </div>
@@ -4380,11 +4396,173 @@ function StreaksTab() {
   );
 }
 
+// ─── Photos Tab ───────────────────────────────────────────────────────────────
+
+function PhotosTab() {
+  const BASE = import.meta.env.BASE_URL;
+  type PhotoRow = { id: string; objectPath: string; caption: string; createdAt: number };
+
+  const [photos, setPhotos] = useState<PhotoRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editCaption, setEditCaption] = useState("");
+  const [lightbox, setLightbox] = useState<PhotoRow | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(async () => {
+    const res = await fetch(`${BASE}api/photos`, { credentials: "include" });
+    if (res.ok) { const { photos: p } = await res.json(); setPhotos(p); }
+    setLoading(false);
+  }, [BASE]);
+
+  useEffect(() => { load(); }, [load]);
+
+  async function uploadFiles(files: FileList) {
+    const allowed = Array.from(files).filter(f => f.type.startsWith("image/"));
+    if (!allowed.length) return;
+    setUploading(true);
+    for (const file of allowed) {
+      try {
+        const metaRes = await fetch(`${BASE}api/storage/uploads/request-url`, {
+          method: "POST", credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
+        });
+        if (!metaRes.ok) continue;
+        const { uploadURL, objectPath } = await metaRes.json();
+        const putRes = await fetch(uploadURL, { method: "PUT", body: file, headers: { "Content-Type": file.type } });
+        if (!putRes.ok) continue;
+        const id = generateId();
+        const res = await fetch(`${BASE}api/photos`, {
+          method: "POST", credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id, objectPath, caption: "", createdAt: Date.now() }),
+        });
+        if (res.ok) { const p = await res.json(); setPhotos(prev => [p, ...prev]); }
+      } catch { /* silent */ }
+    }
+    setUploading(false);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  async function saveCaption(id: string) {
+    await fetch(`${BASE}api/photos/${id}`, {
+      method: "PATCH", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ caption: editCaption }),
+    });
+    setPhotos(prev => prev.map(p => p.id === id ? { ...p, caption: editCaption } : p));
+    setEditingId(null);
+  }
+
+  async function deletePhoto(id: string) {
+    await fetch(`${BASE}api/photos/${id}`, { method: "DELETE", credentials: "include" });
+    setPhotos(prev => prev.filter(p => p.id !== id));
+    if (lightbox?.id === id) setLightbox(null);
+  }
+
+  if (loading) return <div className="text-gray-600 text-sm py-16 text-center">Loading…</div>;
+
+  return (
+    <div>
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <p className="text-sm text-gray-500 leading-relaxed max-w-md">
+          Upload photos here — they'll be available as content in meditation sessions when you enable <span className="text-purple-400">📷 Photos</span> on a content stage.
+        </p>
+        <label className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium cursor-pointer transition-all shrink-0 ${uploading ? "bg-white/5 text-gray-500 cursor-wait" : "bg-purple-600 hover:bg-purple-500 text-white"}`}>
+          {uploading ? (
+            <><span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Uploading…</>
+          ) : "+ Upload Photos"}
+          <input
+            ref={fileInputRef}
+            type="file" accept="image/*" multiple className="hidden"
+            disabled={uploading}
+            onChange={e => { if (e.target.files?.length) uploadFiles(e.target.files); }}
+          />
+        </label>
+      </div>
+
+      {photos.length === 0 ? (
+        <div
+          className="border-2 border-dashed border-white/10 rounded-2xl flex flex-col items-center justify-center py-24 gap-4 cursor-pointer hover:border-purple-500/30 transition-colors"
+          onClick={() => fileInputRef.current?.click()}
+        >
+          <div className="text-5xl opacity-30">📷</div>
+          <p className="text-gray-600 text-sm">Click to upload your first photo</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+          {photos.map(photo => (
+            <div key={photo.id} className="group relative rounded-xl overflow-hidden border border-white/8 hover:border-white/20 transition-all bg-white/3">
+              <img
+                src={`${BASE}api/storage${photo.objectPath}`}
+                alt={photo.caption || "Photo"}
+                className="w-full aspect-square object-cover cursor-pointer hover:opacity-90 transition-opacity"
+                onClick={() => setLightbox(photo)}
+              />
+              {/* Caption */}
+              <div className="px-2 py-1.5">
+                {editingId === photo.id ? (
+                  <div className="flex gap-1">
+                    <input
+                      autoFocus
+                      value={editCaption}
+                      onChange={e => setEditCaption(e.target.value)}
+                      onKeyDown={e => { if (e.key === "Enter") saveCaption(photo.id); if (e.key === "Escape") setEditingId(null); }}
+                      className="flex-1 text-xs bg-white/5 border border-purple-500/40 rounded-lg px-2 py-1 text-white outline-none"
+                    />
+                    <button onClick={() => saveCaption(photo.id)} className="text-xs text-purple-400 hover:text-purple-300 px-1">✓</button>
+                  </div>
+                ) : (
+                  <p
+                    className="text-xs text-gray-600 hover:text-gray-400 cursor-text truncate transition-colors"
+                    onClick={() => { setEditingId(photo.id); setEditCaption(photo.caption); }}
+                  >
+                    {photo.caption || <span className="italic">Add caption…</span>}
+                  </p>
+                )}
+              </div>
+              {/* Delete */}
+              <button
+                onClick={() => deletePhoto(photo.id)}
+                className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/60 text-white/60 hover:text-white hover:bg-red-600/80 opacity-0 group-hover:opacity-100 transition-all flex items-center justify-center text-xs leading-none"
+              >×</button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Lightbox */}
+      {lightbox && (
+        <div
+          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setLightbox(null)}
+        >
+          <div className="relative max-w-5xl max-h-full flex flex-col items-center gap-4" onClick={e => e.stopPropagation()}>
+            <img
+              src={`${BASE}api/storage${lightbox.objectPath}`}
+              alt={lightbox.caption || "Photo"}
+              className="max-h-[85vh] max-w-full rounded-2xl object-contain shadow-2xl"
+            />
+            {lightbox.caption && <p className="text-gray-400 text-sm italic">{lightbox.caption}</p>}
+            <div className="flex gap-3">
+              <button onClick={() => setLightbox(null)} className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-sm transition-colors">Close</button>
+              <button onClick={() => { deletePhoto(lightbox.id); }} className="px-4 py-2 bg-red-600/20 hover:bg-red-600/40 text-red-400 border border-red-500/30 rounded-xl text-sm transition-colors">Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Main Home Component ──────────────────────────────────────────────────────
 
 export default function Home() {
   const { isLoading: authLoading, isAuthenticated, login, logout } = useAuth();
-  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos" | "experiences" | "meditation" | "hotthoughts" | "streaks" | "emails">("tracker");
+  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos" | "experiences" | "meditation" | "hotthoughts" | "streaks" | "emails" | "photos">("tracker");
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
@@ -4575,7 +4753,7 @@ export default function Home() {
 
         {/* Tab Switcher */}
         <div className="flex gap-1 mb-8 bg-white/5 border border-white/8 rounded-2xl p-1 w-fit">
-          {(["tracker", "ideas", "stories", "videos", "experiences", "meditation", "hotthoughts", "streaks", "emails"] as const).map((t) => (
+          {(["tracker", "ideas", "stories", "videos", "experiences", "meditation", "hotthoughts", "streaks", "emails", "photos"] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
@@ -4585,7 +4763,7 @@ export default function Home() {
                   : "text-gray-400 hover:text-white"
               }`}
             >
-              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : t === "videos" ? "🎬 Videos" : t === "experiences" ? "✨ Experiences" : t === "meditation" ? "🧘 Meditation" : t === "hotthoughts" ? "🔥 Hot Thoughts" : t === "streaks" ? "🏆 Streaks" : "📬 Emails"}
+              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : t === "videos" ? "🎬 Videos" : t === "experiences" ? "✨ Experiences" : t === "meditation" ? "🧘 Meditation" : t === "hotthoughts" ? "🔥 Hot Thoughts" : t === "streaks" ? "🏆 Streaks" : t === "emails" ? "📬 Emails" : "📷 Photos"}
             </button>
           ))}
         </div>
@@ -4955,6 +5133,7 @@ export default function Home() {
         {tab === "hotthoughts" && <HotThoughtsTab />}
         {tab === "streaks" && <StreaksTab />}
         {tab === "emails" && <EmailsTab />}
+        {tab === "photos" && <PhotosTab />}
       </div>
     </div>
   );

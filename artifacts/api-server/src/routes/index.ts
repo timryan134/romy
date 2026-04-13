@@ -18,6 +18,7 @@ import habitsRouter from "./habits";
 import emailRecipientsRouter from "./emailRecipients";
 import emailScheduleRouter from "./emailSchedule";
 import meditationSoundsRouter from "./meditationSounds";
+import photosRouter from "./photos";
 
 const router: IRouter = Router();
 
@@ -40,5 +41,6 @@ router.use(habitsRouter);
 router.use(emailRecipientsRouter);
 router.use(emailScheduleRouter);
 router.use(meditationSoundsRouter);
+router.use(photosRouter);
 
 export default router;
