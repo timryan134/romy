@@ -2630,7 +2630,8 @@ function MeditationTab() {
   const [currentContent, setCurrentContent] = useState<ContentItem | null>(null);
   const [contentHistory, setContentHistory] = useState<ContentItem[]>([]);
   const pickedForStageRef = useRef<string | null>(null);
-  const shownContentIdsRef = useRef<Set<string>>(new Set());
+  const shuffleQueueRef = useRef<ContentItem[]>([]);
+  const shuffleQueueTypesRef = useRef<string>("");
   const contentVideoRef = useRef<HTMLVideoElement>(null);
 
   const load = useCallback(async () => {
@@ -2743,7 +2744,8 @@ function MeditationTab() {
       setContentPool(pool);
     }
     pickedForStageRef.current = null;
-    shownContentIdsRef.current.clear();
+    shuffleQueueRef.current = [];
+    shuffleQueueTypesRef.current = "";
     setCurrentContent(null);
     setContentHistory([]);
     setStageIdx(0);
@@ -2757,27 +2759,45 @@ function MeditationTab() {
     setStatus("idle");
     if (intervalRef.current) clearInterval(intervalRef.current);
     pickedForStageRef.current = null;
-    shownContentIdsRef.current.clear();
+    shuffleQueueRef.current = [];
+    shuffleQueueTypesRef.current = "";
     setCurrentContent(null);
     setContentHistory([]);
   }
 
   // ── content pool logic ────────────────────────────────────────────────────
+  function shuffle<T>(arr: T[]): T[] {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
   function pickForStage(stage: MeditationStage, pool: ContentItem[], exclude?: ContentItem | null) {
     const types: string[] = (() => { try { return JSON.parse(stage.contentTypes ?? "[]"); } catch { return []; } })();
+    const typesKey = [...types].sort().join(",");
     const filtered = pool.filter((c) => types.includes(c.type));
     if (filtered.length === 0) { setCurrentContent(null); return; }
-    const key = (c: ContentItem) => `${c.type}:${c.item.id}`;
-    // filter out already-shown items; if all exhausted, reset and start again
-    let unseen = filtered.filter((c) => !shownContentIdsRef.current.has(key(c)));
-    if (unseen.length === 0) { shownContentIdsRef.current.clear(); unseen = filtered; }
-    // also exclude the currently-showing item if more than one unseen option exists
-    let candidates = unseen;
-    if (exclude && unseen.length > 1) {
-      candidates = unseen.filter((c) => key(c) !== key(exclude));
+
+    // If the content types changed (different stage), reset the queue
+    if (shuffleQueueTypesRef.current !== typesKey) {
+      shuffleQueueRef.current = [];
+      shuffleQueueTypesRef.current = typesKey;
     }
-    const picked = candidates[Math.floor(Math.random() * candidates.length)];
-    shownContentIdsRef.current.add(key(picked));
+
+    // If the queue is empty, fill it with a fresh shuffle of all filtered items
+    if (shuffleQueueRef.current.length === 0) {
+      let fresh = shuffle(filtered);
+      // If the last item shown is the same as what would be first in the new cycle, swap it back
+      if (exclude && fresh.length > 1 && fresh[0].item.id === exclude.item.id && fresh[0].type === exclude.type) {
+        [fresh[0], fresh[1]] = [fresh[1], fresh[0]];
+      }
+      shuffleQueueRef.current = fresh;
+    }
+
+    const picked = shuffleQueueRef.current.shift()!;
     setCurrentContent(picked);
   }
 
@@ -4527,6 +4547,7 @@ function PhotosTab() {
           <p className="text-gray-600 text-sm">Drop photos here, or click to upload</p>
         </div>
       ) : (
+        <>
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
           {photos.map(photo => (
             <div key={photo.id} className="group relative rounded-xl overflow-hidden border border-white/8 hover:border-white/20 transition-all bg-white/3">
@@ -4573,6 +4594,7 @@ function PhotosTab() {
         >
           <span className="text-base">+</span> Drop more photos here, or click to add
         </div>
+        </>
       )}
 
       {/* Lightbox */}
