@@ -219,3 +219,10 @@ export const linksTable = pgTable("links", {
 
 export type VideoLink = typeof linksTable.$inferSelect;
 export type InsertVideoLink = typeof linksTable.$inferInsert;
+
+export const emailAiSettingsTable = pgTable("email_ai_settings", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  prompt: text("prompt").notNull().default(""),
+  updatedAt: bigint("updated_at", { mode: "number" }).notNull(),
+});
