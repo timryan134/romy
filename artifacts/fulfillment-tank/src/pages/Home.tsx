@@ -4566,6 +4566,13 @@ function PhotosTab() {
             </div>
           ))}
         </div>
+        {/* Drop more strip */}
+        <div
+          className="mt-3 border border-dashed border-white/8 hover:border-purple-500/30 rounded-xl py-4 flex items-center justify-center gap-2 cursor-pointer transition-colors text-gray-600 hover:text-gray-400 text-sm"
+          onClick={() => fileInputRef.current?.click()}
+        >
+          <span className="text-base">+</span> Drop more photos here, or click to add
+        </div>
       )}
 
       {/* Lightbox */}
