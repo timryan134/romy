@@ -800,8 +800,14 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
 
   // Reset queue whenever the filtered pool or mode changes
   useEffect(() => {
-    if (browseMode) {
-      browseQueueRef.current = shuffle(visibleIdeas.map((_, i) => i));
+    if (browseMode && visibleIdeas.length > 0) {
+      const queue = shuffle(visibleIdeas.map((_, i) => i));
+      const first = queue.shift()!;
+      browseQueueRef.current = queue;
+      setBrowseStack([first]);
+      setBrowsePos(0);
+    } else if (browseMode) {
+      browseQueueRef.current = [];
       setBrowseStack([]);
       setBrowsePos(-1);
     }
@@ -1059,13 +1065,13 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
       {/* ── List / Browse toggle ── */}
       <div className="flex gap-1 bg-white/3 border border-white/8 rounded-2xl p-1 mb-4">
         <button
-          onClick={() => setBrowseMode(false)}
-          className={`flex-1 py-1.5 rounded-xl text-xs font-medium transition-all ${!browseMode ? "bg-[#1e2740] text-white border border-white/10 shadow-sm" : "text-gray-500 hover:text-gray-300"}`}
-        >List</button>
-        <button
           onClick={() => setBrowseMode(true)}
           className={`flex-1 py-1.5 rounded-xl text-xs font-medium transition-all ${browseMode ? "bg-[#1e2740] text-white border border-white/10 shadow-sm" : "text-gray-500 hover:text-gray-300"}`}
         >Browse</button>
+        <button
+          onClick={() => setBrowseMode(false)}
+          className={`flex-1 py-1.5 rounded-xl text-xs font-medium transition-all ${!browseMode ? "bg-[#1e2740] text-white border border-white/10 shadow-sm" : "text-gray-500 hover:text-gray-300"}`}
+        >List</button>
       </div>
 
       {/* ── BROWSE MODE (carousel) ── */}
