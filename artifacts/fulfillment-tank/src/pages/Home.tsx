@@ -4408,6 +4408,8 @@ function PhotosTab() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editCaption, setEditCaption] = useState("");
   const [lightbox, setLightbox] = useState<PhotoRow | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragCounterRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -4464,8 +4466,40 @@ function PhotosTab() {
 
   if (loading) return <div className="text-gray-600 text-sm py-16 text-center">Loading…</div>;
 
+  function onDragEnter(e: React.DragEvent) {
+    e.preventDefault();
+    dragCounterRef.current++;
+    if (e.dataTransfer.types.includes("Files")) setIsDragging(true);
+  }
+  function onDragLeave(e: React.DragEvent) {
+    e.preventDefault();
+    dragCounterRef.current--;
+    if (dragCounterRef.current <= 0) { dragCounterRef.current = 0; setIsDragging(false); }
+  }
+  function onDragOver(e: React.DragEvent) { e.preventDefault(); }
+  function onDrop(e: React.DragEvent) {
+    e.preventDefault();
+    dragCounterRef.current = 0;
+    setIsDragging(false);
+    if (e.dataTransfer.files?.length) uploadFiles(e.dataTransfer.files);
+  }
+
   return (
-    <div>
+    <div
+      className="relative"
+      onDragEnter={onDragEnter}
+      onDragLeave={onDragLeave}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
+    >
+      {/* Drag overlay */}
+      {isDragging && (
+        <div className="absolute inset-0 z-20 rounded-2xl border-2 border-purple-500 bg-purple-500/10 backdrop-blur-[2px] flex flex-col items-center justify-center gap-3 pointer-events-none">
+          <div className="text-5xl">📷</div>
+          <p className="text-purple-300 font-medium text-lg">Drop to upload</p>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <p className="text-sm text-gray-500 leading-relaxed max-w-md">
@@ -4490,7 +4524,7 @@ function PhotosTab() {
           onClick={() => fileInputRef.current?.click()}
         >
           <div className="text-5xl opacity-30">📷</div>
-          <p className="text-gray-600 text-sm">Click to upload your first photo</p>
+          <p className="text-gray-600 text-sm">Drop photos here, or click to upload</p>
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
