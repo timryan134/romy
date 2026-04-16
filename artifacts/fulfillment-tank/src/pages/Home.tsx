@@ -1331,7 +1331,7 @@ function IdeasBankTab({ entries }: { entries: LogEntry[] }) {
 
 // ─── Stories Tab ──────────────────────────────────────────────────────────────
 
-function StoriesTab() {
+function StoriesTab({ initialItemId }: { initialItemId?: string }) {
   const [stories, setStories] = useState<Story[]>([]);
   const [categories, setCategories] = useState<StoryCategory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1438,6 +1438,15 @@ function StoriesTab() {
   }, [BASE]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Deep-link: auto-open item when stories load
+  useEffect(() => {
+    if (initialItemId && stories.length > 0 && !reading) {
+      const found = stories.find(s => s.id === initialItemId);
+      if (found) setReading(found);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialItemId, stories.length]);
 
   const catMap = Object.fromEntries(
     categories.map((c, idx) => [c.id, { ...c, colorIdx: idx }])
@@ -1556,6 +1565,7 @@ function StoriesTab() {
           <div className="flex items-start justify-between gap-4 mb-2">
             <h2 className="text-xl font-bold text-white leading-snug flex-1">{reading.title}</h2>
             <div className="flex gap-2 shrink-0">
+              <CopyLinkButton tab="stories" itemId={reading.id} />
               <button onClick={() => openEdit(reading)} className="text-xs text-gray-500 hover:text-cyan-400 px-3 py-1.5 rounded-lg hover:bg-cyan-400/10 transition-all">Edit</button>
               <button onClick={() => { deleteStory(reading.id); }} className="text-xs text-gray-500 hover:text-red-400 px-3 py-1.5 rounded-lg hover:bg-red-400/10 transition-all">Delete</button>
             </div>
@@ -1958,7 +1968,7 @@ function extractDomain(url: string): string {
   }
 }
 
-function VideosTab() {
+function VideosTab({ initialItemId }: { initialItemId?: string }) {
   const BASE = import.meta.env.BASE_URL;
 
   // ── data state ──────────────────────────────────────────────────────────────
@@ -2009,6 +2019,15 @@ function VideosTab() {
   }, [BASE]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Deep-link: auto-open item when links load
+  useEffect(() => {
+    if (initialItemId && links.length > 0 && view === "list") {
+      const found = links.find(l => l.id === initialItemId);
+      if (found) { setReading(found); setView("reader"); }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialItemId, links.length]);
 
   // ── category CRUD ─────────────────────────────────────────────────────────────
   async function addCat() {
@@ -2171,6 +2190,7 @@ function VideosTab() {
             ← Back
           </button>
           <div className="flex gap-2">
+            <CopyLinkButton tab="videos" itemId={reading.id} />
             <button
               onClick={(e) => toggleFavorite(reading, e)}
               className={`px-3 py-1.5 text-xs rounded-lg border transition-all ${reading.isFavorite ? "bg-yellow-500/20 text-yellow-300 border-yellow-500/40 hover:bg-yellow-500/30" : "text-gray-400 hover:text-yellow-300 bg-white/5 hover:bg-white/10 border-white/10"}`}
@@ -4654,7 +4674,7 @@ function StreaksTab() {
 
 // ─── Photos Tab ───────────────────────────────────────────────────────────────
 
-function PhotosTab() {
+function PhotosTab({ initialItemId }: { initialItemId?: string }) {
   const BASE = import.meta.env.BASE_URL;
   type PhotoRow = { id: string; objectPath: string; caption: string; categoryId: string | null; createdAt: number };
   type PhotoCat = { id: string; name: string; createdAt: number };
@@ -4840,6 +4860,15 @@ function PhotosTab() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photoView, brwPos, brwStack.length]);
 
+  // Deep-link: navigate to specific photo in browse mode
+  useEffect(() => {
+    if (initialItemId && brwPool.length > 0 && brwStack.length > 0) {
+      const idx = brwPool.findIndex(p => p.id === initialItemId);
+      if (idx !== -1) { setBrwStack([idx]); setBrwPos(0); }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialItemId, brwPool.length]);
+
   // ── Drag & drop (manage mode) ───────────────────────────────────────────────
   function onDragEnter(e: React.DragEvent) {
     e.preventDefault(); dragCounterRef.current++;
@@ -4980,6 +5009,7 @@ function PhotosTab() {
                         ) : "＋ Category"}
                       </button>
                     )}
+                    <CopyLinkButton tab="photos" itemId={brwPhoto.id} />
                     <button onClick={() => deletePhoto(brwPhoto.id)}
                       className="ml-auto text-xs text-red-500/60 hover:text-red-400 transition-colors">Delete</button>
                   </div>
@@ -5407,11 +5437,47 @@ function EmailAITab() {
   );
 }
 
+// ─── Share link helpers ────────────────────────────────────────────────────────
+
+type AppTab = "tracker" | "ideas" | "stories" | "videos" | "experiences" | "meditation" | "hotthoughts" | "streaks" | "emails" | "photos" | "emailai";
+const VALID_TABS: AppTab[] = ["tracker","ideas","stories","videos","experiences","meditation","hotthoughts","streaks","emails","photos","emailai"];
+
+function buildShareUrl(tab: AppTab, itemId: string): string {
+  const url = new URL(window.location.href);
+  url.searchParams.set("tab", tab);
+  url.searchParams.set("item", itemId);
+  return url.toString();
+}
+
+function CopyLinkButton({ tab, itemId }: { tab: AppTab; itemId: string }) {
+  const [copied, setCopied] = useState(false);
+  function copy() {
+    navigator.clipboard.writeText(buildShareUrl(tab, itemId)).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  }
+  return (
+    <button onClick={copy}
+      className={`px-3 py-1.5 text-xs rounded-lg border transition-all ${copied ? "bg-green-500/20 text-green-300 border-green-500/40" : "text-gray-400 hover:text-purple-300 bg-white/5 hover:bg-white/10 border-white/10"}`}>
+      {copied ? "✓ Copied!" : "🔗 Share"}
+    </button>
+  );
+}
+
 // ─── Main Home Component ──────────────────────────────────────────────────────
+
+function getInitialTab(): AppTab {
+  const p = new URLSearchParams(window.location.search).get("tab");
+  return VALID_TABS.includes(p as AppTab) ? (p as AppTab) : "tracker";
+}
+function getInitialItemId(): string | undefined {
+  return new URLSearchParams(window.location.search).get("item") ?? undefined;
+}
 
 export default function Home() {
   const { isLoading: authLoading, isAuthenticated, login, logout } = useAuth();
-  const [tab, setTab] = useState<"tracker" | "ideas" | "stories" | "videos" | "experiences" | "meditation" | "hotthoughts" | "streaks" | "emails" | "photos" | "emailai">("tracker");
+  const [tab, setTab] = useState<AppTab>(getInitialTab);
+  const [deepLinkItemId] = useState<string | undefined>(getInitialItemId);
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
@@ -5975,14 +6041,14 @@ export default function Home() {
 
         {/* ── IDEAS BANK TAB ── */}
         {tab === "ideas" && <IdeasBankTab entries={entries} />}
-        {tab === "stories" && <StoriesTab />}
-        {tab === "videos" && <VideosTab />}
+        {tab === "stories" && <StoriesTab initialItemId={deepLinkItemId} />}
+        {tab === "videos" && <VideosTab initialItemId={deepLinkItemId} />}
         {tab === "experiences" && <ExperiencesTab />}
         {tab === "meditation" && <MeditationTab />}
         {tab === "hotthoughts" && <HotThoughtsTab />}
         {tab === "streaks" && <StreaksTab />}
         {tab === "emails" && <EmailsTab />}
-        {tab === "photos" && <PhotosTab />}
+        {tab === "photos" && <PhotosTab initialItemId={deepLinkItemId} />}
         {tab === "emailai" && <EmailAITab />}
       </div>
     </div>
