@@ -90,7 +90,7 @@ export interface DayRecord {
   status: TankStatus;
 }
 
-export type TankStatus = "Satisfied" | "Stable" | "Low" | "Empty";
+export type TankStatus = "Fulfilled" | "Stable" | "Low" | "Empty";
 
 export const EVENT_TYPES: Record<
   EventType,
@@ -198,7 +198,7 @@ export const INITIAL_LEVEL = 50;
 export const STORAGE_KEY = "fulfillment_tank_entries";
 
 export function getStatus(level: number): TankStatus {
-  if (level >= 80) return "Satisfied";
+  if (level >= 80) return "Fulfilled";
   if (level >= 50) return "Stable";
   if (level >= 20) return "Low";
   return "Empty";

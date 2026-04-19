@@ -6016,7 +6016,7 @@ export default function Home() {
                             <td className="py-2.5 text-right">
                               <span
                                 className={`text-xs ${
-                                  record.status === "Satisfied"
+                                  record.status === "Fulfilled"
                                     ? "text-cyan-400"
                                     : record.status === "Stable"
                                       ? "text-purple-400"
