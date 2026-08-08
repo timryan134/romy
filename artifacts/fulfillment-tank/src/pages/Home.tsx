@@ -5481,7 +5481,7 @@ function CopyLinkButton({ tab, itemId }: { tab: AppTab; itemId: string }) {
 
 function getInitialTab(): AppTab {
   const p = new URLSearchParams(window.location.search).get("tab");
-  return VALID_TABS.includes(p as AppTab) ? (p as AppTab) : "tracker";
+  return VALID_TABS.includes(p as AppTab) ? (p as AppTab) : "romy";
 }
 function getInitialItemId(): string | undefined {
   return new URLSearchParams(window.location.search).get("item") ?? undefined;
@@ -5492,7 +5492,9 @@ export default function Home() {
   const [tab, setTab] = useState<AppTab>(getInitialTab);
   const [deepLinkItemId] = useState<string | undefined>(getInitialItemId);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [trackerMenuOpen, setTrackerMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const trackerMenuRef = useRef<HTMLDivElement>(null);
   // Derive owner from active tab
   const trackerOwner = tab === "mtracker" ? "mikenzie" : "tim";
 
@@ -5704,41 +5706,69 @@ export default function Home() {
         </div>
 
         {/* Nav */}
-        <div className="flex items-center gap-2 mb-8">
-          {/* Tracker buttons */}
-          <div className="flex gap-1 bg-white/5 border border-white/8 rounded-2xl p-1">
+        <div className="flex items-center gap-2 mb-8 flex-wrap">
+
+          {/* Romy — standalone primary tab */}
+          <button
+            onClick={() => setTab("romy")}
+            className={`px-5 py-2 rounded-xl text-sm font-medium transition-all border ${
+              tab === "romy"
+                ? "bg-violet-600 text-white border-violet-500 shadow-sm"
+                : "bg-white/5 border-white/8 text-gray-400 hover:text-white"
+            }`}
+          >
+            🤖 Romy
+          </button>
+
+          {/* Trackers dropdown */}
+          <div className="relative" ref={trackerMenuRef}>
             <button
-              onClick={() => setTab("tracker")}
-              className={`px-5 py-2 rounded-xl text-sm font-medium transition-all ${
-                tab === "tracker" ? "bg-purple-600 text-white shadow-sm" : "text-gray-400 hover:text-white"
+              onClick={() => { setTrackerMenuOpen((o) => !o); setMenuOpen(false); }}
+              className={`flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-medium transition-all border ${
+                tab === "tracker" || tab === "mtracker" || tab === "emotions"
+                  ? "bg-purple-600 text-white border-purple-500 shadow-sm"
+                  : "bg-white/5 border-white/8 text-gray-400 hover:text-white"
               }`}
             >
-              📊 Tim's Tracker
+              {tab === "tracker" ? "📊 Tim's Tracker"
+                : tab === "mtracker" ? "📊 Mikenzie's"
+                : tab === "emotions" ? "💭 Emotions"
+                : "📊 Trackers"}
+              <svg className={`w-3.5 h-3.5 transition-transform ${trackerMenuOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
             </button>
-            <button
-              onClick={() => setTab("mtracker")}
-              className={`px-5 py-2 rounded-xl text-sm font-medium transition-all ${
-                tab === "mtracker" ? "bg-pink-600 text-white shadow-sm" : "text-gray-400 hover:text-white"
-              }`}
-            >
-              📊 Mikenzie's Tracker
-            </button>
-            <button
-              onClick={() => setTab("emotions")}
-              className={`px-5 py-2 rounded-xl text-sm font-medium transition-all ${
-                tab === "emotions" ? "bg-amber-600 text-white shadow-sm" : "text-gray-400 hover:text-white"
-              }`}
-            >
-              💭 Emotions
-            </button>
+
+            {trackerMenuOpen && (
+              <div
+                className="absolute left-0 top-full mt-2 w-52 bg-[#13182a] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden"
+                onMouseLeave={() => setTrackerMenuOpen(false)}
+              >
+                {([
+                  { id: "tracker", label: "📊 Tim's Tracker" },
+                  { id: "mtracker", label: "📊 Mikenzie's Tracker" },
+                  { id: "emotions", label: "💭 Emotions" },
+                ] as const).map(({ id, label }) => (
+                  <button
+                    key={id}
+                    onClick={() => { setTab(id); setTrackerMenuOpen(false); }}
+                    className={`w-full text-left px-4 py-3 text-sm transition-all flex items-center gap-2.5 ${
+                      tab === id ? "bg-purple-600/20 text-purple-300" : "text-gray-400 hover:bg-white/5 hover:text-white"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* More dropdown */}
           <div className="relative" ref={menuRef}>
             <button
-              onClick={() => setMenuOpen((o) => !o)}
+              onClick={() => { setMenuOpen((o) => !o); setTrackerMenuOpen(false); }}
               className={`flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-medium transition-all border ${
-                tab !== "tracker" && tab !== "mtracker" && tab !== "emotions"
+                !["tracker","mtracker","emotions","romy"].includes(tab)
                   ? "bg-purple-600 text-white border-purple-500 shadow-sm"
                   : "bg-white/5 border-white/8 text-gray-400 hover:text-white"
               }`}
@@ -5750,7 +5780,6 @@ export default function Home() {
                 : tab === "hotthoughts" ? "🔥 Hot Thoughts"
                 : tab === "photos" ? "📷 Photos"
                 : tab === "goals" ? "🎯 Goals"
-                : tab === "romy" ? "🤖 Romy"
                 : "✦ More"
               }
               <svg className={`w-3.5 h-3.5 transition-transform ${menuOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -5763,7 +5792,7 @@ export default function Home() {
                 className="absolute left-0 top-full mt-2 w-52 bg-[#13182a] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden"
                 onMouseLeave={() => setMenuOpen(false)}
               >
-                {(["romy", "goals", "ideas", "stories", "videos", "experiences", "hotthoughts", "photos"] as const).map((t) => (
+                {(["goals", "ideas", "stories", "videos", "experiences", "hotthoughts", "photos"] as const).map((t) => (
                   <button
                     key={t}
                     onClick={() => { setTab(t); setMenuOpen(false); }}
@@ -5771,8 +5800,7 @@ export default function Home() {
                       tab === t ? "bg-purple-600/20 text-purple-300" : "text-gray-400 hover:bg-white/5 hover:text-white"
                     }`}
                   >
-                    {t === "romy" ? "🤖 Romy"
-                      : t === "goals" ? "🎯 Goals"
+                    {t === "goals" ? "🎯 Goals"
                       : t === "ideas" ? "💡 Ideas Bank"
                       : t === "stories" ? "📖 Stories"
                       : t === "videos" ? "🎬 Videos"
