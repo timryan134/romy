@@ -3833,13 +3833,10 @@ function MikenzieTracker() {
 
   const [entries, setEntries] = useState<MEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [logging, setLogging] = useState<MActivity | null>(null);
-
-  // Edit state
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editDate, setEditDate] = useState("");
-  const [editType, setEditType] = useState<MActivity>("alone_time");
-  const [editSaving, setEditSaving] = useState(false);
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [selectedDay, setSelectedDay] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch(`${BASE}api/entries?owner=mikenzie`, { credentials: "include" });
@@ -3852,117 +3849,25 @@ function MikenzieTracker() {
 
   useEffect(() => { load(); }, [load]);
 
-  // Group by week
-  const byWeek: Record<string, MEntry[]> = {};
-  for (const e of entries) {
-    const wk = getWeekKey(e.date);
-    if (!byWeek[wk]) byWeek[wk] = [];
-    byWeek[wk].push(e);
-  }
-
-  const thisWeek = currentWeekKey();
-  const thisWeekEntries = byWeek[thisWeek] ?? [];
-
-  // Count by activity for this week
-  const countThisWeek = (act: MActivity) =>
-    thisWeekEntries.filter((e) => e.eventType === act).length;
-
-  // Log an activity
-  async function logActivity(act: MActivity) {
-    setLogging(act);
-    const today = new Date().toISOString().slice(0, 10);
-    const id = generateId();
-    const def = M_ACTIVITIES[act];
-    const res = await fetch(`${BASE}api/entries`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id, date: today, eventType: act,
-        label: def.label, value: 1,
-        owner: "mikenzie",
-      }),
+  // Generate Mon–Sun dates for a week offset (0 = current week)
+  function getWeekDates(offset: number): string[] {
+    const d = new Date();
+    const dow = d.getDay(); // 0=Sun
+    const toMon = dow === 0 ? -6 : 1 - dow;
+    d.setDate(d.getDate() + toMon + offset * 7);
+    return Array.from({ length: 7 }, (_, i) => {
+      const dd = new Date(d);
+      dd.setDate(d.getDate() + i);
+      return dd.toISOString().slice(0, 10);
     });
-    if (res.ok) {
-      const entry = await res.json();
-      setEntries((prev) => [...prev, entry]);
-    }
-    setLogging(null);
   }
 
-  async function deleteEntry(id: string) {
-    await fetch(`${BASE}api/entries/${id}`, { method: "DELETE", credentials: "include" });
-    setEntries((prev) => prev.filter((e) => e.id !== id));
-    if (editingId === id) setEditingId(null);
-  }
+  const weekDates = getWeekDates(weekOffset);
+  const weekStart = weekDates[0];
+  const weekEnd = weekDates[6];
+  const today = new Date().toISOString().slice(0, 10);
 
-  function startEdit(e: MEntry) {
-    setEditingId(e.id);
-    setEditDate(e.date);
-    setEditType(e.eventType as MActivity);
-  }
-
-  function cancelEdit() { setEditingId(null); }
-
-  async function saveEdit() {
-    if (!editingId) return;
-    setEditSaving(true);
-    const entry = entries.find((e) => e.id === editingId);
-    if (!entry) { setEditSaving(false); return; }
-    const def = M_ACTIVITIES[editType];
-    const body = {
-      ...entry,
-      date: editDate,
-      eventType: editType,
-      label: def.label,
-      owner: "mikenzie",
-    };
-    const res = await fetch(`${BASE}api/entries/${editingId}`, {
-      method: "PUT", credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (res.ok) {
-      setEntries((prev) => prev.map((e) =>
-        e.id === editingId ? { ...e, date: editDate, eventType: editType } : e
-      ));
-      setEditingId(null);
-    }
-    setEditSaving(false);
-  }
-
-  // Past weeks (most recent first, excluding current)
-  const pastWeeks = Object.keys(byWeek)
-    .filter((wk) => wk !== thisWeek)
-    .sort((a, b) => b.localeCompare(a))
-    .slice(0, 8);
-
-  const colorMap: Record<string, { ring: string; bar: string; badge: string; btn: string }> = {
-    purple: {
-      ring: "ring-purple-500/30",
-      bar: "bg-purple-500",
-      badge: "bg-purple-500/20 text-purple-300 border-purple-500/30",
-      btn: "bg-purple-600 hover:bg-purple-500",
-    },
-    cyan: {
-      ring: "ring-cyan-500/30",
-      bar: "bg-cyan-500",
-      badge: "bg-cyan-500/20 text-cyan-300 border-cyan-500/30",
-      btn: "bg-cyan-600 hover:bg-cyan-500",
-    },
-    pink: {
-      ring: "ring-pink-500/30",
-      bar: "bg-pink-500",
-      badge: "bg-pink-500/20 text-pink-300 border-pink-500/30",
-      btn: "bg-pink-600 hover:bg-pink-500",
-    },
-  };
-
-  if (loading) {
-    return <div className="text-center py-20 text-gray-500 text-sm">Loading…</div>;
-  }
-
-  // ── Score calculation ─────────────────────────────────────────────────────
+  // Score helpers
   const totalPossible = (Object.keys(M_ACTIVITIES) as MActivity[]).reduce(
     (sum, a) => sum + M_ACTIVITIES[a].weeklyGoal, 0
   );
@@ -3972,8 +3877,6 @@ function MikenzieTracker() {
       return sum + Math.min(done, M_ACTIVITIES[a].weeklyGoal);
     }, 0);
 
-  const thisScore = Math.round((scored(thisWeekEntries) / totalPossible) * 100);
-
   function scoreStatus(pct: number): { label: string; color: string } {
     if (pct >= 100) return { label: "Fulfilled", color: "text-cyan-400" };
     if (pct >= 75)  return { label: "Good",      color: "text-purple-400" };
@@ -3981,214 +3884,265 @@ function MikenzieTracker() {
     return               { label: "Empty",       color: "text-red-400" };
   }
 
-  const { label: statusLabel, color: statusColor } = scoreStatus(thisScore);
+  // Entries sliced to displayed week
+  const weekEntries = entries.filter((e) => e.date >= weekStart && e.date <= weekEnd);
+  const weekScore = Math.round((scored(weekEntries) / totalPossible) * 100);
+  const { label: statusLabel, color: statusColor } = scoreStatus(weekScore);
 
-  // SVG arc for the circular gauge
-  const radius = 56;
+  // SVG arc gauge
+  const radius = 52;
   const circ = 2 * Math.PI * radius;
-  const dash = (thisScore / 100) * circ;
+  const dash = (weekScore / 100) * circ;
   const tankGradId = "mTankGrad";
 
+  // Past weeks for history
+  const byWeek: Record<string, MEntry[]> = {};
+  for (const e of entries) {
+    const wk = getWeekKey(e.date);
+    if (!byWeek[wk]) byWeek[wk] = [];
+    byWeek[wk].push(e);
+  }
+  const displayedWeekKey = getWeekKey(weekStart);
+  const thisWeekKey = currentWeekKey();
+  const pastWeeks = Object.keys(byWeek)
+    .filter((wk) => wk < thisWeekKey && wk !== displayedWeekKey)
+    .sort((a, b) => b.localeCompare(a))
+    .slice(0, 6);
+
+  async function logForDay(act: MActivity, date: string) {
+    setSaving(true);
+    const id = generateId();
+    const def = M_ACTIVITIES[act];
+    const res = await fetch(`${BASE}api/entries`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, date, eventType: act, label: def.label, value: 1, owner: "mikenzie" }),
+    });
+    if (res.ok) {
+      const entry = await res.json();
+      setEntries((prev) => [...prev, entry]);
+    }
+    setSaving(false);
+  }
+
+  async function deleteEntry(id: string) {
+    setDeletingId(id);
+    await fetch(`${BASE}api/entries/${id}`, { method: "DELETE", credentials: "include" });
+    setEntries((prev) => prev.filter((e) => e.id !== id));
+    setDeletingId(null);
+  }
+
+  const DOT_COLOR: Record<string, string> = {
+    purple: "bg-purple-400",
+    cyan:   "bg-cyan-400",
+    pink:   "bg-pink-400",
+  };
+  const CHIP_COLOR: Record<string, string> = {
+    purple: "bg-purple-500/10 border-purple-500/20 text-purple-300",
+    cyan:   "bg-cyan-500/10 border-cyan-500/20 text-cyan-300",
+    pink:   "bg-pink-500/10 border-pink-500/20 text-pink-300",
+  };
+  const BTN_COLOR: Record<string, string> = {
+    purple: "bg-purple-600/20 hover:bg-purple-600/40 border-purple-500/30 text-purple-300",
+    cyan:   "bg-cyan-600/20 hover:bg-cyan-600/40 border-cyan-500/30 text-cyan-300",
+    pink:   "bg-pink-600/20 hover:bg-pink-600/40 border-pink-500/30 text-pink-300",
+  };
+  const PAST_BADGE: Record<string, string> = {
+    purple: "bg-purple-500/20 text-purple-300 border-purple-500/30",
+    cyan:   "bg-cyan-500/20 text-cyan-300 border-cyan-500/30",
+    pink:   "bg-pink-500/20 text-pink-300 border-pink-500/30",
+  };
+  const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+  // Week range label
+  const fmt = (d: string) => d.slice(5).replace("-", "/");
+  const weekRangeLabel = `${fmt(weekDates[0])} – ${fmt(weekDates[6])}`;
+  const weekTitle =
+    weekOffset === 0 ? "This Week" :
+    weekOffset === -1 ? "Last Week" :
+    `${Math.abs(weekOffset)} weeks ago`;
+
+  // Selected day entries
+  const dayEntries = entries.filter((e) => e.date === selectedDay);
+
+  if (loading) {
+    return <div className="text-center py-20 text-gray-500 text-sm">Loading…</div>;
+  }
+
   return (
-    <div className="max-w-2xl mx-auto space-y-8">
-      {/* Score header */}
-      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6 flex items-center gap-8">
-        {/* Circular gauge */}
-        <div className="relative shrink-0 w-36 h-36">
-          <svg width="144" height="144" viewBox="0 0 144 144" className="-rotate-90">
-            <defs>
-              <linearGradient id={tankGradId} x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#ec4899" />
-                <stop offset="100%" stopColor="#a855f7" />
-              </linearGradient>
-            </defs>
-            {/* Track */}
-            <circle cx="72" cy="72" r={radius} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth="12" />
-            {/* Fill */}
-            <circle
-              cx="72" cy="72" r={radius}
-              fill="none"
-              stroke={thisScore > 0 ? `url(#${tankGradId})` : "transparent"}
-              strokeWidth="12"
-              strokeLinecap="round"
-              strokeDasharray={`${dash} ${circ}`}
-              style={{ transition: "stroke-dasharray 0.6s ease" }}
-            />
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-3xl font-bold text-white leading-none">{thisScore}%</span>
-            <span className={`text-xs font-medium mt-1 ${statusColor}`}>{statusLabel}</span>
+    <div className="max-w-2xl mx-auto space-y-6">
+
+      {/* ── Header card: gauge + week nav + goal dots ── */}
+      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-5">
+        <div className="flex items-center gap-5 mb-5">
+          {/* Gauge */}
+          <div className="relative shrink-0 w-28 h-28">
+            <svg width="112" height="112" viewBox="0 0 112 112" className="-rotate-90">
+              <defs>
+                <linearGradient id={tankGradId} x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#ec4899" />
+                  <stop offset="100%" stopColor="#a855f7" />
+                </linearGradient>
+              </defs>
+              <circle cx="56" cy="56" r={radius} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth="10" />
+              <circle
+                cx="56" cy="56" r={radius} fill="none"
+                stroke={weekScore > 0 ? `url(#${tankGradId})` : "transparent"}
+                strokeWidth="10" strokeLinecap="round"
+                strokeDasharray={`${dash} ${circ}`}
+                style={{ transition: "stroke-dasharray 0.6s ease" }}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-2xl font-bold text-white leading-none">{weekScore}%</span>
+              <span className={`text-xs font-medium mt-0.5 ${statusColor}`}>{statusLabel}</span>
+            </div>
+          </div>
+
+          {/* Week nav + goal progress */}
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-3">
+              <button
+                onClick={() => setWeekOffset((w) => w - 1)}
+                className="text-gray-500 hover:text-white transition-colors w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/8"
+              >‹</button>
+              <div className="text-center flex-1">
+                <div className="text-sm font-semibold text-white">{weekTitle}</div>
+                <div className="text-xs text-gray-500">{weekRangeLabel}</div>
+              </div>
+              <button
+                onClick={() => setWeekOffset((w) => Math.min(0, w + 1))}
+                disabled={weekOffset >= 0}
+                className="text-gray-500 hover:text-white transition-colors w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/8 disabled:opacity-20 disabled:cursor-default"
+              >›</button>
+            </div>
+            <div className="space-y-1.5">
+              {(Object.keys(M_ACTIVITIES) as MActivity[]).map((act) => {
+                const def = M_ACTIVITIES[act];
+                const done = weekEntries.filter((e) => e.eventType === act).length;
+                const met = done >= def.weeklyGoal;
+                return (
+                  <div key={act} className="flex items-center gap-2 text-xs">
+                    <span>{def.icon}</span>
+                    <span className={met ? "text-gray-300" : "text-gray-600"}>{def.label}</span>
+                    <div className="ml-auto flex items-center gap-1">
+                      {Array.from({ length: def.weeklyGoal }).map((_, i) => (
+                        <div key={i} className={`w-2 h-2 rounded-full ${i < done ? DOT_COLOR[def.color] : "bg-white/10"}`} />
+                      ))}
+                      <span className={`ml-1 font-medium tabular-nums ${met ? "text-green-400" : "text-gray-500"}`}>{done}/{def.weeklyGoal}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        {/* Text */}
-        <div className="flex-1">
-          <h2 className="text-xl font-bold text-white mb-0.5">Mikenzie's Tracker</h2>
-          <p className="text-gray-500 text-sm mb-3">{weekLabel(thisWeek)}</p>
+        {/* ── Mon–Sun grid ── */}
+        <div className="grid grid-cols-7 gap-1.5">
+          {weekDates.map((date, i) => {
+            const dayActs = weekEntries.filter((e) => e.date === date).map((e) => e.eventType as MActivity);
+            const isToday = date === today;
+            const isSelected = date === selectedDay;
+            const isFuture = date > today;
+            return (
+              <button
+                key={date}
+                onClick={() => setSelectedDay(date)}
+                className={`flex flex-col items-center gap-1 py-2.5 px-0.5 rounded-xl border transition-all ${
+                  isSelected
+                    ? "bg-pink-500/15 border-pink-500/40 ring-1 ring-pink-500/25"
+                    : isToday
+                    ? "bg-white/6 border-white/15 hover:bg-white/8"
+                    : "bg-white/3 border-white/6 hover:bg-white/6 hover:border-white/12"
+                }`}
+              >
+                <span className={`text-[10px] font-medium leading-none ${isToday ? "text-pink-400" : "text-gray-500"}`}>
+                  {DAY_NAMES[i]}
+                </span>
+                <span className={`text-sm font-bold leading-none ${
+                  isSelected ? "text-white" : isToday ? "text-pink-300" : isFuture ? "text-gray-600" : "text-gray-300"
+                }`}>
+                  {date.slice(8)}
+                </span>
+                {/* Activity dots */}
+                <div className="flex flex-wrap justify-center gap-0.5 min-h-[8px] mt-0.5">
+                  {dayActs.slice(0, 4).map((act, j) => (
+                    <div key={j} className={`w-1.5 h-1.5 rounded-full ${DOT_COLOR[M_ACTIVITIES[act]?.color ?? "purple"]}`} />
+                  ))}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* ── Day panel ── */}
+      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-5">
+        <div className="flex items-start justify-between gap-3 mb-4">
+          <div>
+            <h3 className="text-white font-semibold text-sm leading-tight">
+              {selectedDay === today
+                ? "Today"
+                : (() => {
+                    const [y, m, d] = selectedDay.split("-").map(Number);
+                    return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+                  })()}
+            </h3>
+            {selectedDay > today && (
+              <p className="text-xs text-amber-400/80 mt-0.5">📅 Planning ahead</p>
+            )}
+          </div>
+        </div>
+
+        {/* Add activity buttons */}
+        <div className="flex flex-wrap gap-2 mb-4">
+          {(Object.keys(M_ACTIVITIES) as MActivity[]).map((act) => {
+            const def = M_ACTIVITIES[act];
+            return (
+              <button
+                key={act}
+                onClick={() => logForDay(act, selectedDay)}
+                disabled={saving}
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-medium transition-all disabled:opacity-40 ${BTN_COLOR[def.color]}`}
+              >
+                {def.icon} + {def.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Logged entries for selected day */}
+        {dayEntries.length > 0 ? (
           <div className="space-y-1.5">
-            {(Object.keys(M_ACTIVITIES) as MActivity[]).map((act) => {
-              const def = M_ACTIVITIES[act];
-              const done = countThisWeek(act);
-              const met = done >= def.weeklyGoal;
+            {dayEntries.map((e) => {
+              const def = M_ACTIVITIES[e.eventType as MActivity];
               return (
-                <div key={act} className="flex items-center gap-2 text-xs">
-                  <span>{def.icon}</span>
-                  <span className={met ? "text-gray-300" : "text-gray-600"}>
-                    {def.label}
-                  </span>
-                  <span className={`ml-auto font-medium ${met ? "text-green-400" : "text-gray-500"}`}>
-                    {done}/{def.weeklyGoal}
-                  </span>
+                <div
+                  key={e.id}
+                  className={`flex items-center justify-between px-3 py-2 rounded-xl border ${def ? CHIP_COLOR[def.color] : "bg-white/5 border-white/10 text-gray-400"}`}
+                >
+                  <span className="text-xs font-medium">{def?.icon} {def?.label ?? e.eventType}</span>
+                  <button
+                    onClick={() => deleteEntry(e.id)}
+                    disabled={deletingId === e.id}
+                    className="text-xs opacity-40 hover:opacity-100 hover:text-red-400 transition-all ml-3 leading-none"
+                    title="Remove"
+                  >
+                    {deletingId === e.id ? "…" : "✕"}
+                  </button>
                 </div>
               );
             })}
           </div>
-          {thisScore >= 100 && (
-            <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-green-500/10 border border-green-500/20 text-green-400 text-xs font-medium">
-              ✓ All goals met this week!
-            </div>
-          )}
-        </div>
+        ) : (
+          <p className="text-xs text-gray-600 text-center py-2">Nothing logged for this day</p>
+        )}
       </div>
 
-      {/* This week's goal cards */}
-      <div className="grid gap-4">
-        {(Object.keys(M_ACTIVITIES) as MActivity[]).map((act) => {
-          const def = M_ACTIVITIES[act];
-          const done = countThisWeek(act);
-          const pct = Math.min(100, Math.round((done / def.weeklyGoal) * 100));
-          const met = done >= def.weeklyGoal;
-          const c = colorMap[def.color];
-          const todayEntries = thisWeekEntries.filter((e) => e.eventType === act);
-
-          return (
-            <div
-              key={act}
-              className={`bg-[#13182a] border border-white/8 rounded-2xl p-5 ring-1 ${met ? c.ring : "ring-transparent"} transition-all`}
-            >
-              <div className="flex items-start justify-between gap-4 mb-3">
-                <div>
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <span className="text-lg">{def.icon}</span>
-                    <span className="font-semibold text-white">{def.label}</span>
-                    {met && (
-                      <span className={`text-xs px-2 py-0.5 rounded-full border ${c.badge}`}>
-                        ✓ Done
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-gray-500">{def.sub}</p>
-                </div>
-                <div className="text-right shrink-0">
-                  <span className="text-2xl font-bold text-white">{done}</span>
-                  <span className="text-gray-500 text-sm">/{def.weeklyGoal}</span>
-                  <div className="text-xs text-gray-600 mt-0.5">this week</div>
-                </div>
-              </div>
-
-              {/* Progress bar */}
-              <div className="h-1.5 bg-white/5 rounded-full mb-4 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${c.bar}`}
-                  style={{ width: `${pct}%` }}
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-3">
-                {/* Log button */}
-                <button
-                  onClick={() => logActivity(act)}
-                  disabled={logging === act}
-                  className={`px-4 py-2 rounded-xl text-sm font-medium text-white transition-all ${c.btn} disabled:opacity-50`}
-                >
-                  {logging === act ? "Logging…" : `+ Log ${def.icon}`}
-                </button>
-
-                {/* This week's logs — editable */}
-                {todayEntries.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 items-start">
-                    {todayEntries.map((e) => (
-                      editingId === e.id ? (
-                        /* ── Inline edit form ── */
-                        <div key={e.id} className="w-full mt-2 border-t border-white/8 pt-3 space-y-3">
-                          <div>
-                            <p className="text-xs text-gray-500 mb-1.5">Date</p>
-                            <input
-                              type="date"
-                              value={editDate}
-                              onChange={(ev) => setEditDate(ev.target.value)}
-                              className="bg-black/30 border border-white/10 rounded-xl px-3 py-1.5 text-sm text-white focus:outline-none focus:border-pink-500/40"
-                            />
-                          </div>
-                          <div>
-                            <p className="text-xs text-gray-500 mb-1.5">Activity</p>
-                            <div className="flex gap-2 flex-wrap">
-                              {(Object.keys(M_ACTIVITIES) as MActivity[]).map((a) => {
-                                const d = M_ACTIVITIES[a];
-                                const cc = colorMap[d.color];
-                                return (
-                                  <button
-                                    key={a}
-                                    onClick={() => setEditType(a)}
-                                    className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
-                                      editType === a ? cc.badge : "bg-white/5 border-white/10 text-gray-500 hover:text-white"
-                                    }`}
-                                  >
-                                    {d.icon} {d.label}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                          <div className="flex gap-2">
-                            <button
-                              onClick={saveEdit}
-                              disabled={editSaving}
-                              className="px-4 py-1.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-medium transition-all disabled:opacity-40"
-                            >
-                              {editSaving ? "Saving…" : "Save"}
-                            </button>
-                            <button
-                              onClick={cancelEdit}
-                              className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-400 text-xs transition-all"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              onClick={() => deleteEntry(e.id)}
-                              className="ml-auto px-3 py-1.5 rounded-xl text-xs text-red-400 hover:bg-red-500/10 border border-red-500/20 transition-all"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        /* ── Read chip ── */
-                        <div key={e.id} className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-gray-400">
-                          <span>{e.date}</span>
-                          <button
-                            onClick={() => startEdit(e)}
-                            className="hover:text-amber-400 transition-colors px-0.5"
-                            title="Edit"
-                          >✎</button>
-                          <button
-                            onClick={() => deleteEntry(e.id)}
-                            className="hover:text-red-400 transition-colors px-0.5"
-                            title="Remove"
-                          >✕</button>
-                        </div>
-                      )
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Past weeks history */}
-      {pastWeeks.length > 0 && (
+      {/* ── Past weeks (only visible on current week view) ── */}
+      {pastWeeks.length > 0 && weekOffset === 0 && (
         <div>
           <h3 className="text-sm font-medium text-gray-400 mb-3">Past Weeks</h3>
           <div className="space-y-2">
@@ -4197,30 +4151,22 @@ function MikenzieTracker() {
               const wkScore = Math.round((scored(wkEntries) / totalPossible) * 100);
               const { label: wkLabel, color: wkColor } = scoreStatus(wkScore);
               return (
-                <div
-                  key={wk}
-                  className="bg-[#13182a] border border-white/8 rounded-xl px-4 py-3 flex items-center justify-between gap-4"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="text-right">
+                <div key={wk} className="bg-[#13182a] border border-white/8 rounded-xl px-4 py-3 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="shrink-0">
                       <div className="text-sm font-bold text-white leading-none">{wkScore}%</div>
                       <div className={`text-xs ${wkColor}`}>{wkLabel}</div>
                     </div>
-                    <span className="text-xs text-gray-500">{weekLabel(wk)}</span>
+                    <span className="text-xs text-gray-500 truncate">{weekLabel(wk)}</span>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 shrink-0">
                     {(Object.keys(M_ACTIVITIES) as MActivity[]).map((act) => {
                       const def = M_ACTIVITIES[act];
                       const done = wkEntries.filter((e) => e.eventType === act).length;
                       const met = done >= def.weeklyGoal;
                       return (
-                        <span
-                          key={act}
-                          title={def.label}
-                          className={`text-xs px-2 py-0.5 rounded-full border ${
-                            met ? colorMap[def.color].badge : "bg-white/5 border-white/10 text-gray-600"
-                          }`}
-                        >
+                        <span key={act} title={def.label}
+                          className={`text-xs px-2 py-0.5 rounded-full border ${met ? PAST_BADGE[def.color] : "bg-white/5 border-white/10 text-gray-600"}`}>
                           {def.icon} {done}/{def.weeklyGoal}
                         </span>
                       );
