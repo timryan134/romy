@@ -30,6 +30,7 @@ timeoutMs = 20000
 
 [userenv.shared]
 APP_PASSPHRASE = "mango"
+ALLOWED_EMAILS = "tim.ryan134@gmail.com,kenzilorraine@gmail.com"
 
 [nix]
 channel = "stable-25_05"

@@ -258,22 +258,63 @@ function formatShort(dateStr: string): string {
 
 // ─── Login Screen ─────────────────────────────────────────────────────────────
 
-function LoginScreen({ login }: { login: (passphrase: string) => Promise<boolean> }) {
-  const [value, setValue] = useState("");
-  const [error, setError] = useState(false);
+function LoginScreen({
+  sendOtp,
+  verifyOtp,
+}: {
+  sendOtp: (email: string) => Promise<boolean>;
+  verifyOtp: (email: string, code: string) => Promise<boolean>;
+}) {
+  const [step, setStep] = useState<"email" | "code">("email");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  // Countdown for resend button
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
+
+  const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!value.trim()) return;
+    if (!email.trim()) return;
     setLoading(true);
-    setError(false);
-    const ok = await login(value.trim());
-    if (!ok) {
-      setError(true);
-      setValue("");
-    }
+    setError(null);
+    const ok = await sendOtp(email.trim());
     setLoading(false);
+    if (ok) {
+      setStep("code");
+      setResendCooldown(60);
+    } else {
+      setError("Couldn't send code. Please try again.");
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!code.trim()) return;
+    setLoading(true);
+    setError(null);
+    const ok = await verifyOtp(email.trim(), code.trim());
+    setLoading(false);
+    if (!ok) {
+      setError("Invalid or expired code — try again.");
+      setCode("");
+    }
+  };
+
+  const handleResend = async () => {
+    if (resendCooldown > 0) return;
+    setLoading(true);
+    setError(null);
+    setCode("");
+    await sendOtp(email.trim());
+    setLoading(false);
+    setResendCooldown(60);
   };
 
   return (
@@ -282,29 +323,78 @@ function LoginScreen({ login }: { login: (passphrase: string) => Promise<boolean
         <h1 className="text-4xl font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent mb-3">
           Fulfillment Tank
         </h1>
-        <p className="text-gray-500 text-sm mb-8">
-          Enter your passphrase to continue.
-        </p>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-          <input
-            type="password"
-            value={value}
-            onChange={(e) => { setValue(e.target.value); setError(false); }}
-            placeholder="Passphrase…"
-            autoFocus
-            className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-3 text-white text-center text-lg focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
-          />
-          {error && (
-            <p className="text-red-400 text-sm">Incorrect passphrase — try again.</p>
-          )}
-          <button
-            type="submit"
-            disabled={loading || !value.trim()}
-            className="px-8 py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-2xl font-medium transition-colors shadow-lg shadow-purple-900/30"
-          >
-            {loading ? "Checking…" : "Unlock"}
-          </button>
-        </form>
+
+        {step === "email" ? (
+          <>
+            <p className="text-gray-500 text-sm mb-8">
+              Enter your email to receive a login code.
+            </p>
+            <form onSubmit={handleSendOtp} className="flex flex-col gap-3">
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => { setEmail(e.target.value); setError(null); }}
+                placeholder="you@example.com"
+                autoFocus
+                className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-3 text-white text-center text-base focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+              />
+              {error && <p className="text-red-400 text-sm">{error}</p>}
+              <button
+                type="submit"
+                disabled={loading || !email.trim()}
+                className="px-8 py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-2xl font-medium transition-colors shadow-lg shadow-purple-900/30"
+              >
+                {loading ? "Sending…" : "Send Code"}
+              </button>
+            </form>
+          </>
+        ) : (
+          <>
+            <p className="text-gray-500 text-sm mb-1">
+              Code sent to
+            </p>
+            <p className="text-purple-300 text-sm font-medium mb-8">{email}</p>
+            <form onSubmit={handleVerifyOtp} className="flex flex-col gap-3">
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={6}
+                value={code}
+                onChange={(e) => { setCode(e.target.value.replace(/\D/g, "")); setError(null); }}
+                placeholder="000000"
+                autoFocus
+                className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-3 text-white text-center text-3xl font-bold tracking-[0.3em] focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-700"
+              />
+              {error && <p className="text-red-400 text-sm">{error}</p>}
+              <button
+                type="submit"
+                disabled={loading || code.length < 6}
+                className="px-8 py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-2xl font-medium transition-colors shadow-lg shadow-purple-900/30"
+              >
+                {loading ? "Verifying…" : "Verify Code"}
+              </button>
+              <div className="flex items-center justify-center gap-3 mt-1">
+                <button
+                  type="button"
+                  onClick={handleResend}
+                  disabled={resendCooldown > 0 || loading}
+                  className="text-xs text-gray-500 hover:text-gray-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend code"}
+                </button>
+                <span className="text-gray-700">·</span>
+                <button
+                  type="button"
+                  onClick={() => { setStep("email"); setCode(""); setError(null); }}
+                  className="text-xs text-gray-500 hover:text-gray-300 transition-colors"
+                >
+                  Change email
+                </button>
+              </div>
+            </form>
+          </>
+        )}
       </div>
     </div>
   );
@@ -4878,7 +4968,7 @@ function getInitialItemId(): string | undefined {
 }
 
 export default function Home() {
-  const { isLoading: authLoading, isAuthenticated, login, logout } = useAuth();
+  const { isLoading: authLoading, isAuthenticated, sendOtp, verifyOtp, logout } = useAuth();
   const [tab, setTab] = useState<AppTab>(getInitialTab);
   const [deepLinkItemId] = useState<string | undefined>(getInitialItemId);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -5008,7 +5098,7 @@ export default function Home() {
   }
 
   if (!isAuthenticated) {
-    return <LoginScreen login={login} />;
+    return <LoginScreen sendOtp={sendOtp} verifyOtp={verifyOtp} />;
   }
 
   const today = todayString();
