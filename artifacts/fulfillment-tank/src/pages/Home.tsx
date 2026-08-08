@@ -4052,10 +4052,255 @@ function MikenzieTracker() {
   );
 }
 
+// ─── Goals Tab ────────────────────────────────────────────────────────────────
+
+const GOALS_STORAGE_KEY = "fulfillment_goals_active";
+
+interface Goal {
+  id: string;
+  icon: string;
+  title: string;
+  who: "both" | "tim" | "mikenzie";
+  why: string;
+  category: string;
+}
+
+const GOAL_CATEGORIES: { id: string; label: string; color: string }[] = [
+  { id: "physical",  label: "Physical",        color: "orange"  },
+  { id: "home",      label: "Home & Rhythm",   color: "green"   },
+  { id: "financial", label: "Financial",       color: "yellow"  },
+  { id: "rituals",   label: "Sexual Rituals",  color: "purple"  },
+  { id: "connection",label: "Connection",      color: "pink"    },
+];
+
+const ALL_GOALS: Goal[] = [
+  {
+    id: "workout_her",
+    icon: "🏋️",
+    title: "Mikenzie works out hard",
+    who: "mikenzie",
+    category: "physical",
+    why: "Hard workouts increase her libido directly — it's one of the clearest levers for her sex drive.",
+  },
+  {
+    id: "workout_tim",
+    icon: "💪",
+    title: "Tim works out hard",
+    who: "tim",
+    category: "physical",
+    why: "Makes Tim more physically attractive and, critically, regulates his nervous system — calmer, more present.",
+  },
+  {
+    id: "meditation_tim",
+    icon: "🧘",
+    title: "Tim meditates regularly",
+    who: "tim",
+    category: "physical",
+    why: "Grounds Tim's energy and emotional regulation, which creates a safer, more connected space between them.",
+  },
+  {
+    id: "bedtimes",
+    icon: "🌙",
+    title: "Good bedtimes with the kids",
+    who: "both",
+    category: "home",
+    why: "When the kids are down on time, there's actual space left in the evening — energy, privacy, and bandwidth for each other.",
+  },
+  {
+    id: "clean_house",
+    icon: "🏠",
+    title: "Keep the house clean",
+    who: "both",
+    category: "home",
+    why: "A cluttered environment kills Mikenzie's headspace. A tidy home lowers background stress and opens her up.",
+  },
+  {
+    id: "cashflow",
+    icon: "📈",
+    title: "Get the business cashflow positive",
+    who: "both",
+    category: "financial",
+    why: "Financial stress is a libido killer. Losing money is a constant weight — removing it lifts the whole relationship.",
+  },
+  {
+    id: "fun_money",
+    icon: "🏨",
+    title: "Have more money for fun",
+    who: "both",
+    category: "financial",
+    why: "Hotels, getaways, experiences — novelty and lightness. Money stress compresses life; surplus expands it.",
+  },
+  {
+    id: "ritual_touch",
+    icon: "🔥",
+    title: "Mikenzie's nightly 5-min ritual",
+    who: "mikenzie",
+    category: "rituals",
+    why: "She sexually touches herself for 5 minutes each night to stay in the sexual mindset — like going to the gym makes the gym easier. Consistency builds the groove.",
+  },
+  {
+    id: "tracker",
+    icon: "📊",
+    title: "Use the fulfillment tracker",
+    who: "both",
+    category: "rituals",
+    why: "Track each other's needs (this app) and email updates so nothing quietly slips — visibility creates accountability without nagging.",
+  },
+  {
+    id: "quality_time",
+    icon: "🃏",
+    title: "Connect outside of sex regularly",
+    who: "both",
+    category: "connection",
+    why: "She likes playing cards. Simple, low-stakes time together that isn't charged with expectation — this is the soil everything else grows in.",
+  },
+  {
+    id: "swinging",
+    icon: "✨",
+    title: "Explore swinging / Mikenzie having a boyfriend",
+    who: "both",
+    category: "connection",
+    why: "The most sexually confident and alive Mikenzie ever was — being around sexually open women rubbed off on her. New relationship energy + novelty kicked her drive in a way Tim alone can't replicate. Worth exploring intentionally.",
+  },
+];
+
+function GoalsTab() {
+  const [active, setActive] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(GOALS_STORAGE_KEY);
+      return new Set(raw ? JSON.parse(raw) : []);
+    } catch { return new Set(); }
+  });
+
+  const [filter, setFilter] = useState<string | null>(null);
+
+  function toggle(id: string) {
+    setActive((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      localStorage.setItem(GOALS_STORAGE_KEY, JSON.stringify([...next]));
+      return next;
+    });
+  }
+
+  const catColorMap: Record<string, { pill: string; dot: string; border: string; glow: string }> = {
+    orange: { pill: "bg-orange-500/15 text-orange-300 border-orange-500/25", dot: "bg-orange-400", border: "border-orange-500/30", glow: "ring-orange-500/20" },
+    green:  { pill: "bg-green-500/15  text-green-300  border-green-500/25",  dot: "bg-green-400",  border: "border-green-500/30",  glow: "ring-green-500/20"  },
+    yellow: { pill: "bg-yellow-500/15 text-yellow-300 border-yellow-500/25", dot: "bg-yellow-400", border: "border-yellow-500/30", glow: "ring-yellow-500/20" },
+    purple: { pill: "bg-purple-500/15 text-purple-300 border-purple-500/25", dot: "bg-purple-400", border: "border-purple-500/30", glow: "ring-purple-500/20" },
+    pink:   { pill: "bg-pink-500/15   text-pink-300   border-pink-500/25",   dot: "bg-pink-400",   border: "border-pink-500/30",   glow: "ring-pink-500/20"   },
+  };
+
+  const whoLabel: Record<Goal["who"], string> = { both: "Both", tim: "Tim", mikenzie: "Mikenzie" };
+  const whoStyle: Record<Goal["who"], string> = {
+    both:     "bg-white/8 text-gray-400 border-white/10",
+    tim:      "bg-cyan-500/10 text-cyan-400 border-cyan-500/20",
+    mikenzie: "bg-pink-500/10 text-pink-400 border-pink-500/20",
+  };
+
+  const visibleGoals = filter ? ALL_GOALS.filter((g) => g.category === filter) : ALL_GOALS;
+  const activeCount = ALL_GOALS.filter((g) => active.has(g.id)).length;
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold text-white mb-1">Marriage Goals</h2>
+          <p className="text-gray-500 text-sm">What we're working on to build a better sex life and closer connection.</p>
+        </div>
+        {activeCount > 0 && (
+          <div className="shrink-0 text-xs px-3 py-1.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/25 font-medium">
+            {activeCount} actively working on
+          </div>
+        )}
+      </div>
+
+      {/* Category filter pills */}
+      <div className="flex flex-wrap gap-2">
+        <button
+          onClick={() => setFilter(null)}
+          className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+            filter === null ? "bg-white/15 text-white border-white/20" : "bg-white/5 text-gray-400 border-white/8 hover:text-white"
+          }`}
+        >
+          All ({ALL_GOALS.length})
+        </button>
+        {GOAL_CATEGORIES.map((cat) => {
+          const c = catColorMap[cat.color];
+          const count = ALL_GOALS.filter((g) => g.category === cat.id).length;
+          return (
+            <button
+              key={cat.id}
+              onClick={() => setFilter(filter === cat.id ? null : cat.id)}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
+                filter === cat.id ? c.pill : "bg-white/5 text-gray-400 border-white/8 hover:text-white"
+              }`}
+            >
+              {cat.label} ({count})
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Goal cards */}
+      <div className="space-y-3">
+        {visibleGoals.map((goal) => {
+          const cat = GOAL_CATEGORIES.find((c) => c.id === goal.category)!;
+          const c = catColorMap[cat.color];
+          const isActive = active.has(goal.id);
+          return (
+            <div
+              key={goal.id}
+              className={`bg-[#13182a] border rounded-2xl p-5 transition-all ${
+                isActive ? `border-white/15 ring-1 ${c.glow}` : "border-white/8"
+              }`}
+            >
+              <div className="flex items-start gap-4">
+                {/* Active toggle */}
+                <button
+                  onClick={() => toggle(goal.id)}
+                  className={`mt-0.5 w-5 h-5 shrink-0 rounded-full border-2 flex items-center justify-center transition-all ${
+                    isActive
+                      ? `${c.dot} border-transparent`
+                      : "border-white/20 hover:border-white/40"
+                  }`}
+                >
+                  {isActive && <span className="text-white text-[10px] font-bold">✓</span>}
+                </button>
+
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap mb-1.5">
+                    <span className="text-base">{goal.icon}</span>
+                    <span className={`font-semibold text-sm ${isActive ? "text-white" : "text-gray-300"}`}>
+                      {goal.title}
+                    </span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full border ${c.pill}`}>
+                      {cat.label}
+                    </span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full border ${whoStyle[goal.who]}`}>
+                      {whoLabel[goal.who]}
+                    </span>
+                  </div>
+                  <p className="text-gray-500 text-sm leading-relaxed">{goal.why}</p>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {visibleGoals.length === 0 && (
+        <div className="text-center py-12 text-gray-600 text-sm">No goals in this category.</div>
+      )}
+    </div>
+  );
+}
+
 // ─── Share link helpers ────────────────────────────────────────────────────────
 
-type AppTab = "tracker" | "mtracker" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos";
-const VALID_TABS: AppTab[] = ["tracker","mtracker","ideas","stories","videos","experiences","hotthoughts","photos"];
+type AppTab = "tracker" | "mtracker" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos" | "goals";
+const VALID_TABS: AppTab[] = ["tracker","mtracker","ideas","stories","videos","experiences","hotthoughts","photos","goals"];
 
 function buildShareUrl(tab: AppTab, itemId: string): string {
   const url = new URL(window.location.href);
@@ -4341,6 +4586,7 @@ export default function Home() {
                 : tab === "experiences" ? "✨ Experiences"
                 : tab === "hotthoughts" ? "🔥 Hot Thoughts"
                 : tab === "photos" ? "📷 Photos"
+                : tab === "goals" ? "🎯 Goals"
                 : "✦ More"}
               <svg className={`w-3.5 h-3.5 transition-transform ${menuOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
@@ -4352,7 +4598,7 @@ export default function Home() {
                 className="absolute left-0 top-full mt-2 w-52 bg-[#13182a] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden"
                 onMouseLeave={() => setMenuOpen(false)}
               >
-                {(["ideas", "stories", "videos", "experiences", "hotthoughts", "photos"] as const).map((t) => (
+                {(["goals", "ideas", "stories", "videos", "experiences", "hotthoughts", "photos"] as const).map((t) => (
                   <button
                     key={t}
                     onClick={() => { setTab(t); setMenuOpen(false); }}
@@ -4360,7 +4606,8 @@ export default function Home() {
                       tab === t ? "bg-purple-600/20 text-purple-300" : "text-gray-400 hover:bg-white/5 hover:text-white"
                     }`}
                   >
-                    {t === "ideas" ? "💡 Ideas Bank"
+                    {t === "goals" ? "🎯 Goals"
+                      : t === "ideas" ? "💡 Ideas Bank"
                       : t === "stories" ? "📖 Stories"
                       : t === "videos" ? "🎬 Videos"
                       : t === "experiences" ? "✨ Experiences"
@@ -4736,6 +4983,7 @@ export default function Home() {
         {tab === "ideas" && <IdeasBankTab entries={entries} />}
         {tab === "stories" && <StoriesTab initialItemId={deepLinkItemId} />}
         {tab === "videos" && <VideosTab initialItemId={deepLinkItemId} />}
+        {tab === "goals" && <GoalsTab />}
         {tab === "experiences" && <ExperiencesTab />}
         {tab === "hotthoughts" && <HotThoughtsTab />}
         {tab === "photos" && <PhotosTab initialItemId={deepLinkItemId} />}
