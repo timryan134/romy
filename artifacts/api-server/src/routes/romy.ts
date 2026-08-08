@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { openai } from "@workspace/integrations-openai-ai-server";
-import { db, entriesTable, romyTextsTable, romyDocsTable, romyRemindersTable } from "@workspace/db";
+import { db, entriesTable, romyTextsTable, romyDocsTable, romyRemindersTable, periodLogsTable } from "@workspace/db";
 import { desc, gte, eq, asc } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
 import { getOrCreateDoc, upsertDoc, buildSettingsContext, getAllSettings, setSetting } from "../lib/romyDocs";
@@ -308,6 +308,128 @@ router.put("/romy/settings", async (req: Request, res: Response) => {
   }
 
   res.json({ ok: true });
+});
+
+// ── POST /romy/send-report ─────────────────────────────────────────────────────
+// Sends a data-driven fulfillment report to Tim or Mikenzie
+router.post("/romy/send-report", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+  const { recipient } = req.body as { recipient: "tim" | "mikenzie" };
+  if (recipient !== "tim" && recipient !== "mikenzie") {
+    res.status(400).json({ error: "recipient must be 'tim' or 'mikenzie'" }); return;
+  }
+
+  try {
+    const SEX_TYPES = new Set(["extreme", "intense", "good", "low"]);
+    const now = new Date();
+    const ninetyDaysAgo = new Date(now); ninetyDaysAgo.setDate(now.getDate() - 90);
+    const ninetyDaysAgoStr = ninetyDaysAgo.toISOString().slice(0, 10);
+    const weekAgo = new Date(now); weekAgo.setDate(now.getDate() - 7);
+    const weekAgoStr = weekAgo.toISOString().slice(0, 10);
+
+    // Parallel: last sex event, Mikenzie weekly entries, Tim weekly entries, period logs
+    const [allTimEntries, mikWeekEntries, periodLogs, settings] = await Promise.all([
+      db.select().from(entriesTable)
+        .where(gte(entriesTable.date, ninetyDaysAgoStr))
+        .then(rows => rows.filter(r => r.owner === "tim"))
+        .then(rows => rows.sort((a, b) => b.date.localeCompare(a.date))),
+      db.select().from(entriesTable)
+        .where(gte(entriesTable.date, weekAgoStr))
+        .then(rows => rows.filter(r => r.owner === "mikenzie")),
+      db.select().from(periodLogsTable)
+        .then(rows => rows.sort((a, b) => b.date.localeCompare(a.date))),
+      buildSettingsContext().catch(() => ""),
+    ]);
+
+    // ── Last sex event ─────────────────────────────────────────────────────────
+    const lastSexEntry = allTimEntries.find(e => SEX_TYPES.has(e.eventType));
+    let daysSinceSex = "unknown";
+    if (lastSexEntry) {
+      const last = new Date(lastSexEntry.date);
+      const diff = Math.floor((now.getTime() - last.getTime()) / (1000 * 60 * 60 * 24));
+      daysSinceSex = diff === 0 ? "today" : diff === 1 ? "1 day" : `${diff} days`;
+    }
+
+    // ── Mikenzie fulfillment % ─────────────────────────────────────────────────
+    const mikGoals: Record<string, number> = { alone_time: 1, game: 1, physical_touch: 2 };
+    const mikTotal = 4;
+    const mikScored = Object.entries(mikGoals).reduce((s, [k, goal]) => {
+      return s + Math.min(mikWeekEntries.filter(e => e.eventType === k).length, goal);
+    }, 0);
+    const mikPct = Math.round((mikScored / mikTotal) * 100);
+    const mikDetail = Object.entries(mikGoals).map(([k, goal]) => {
+      const done = mikWeekEntries.filter(e => e.eventType === k).length;
+      const label = k === "alone_time" ? "alone time" : k === "game" ? "game night" : "physical touch";
+      return `${label}: ${done}/${goal}`;
+    }).join(", ");
+
+    // ── Tim fulfillment level (sum of values this week) ────────────────────────
+    const timWeekEntries = allTimEntries.filter(e => e.date >= weekAgoStr);
+    const timTotal = timWeekEntries.reduce((s, e) => s + (e.value ?? 0), 0);
+    const timLevel = timTotal >= 100 ? "high" : timTotal >= 40 ? "moderate" : "low";
+    const timLevelDetail = `${timTotal} points this week (${timLevel})`;
+
+    // ── Next period estimate ───────────────────────────────────────────────────
+    let nextPeriodStr = "unknown";
+    if (periodLogs.length > 0) {
+      const lastPeriod = new Date(periodLogs[0].date);
+      const cycleLength = 28; // default
+      const next = new Date(lastPeriod);
+      next.setDate(lastPeriod.getDate() + cycleLength);
+      const daysUntil = Math.floor((next.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+      if (daysUntil < 0) {
+        nextPeriodStr = "likely now or very soon (overdue)";
+      } else if (daysUntil === 0) {
+        nextPeriodStr = "today";
+      } else {
+        nextPeriodStr = `in ${daysUntil} day${daysUntil === 1 ? "" : "s"} (~${next.toLocaleDateString("en-US", { month: "short", day: "numeric" })})`;
+      }
+    }
+
+    // ── Generate message ───────────────────────────────────────────────────────
+    let prompt: string;
+
+    if (recipient === "tim") {
+      prompt = `Write a concise, warm SMS from Romy to Tim. Include all of these data points naturally:
+
+- Days since last intimacy: ${daysSinceSex}
+- Mikenzie's weekly fulfillment: ${mikPct}% (${mikDetail})
+- Give Tim 2-3 specific, actionable suggestions for what he can do today to help Mikenzie feel more fulfilled and connected
+
+Tone: supportive, direct, like a knowledgeable friend. No emojis. Under 320 characters. Output only the message text.
+${settings ? `\nHousehold context: ${settings}` : ""}`;
+    } else {
+      prompt = `Write a concise, warm SMS from Romy to Mikenzie. Include all of these data points naturally:
+
+- Tim's intimacy fulfillment this week: ${timLevelDetail}
+- Days since last intimacy: ${daysSinceSex}
+- Mikenzie's estimated next period: ${nextPeriodStr}
+- Give Mikenzie 2-3 specific, actionable suggestions for what she can do to help Tim feel more connected and fulfilled
+
+Tone: supportive, warm, like a knowledgeable friend. No emojis. Under 320 characters. Output only the message text.
+${settings ? `\nHousehold context: ${settings}` : ""}`;
+    }
+
+    const resp = await openai.chat.completions.create({
+      model: "gpt-4o-mini",
+      max_completion_tokens: 250,
+      messages: [
+        { role: "system", content: "You are Romy, a professional household and marriage AI. Write only the SMS text, nothing else." },
+        { role: "user", content: prompt },
+      ],
+    });
+    const content = resp.choices[0]?.message?.content?.trim();
+    if (!content) { res.status(500).json({ error: "Failed to generate report" }); return; }
+
+    const phone = recipient === "tim" ? TIM_PHONE : MIKENZIE_PHONE;
+    await sendSms({ to: phone, content });
+    await db.insert(romyTextsTable).values({ recipient, phone, content, direction: "outbound" });
+
+    res.json({ ok: true, content });
+  } catch (err) {
+    console.error("[romy] send-report error:", err);
+    res.status(500).json({ error: "Failed to send report" });
+  }
 });
 
 export default router;

@@ -4809,6 +4809,7 @@ function RomyTab() {
   const [texts, setTexts] = useState<RomyText[]>([]);
   const [sending, setSending] = useState(false);
   const [sendResult, setSendResult] = useState<string | null>(null);
+  const [sendingReport, setSendingReport] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   async function loadTexts() {
@@ -4823,6 +4824,30 @@ function RomyTab() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [texts, innerTab]);
+
+  async function sendReport(recipient: "tim" | "mikenzie") {
+    setSendingReport(true);
+    setSendResult(null);
+    try {
+      const res = await fetch(`${BASE}api/romy/send-report`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recipient }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        setSendResult("✓ Report sent");
+        await loadTexts();
+      } else {
+        setSendResult(`⚠ ${data.error ?? "Failed"}`);
+      }
+    } catch {
+      setSendResult("⚠ Failed");
+    }
+    setSendingReport(false);
+    setTimeout(() => setSendResult(null), 4000);
+  }
 
   async function sendText(recipient: "tim" | "mikenzie" | "both") {
     setSending(true);
@@ -4897,6 +4922,15 @@ function RomyTab() {
                 <span className={`text-xs ${sendResult.startsWith("✓") ? "text-green-400" : "text-amber-400"}`}>
                   {sendResult}
                 </span>
+              )}
+              {(innerTab === "tim" || innerTab === "mikenzie") && (
+                <button
+                  onClick={() => sendReport(innerTab as "tim" | "mikenzie")}
+                  disabled={sendingReport || sending}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all disabled:opacity-40 bg-emerald-600/15 hover:bg-emerald-600/30 border-emerald-500/25 text-emerald-300"
+                >
+                  {sendingReport ? <span className="animate-pulse">Sending…</span> : "📊 Send Report"}
+                </button>
               )}
               <button
                 onClick={() => sendText(sendRecipient as "tim" | "mikenzie" | "both")}
