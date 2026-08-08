@@ -3920,21 +3920,93 @@ function MikenzieTracker() {
     return <div className="text-center py-20 text-gray-500 text-sm">Loading…</div>;
   }
 
-  const allMet = (Object.keys(M_ACTIVITIES) as MActivity[]).every(
-    (a) => countThisWeek(a) >= M_ACTIVITIES[a].weeklyGoal
+  // ── Score calculation ─────────────────────────────────────────────────────
+  const totalPossible = (Object.keys(M_ACTIVITIES) as MActivity[]).reduce(
+    (sum, a) => sum + M_ACTIVITIES[a].weeklyGoal, 0
   );
+  const scored = (wkEntries: { eventType: string }[]) =>
+    (Object.keys(M_ACTIVITIES) as MActivity[]).reduce((sum, a) => {
+      const done = wkEntries.filter((e) => e.eventType === a).length;
+      return sum + Math.min(done, M_ACTIVITIES[a].weeklyGoal);
+    }, 0);
+
+  const thisScore = Math.round((scored(thisWeekEntries) / totalPossible) * 100);
+
+  function scoreStatus(pct: number): { label: string; color: string } {
+    if (pct >= 100) return { label: "Fulfilled", color: "text-cyan-400" };
+    if (pct >= 75)  return { label: "Good",      color: "text-purple-400" };
+    if (pct >= 40)  return { label: "Low",        color: "text-indigo-400" };
+    return               { label: "Empty",       color: "text-red-400" };
+  }
+
+  const { label: statusLabel, color: statusColor } = scoreStatus(thisScore);
+
+  // SVG arc for the circular gauge
+  const radius = 56;
+  const circ = 2 * Math.PI * radius;
+  const dash = (thisScore / 100) * circ;
+  const tankGradId = "mTankGrad";
 
   return (
     <div className="max-w-2xl mx-auto space-y-8">
-      {/* Header */}
-      <div>
-        <h2 className="text-2xl font-bold text-white mb-1">Mikenzie's Weekly Needs</h2>
-        <p className="text-gray-500 text-sm">{weekLabel(thisWeek)}</p>
-        {allMet && (
-          <div className="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-green-500/10 border border-green-500/20 text-green-400 text-sm font-medium">
-            ✓ All this week's goals are met — great job!
+      {/* Score header */}
+      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6 flex items-center gap-8">
+        {/* Circular gauge */}
+        <div className="relative shrink-0 w-36 h-36">
+          <svg width="144" height="144" viewBox="0 0 144 144" className="-rotate-90">
+            <defs>
+              <linearGradient id={tankGradId} x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#ec4899" />
+                <stop offset="100%" stopColor="#a855f7" />
+              </linearGradient>
+            </defs>
+            {/* Track */}
+            <circle cx="72" cy="72" r={radius} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth="12" />
+            {/* Fill */}
+            <circle
+              cx="72" cy="72" r={radius}
+              fill="none"
+              stroke={thisScore > 0 ? `url(#${tankGradId})` : "transparent"}
+              strokeWidth="12"
+              strokeLinecap="round"
+              strokeDasharray={`${dash} ${circ}`}
+              style={{ transition: "stroke-dasharray 0.6s ease" }}
+            />
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <span className="text-3xl font-bold text-white leading-none">{thisScore}%</span>
+            <span className={`text-xs font-medium mt-1 ${statusColor}`}>{statusLabel}</span>
           </div>
-        )}
+        </div>
+
+        {/* Text */}
+        <div className="flex-1">
+          <h2 className="text-xl font-bold text-white mb-0.5">Mikenzie's Tracker</h2>
+          <p className="text-gray-500 text-sm mb-3">{weekLabel(thisWeek)}</p>
+          <div className="space-y-1.5">
+            {(Object.keys(M_ACTIVITIES) as MActivity[]).map((act) => {
+              const def = M_ACTIVITIES[act];
+              const done = countThisWeek(act);
+              const met = done >= def.weeklyGoal;
+              return (
+                <div key={act} className="flex items-center gap-2 text-xs">
+                  <span>{def.icon}</span>
+                  <span className={met ? "text-gray-300" : "text-gray-600"}>
+                    {def.label}
+                  </span>
+                  <span className={`ml-auto font-medium ${met ? "text-green-400" : "text-gray-500"}`}>
+                    {done}/{def.weeklyGoal}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          {thisScore >= 100 && (
+            <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-green-500/10 border border-green-500/20 text-green-400 text-xs font-medium">
+              ✓ All goals met this week!
+            </div>
+          )}
+        </div>
       </div>
 
       {/* This week's goal cards */}
@@ -4018,13 +4090,21 @@ function MikenzieTracker() {
           <div className="space-y-2">
             {pastWeeks.map((wk) => {
               const wkEntries = byWeek[wk] ?? [];
+              const wkScore = Math.round((scored(wkEntries) / totalPossible) * 100);
+              const { label: wkLabel, color: wkColor } = scoreStatus(wkScore);
               return (
                 <div
                   key={wk}
                   className="bg-[#13182a] border border-white/8 rounded-xl px-4 py-3 flex items-center justify-between gap-4"
                 >
-                  <span className="text-xs text-gray-500">{weekLabel(wk)}</span>
-                  <div className="flex gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="text-right">
+                      <div className="text-sm font-bold text-white leading-none">{wkScore}%</div>
+                      <div className={`text-xs ${wkColor}`}>{wkLabel}</div>
+                    </div>
+                    <span className="text-xs text-gray-500">{weekLabel(wk)}</span>
+                  </div>
+                  <div className="flex gap-2">
                     {(Object.keys(M_ACTIVITIES) as MActivity[]).map((act) => {
                       const def = M_ACTIVITIES[act];
                       const done = wkEntries.filter((e) => e.eventType === act).length;
