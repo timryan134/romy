@@ -4800,22 +4800,33 @@ const ALL_GOALS: Goal[] = [
 // ─── Romy Tab ─────────────────────────────────────────────────────────────────
 
 
+type RomyText = { id: number; recipient: string; content: string; sentAt: string; direction?: string };
+type RomyInnerTab = "tim" | "mikenzie" | "group" | "memory";
+
 function RomyTab() {
   const BASE = import.meta.env.BASE_URL;
-  const [texts, setTexts] = useState<{ id: number; recipient: string; content: string; sentAt: string }[]>([]);
-  const [sendingText, setSendingText] = useState<string | null>(null);
-  const [textResult, setTextResult] = useState<string | null>(null);
+  const [innerTab, setInnerTab] = useState<RomyInnerTab>("tim");
+  const [texts, setTexts] = useState<RomyText[]>([]);
+  const [sending, setSending] = useState(false);
+  const [sendResult, setSendResult] = useState<string | null>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  async function loadTexts() {
+    try {
+      const d = await fetch(`${BASE}api/romy/texts`, { credentials: "include" }).then(r => r.json());
+      setTexts(d.texts ?? []);
+    } catch {}
+  }
+
+  useEffect(() => { loadTexts(); }, [BASE]);
 
   useEffect(() => {
-    fetch(`${BASE}api/romy/texts`, { credentials: "include" })
-      .then(r => r.json())
-      .then(d => setTexts(d.texts ?? []))
-      .catch(() => {});
-  }, [BASE]);
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [texts, innerTab]);
 
   async function sendText(recipient: "tim" | "mikenzie" | "both") {
-    setSendingText(recipient);
-    setTextResult(null);
+    setSending(true);
+    setSendResult(null);
     try {
       const res = await fetch(`${BASE}api/romy/send-text`, {
         method: "POST",
@@ -4825,70 +4836,122 @@ function RomyTab() {
       });
       const data = await res.json();
       if (data.sent?.length > 0) {
-        setTextResult(`✓ Sent to ${data.sent.map((s: any) => s.recipient).join(" & ")}`);
-        const updated = await fetch(`${BASE}api/romy/texts`, { credentials: "include" }).then(r => r.json());
-        setTexts(updated.texts ?? []);
+        setSendResult(`✓ Sent`);
+        await loadTexts();
       } else {
-        setTextResult(`⚠ ${data.errors?.join(", ") || "Unknown error"}`);
+        setSendResult(`⚠ ${data.errors?.join(", ") || "Unknown error"}`);
       }
     } catch {
-      setTextResult("⚠ Failed to send");
+      setSendResult("⚠ Failed");
     }
-    setSendingText(null);
-    setTimeout(() => setTextResult(null), 5000);
+    setSending(false);
+    setTimeout(() => setSendResult(null), 4000);
   }
 
-  return (
-    <div className="max-w-2xl mx-auto space-y-6">
+  const INNER_TABS: { id: RomyInnerTab; label: string }[] = [
+    { id: "tim", label: "Tim" },
+    { id: "mikenzie", label: "Mikenzie" },
+    { id: "group", label: "Group" },
+    { id: "memory", label: "Memory" },
+  ];
 
-      {/* ── Quick text actions ── */}
-      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-5">
-        <p className="text-xs text-gray-500 font-medium uppercase tracking-wider mb-3">Send a text</p>
-        <div className="flex flex-wrap gap-2 mb-3">
-          {(["tim", "mikenzie", "both"] as const).map(r => (
-            <button
-              key={r}
-              onClick={() => sendText(r)}
-              disabled={sendingText !== null}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium border transition-all disabled:opacity-40 bg-violet-600/15 hover:bg-violet-600/30 border-violet-500/25 text-violet-300"
-            >
-              {sendingText === r ? (
-                <span className="animate-pulse">Sending…</span>
-              ) : (
-                <>📱 {r === "both" ? "Text Both" : `Text ${r === "tim" ? "Tim" : "Mikenzie"}`}</>
-              )}
-            </button>
-          ))}
-        </div>
-        {textResult && (
-          <p className={`text-xs mt-1 ${textResult.startsWith("✓") ? "text-green-400" : "text-amber-400"}`}>
-            {textResult}
-          </p>
-        )}
+  // Filter texts per tab
+  const tabTexts = texts.filter(t => {
+    if (innerTab === "tim") return t.recipient === "tim";
+    if (innerTab === "mikenzie") return t.recipient === "mikenzie";
+    if (innerTab === "group") return t.recipient === "both";
+    return false;
+  });
+
+  const sendRecipient = innerTab === "tim" ? "tim" : innerTab === "mikenzie" ? "mikenzie" : "both";
+
+  return (
+    <div className="max-w-2xl mx-auto">
+      {/* Inner tab bar */}
+      <div className="flex gap-1 bg-white/5 border border-white/8 rounded-2xl p-1 mb-5">
+        {INNER_TABS.map(t => (
+          <button
+            key={t.id}
+            onClick={() => setInnerTab(t.id)}
+            className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
+              innerTab === t.id
+                ? "bg-violet-600 text-white shadow-sm"
+                : "text-gray-400 hover:text-white"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      {/* ── Recent texts sent ── */}
-      {texts.length > 0 && (
-        <div>
-          <p className="text-xs text-gray-500 font-medium uppercase tracking-wider mb-3">Recent Texts</p>
-          <div className="space-y-2">
-            {texts.slice(0, 10).map(t => (
-              <div key={t.id} className="bg-[#13182a] border border-white/8 rounded-xl px-4 py-3">
-                <div className="flex items-center justify-between mb-1">
-                  <span className={`text-xs font-medium capitalize ${(t as any).direction === "inbound" ? "text-gray-400" : "text-violet-400"}`}>
-                    {(t as any).direction === "inbound" ? `← ${t.recipient}` : `→ ${t.recipient}`}
-                  </span>
-                  <span className="text-xs text-gray-600">{new Date(t.sentAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
-                </div>
-                <p className="text-sm text-gray-300">{t.content}</p>
+      {/* Messages tabs */}
+      {innerTab !== "memory" && (
+        <div className="bg-[#13182a] border border-white/8 rounded-2xl overflow-hidden flex flex-col" style={{ minHeight: "460px" }}>
+          {/* Send button bar */}
+          <div className="flex items-center justify-between px-4 py-3 border-b border-white/8">
+            <p className="text-xs text-gray-500 font-medium uppercase tracking-wider">
+              {innerTab === "tim" ? "Messages · Tim" : innerTab === "mikenzie" ? "Messages · Mikenzie" : "Group Messages"}
+            </p>
+            <div className="flex items-center gap-2">
+              {sendResult && (
+                <span className={`text-xs ${sendResult.startsWith("✓") ? "text-green-400" : "text-amber-400"}`}>
+                  {sendResult}
+                </span>
+              )}
+              <button
+                onClick={() => sendText(sendRecipient as "tim" | "mikenzie" | "both")}
+                disabled={sending}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all disabled:opacity-40 bg-violet-600/15 hover:bg-violet-600/30 border-violet-500/25 text-violet-300"
+              >
+                {sending ? <span className="animate-pulse">Sending…</span> : "📱 Send from Romy"}
+              </button>
+            </div>
+          </div>
+
+          {/* Message thread */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-3" style={{ maxHeight: "520px" }}>
+            {tabTexts.length === 0 ? (
+              <div className="flex items-center justify-center h-full">
+                <p className="text-gray-600 text-sm">No messages yet.</p>
               </div>
-            ))}
+            ) : (
+              tabTexts.map(t => {
+                const isInbound = t.direction === "inbound";
+                return (
+                  <div key={t.id} className={`flex gap-2 ${isInbound ? "justify-start" : "justify-end"}`}>
+                    {isInbound && (
+                      <div className="w-6 h-6 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-xs shrink-0 mt-1 font-bold text-white">
+                        {t.recipient === "tim" ? "T" : "M"}
+                      </div>
+                    )}
+                    <div className="max-w-[78%]">
+                      <div className={`rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
+                        isInbound
+                          ? "bg-white/8 border border-white/10 text-gray-200 rounded-tl-sm"
+                          : "bg-violet-600/30 border border-violet-500/20 text-violet-100 rounded-tr-sm"
+                      }`}>
+                        {t.content}
+                      </div>
+                      <p className={`text-xs text-gray-600 mt-1 ${isInbound ? "text-left" : "text-right"}`}>
+                        {new Date(t.sentAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                      </p>
+                    </div>
+                    {!isInbound && (
+                      <div className="w-6 h-6 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-xs shrink-0 mt-1">
+                        🤖
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+            <div ref={bottomRef} />
           </div>
         </div>
       )}
 
-      {/* ── Memory ── */}
-      <RomyMemory BASE={BASE} />
+      {/* Memory tab */}
+      {innerTab === "memory" && <RomyMemory BASE={BASE} />}
     </div>
   );
 }
