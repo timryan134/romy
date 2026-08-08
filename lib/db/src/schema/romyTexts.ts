@@ -4,9 +4,10 @@ import { z } from "zod/v4";
 
 export const romyTextsTable = pgTable("romy_texts", {
   id: serial("id").primaryKey(),
-  recipient: varchar("recipient", { length: 20 }).notNull(), // "tim" | "mikenzie"
+  recipient: varchar("recipient", { length: 20 }).notNull(), // "tim" | "mikenzie" | "romy"
   phone: varchar("phone", { length: 20 }).notNull(),
   content: text("content").notNull(),
+  direction: varchar("direction", { length: 10 }).notNull().default("outbound"), // "inbound" | "outbound"
   sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull(),
 });
 

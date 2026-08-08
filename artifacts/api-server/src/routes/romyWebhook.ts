@@ -1,0 +1,126 @@
+/**
+ * OpenPhone inbound webhook — no session auth, receives SMS from Tim/Mikenzie
+ * and replies as Romy.
+ *
+ * Register this route BEFORE authMiddleware in app.ts.
+ */
+import { Router, type IRouter, type Request, type Response } from "express";
+import { openai } from "@workspace/integrations-openai-ai-server";
+import { db, entriesTable, romyTextsTable } from "@workspace/db";
+import { desc, gte, eq } from "drizzle-orm";
+import { sendSms } from "../lib/openphone";
+
+const router: IRouter = Router();
+
+const TIM_PHONE = process.env.TIM_PHONE!;
+const MIKENZIE_PHONE = process.env.MIKENZIE_PHONE!;
+
+function identifySender(from: string): { name: "tim" | "mikenzie"; phone: string } | null {
+  const clean = (p: string) => p.replace(/\D/g, "");
+  if (clean(from) === clean(TIM_PHONE)) return { name: "tim", phone: TIM_PHONE };
+  if (clean(from) === clean(MIKENZIE_PHONE)) return { name: "mikenzie", phone: MIKENZIE_PHONE };
+  return null;
+}
+
+async function getFulfillmentContext(): Promise<string> {
+  const weekAgo = new Date();
+  weekAgo.setDate(weekAgo.getDate() - 7);
+  const weekAgoStr = weekAgo.toISOString().slice(0, 10);
+
+  const allEntries = await db.select().from(entriesTable)
+    .where(gte(entriesTable.date, weekAgoStr));
+
+  const timEntries = allEntries.filter(e => e.owner === "tim");
+  const mikEntries = allEntries.filter(e => e.owner === "mikenzie");
+
+  const mikGoals: Record<string, number> = { alone_time: 1, game: 1, physical_touch: 2 };
+  const mikScored = Object.entries(mikGoals).reduce((s, [k, goal]) => {
+    return s + Math.min(mikEntries.filter(e => e.eventType === k).length, goal);
+  }, 0);
+  const mikPct = Math.round((mikScored / 4) * 100);
+
+  return `Tim: ${timEntries.length} activities logged this week. Mikenzie fulfillment: ${mikPct}% of weekly goals.`;
+}
+
+async function getRecentConversation(phone: string): Promise<{ role: "user" | "assistant"; content: string }[]> {
+  const recent = await db.select().from(romyTextsTable)
+    .where(eq(romyTextsTable.phone, phone))
+    .orderBy(desc(romyTextsTable.sentAt))
+    .limit(10);
+
+  return recent.reverse().map(t => ({
+    role: t.direction === "inbound" ? "user" as const : "assistant" as const,
+    content: t.content,
+  }));
+}
+
+const ROMY_SYSTEM = `You are Romy, a professional AI assistant helping Tim and Mikenzie manage their marriage and household. You are responding to an SMS message. Be concise (under 160 characters when possible), professional, warm, and direct. No emojis unless they use them first. Just the reply text, nothing else.`;
+
+router.post("/api/romy/webhook", async (req: Request, res: Response) => {
+  // Acknowledge immediately so OpenPhone doesn't retry
+  res.status(200).json({ ok: true });
+
+  try {
+    const payload = req.body;
+    // Support both OpenPhone payload shapes
+    const obj = payload?.data?.object ?? payload;
+    const from: string = obj?.from ?? obj?.body?.from ?? "";
+    const incomingText: string = obj?.body ?? obj?.text ?? obj?.content ?? "";
+
+    if (!from || !incomingText) return;
+
+    const sender = identifySender(from);
+    if (!sender) {
+      console.log(`[romy-webhook] unknown sender ${from}, ignoring`);
+      return;
+    }
+
+    console.log(`[romy-webhook] inbound from ${sender.name}: ${incomingText}`);
+
+    // Store inbound message
+    await db.insert(romyTextsTable).values({
+      recipient: sender.name,
+      phone: sender.phone,
+      content: incomingText,
+      direction: "inbound",
+    });
+
+    // Build conversation history
+    const history = await getRecentConversation(sender.phone);
+    let context = "";
+    try { context = await getFulfillmentContext(); } catch { /* ok */ }
+
+    const systemMsg = ROMY_SYSTEM + (context ? `\n\nCurrent data: ${context}` : "");
+
+    // Generate reply
+    const resp = await openai.chat.completions.create({
+      model: "gpt-5.6-terra",
+      max_completion_tokens: 300,
+      messages: [
+        { role: "system", content: systemMsg },
+        ...history,
+        { role: "user", content: incomingText },
+      ],
+    });
+
+    const reply = resp.choices[0]?.message?.content?.trim();
+    if (!reply) return;
+
+    // Send reply
+    await sendSms({ to: sender.phone, content: reply });
+
+    // Store outbound reply
+    await db.insert(romyTextsTable).values({
+      recipient: sender.name,
+      phone: sender.phone,
+      content: reply,
+      direction: "outbound",
+    });
+
+    console.log(`[romy-webhook] replied to ${sender.name}: ${reply}`);
+  } catch (err) {
+    console.error("[romy-webhook] error:", err);
+  }
+});
+
+export default router;
