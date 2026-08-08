@@ -5534,7 +5534,7 @@ export default function Home() {
                       setRomyTimSending(true);
                       setRomyTimResult(null);
                       try {
-                        const res = await fetch(`${BASE}api/romy/send-text`, {
+                        const res = await fetch(`${BASE_URL}api/romy/send-text`, {
                           method: "POST",
                           credentials: "include",
                           headers: { "Content-Type": "application/json" },
