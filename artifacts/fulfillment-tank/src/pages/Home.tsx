@@ -4020,7 +4020,7 @@ export default function Home() {
                 tab === "tracker" ? "bg-purple-600 text-white shadow-sm" : "text-gray-400 hover:text-white"
               }`}
             >
-              📊 Tracker
+              📊 Tim's Tracker
             </button>
           </div>
 
