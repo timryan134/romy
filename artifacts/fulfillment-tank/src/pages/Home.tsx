@@ -4799,17 +4799,12 @@ const ALL_GOALS: Goal[] = [
 
 // ─── Romy Tab ─────────────────────────────────────────────────────────────────
 
-type RomyMessage = { role: "user" | "assistant"; content: string };
 
 function RomyTab() {
   const BASE = import.meta.env.BASE_URL;
-  const [messages, setMessages] = useState<RomyMessage[]>([]);
-  const [input, setInput] = useState("");
-  const [streaming, setStreaming] = useState(false);
   const [texts, setTexts] = useState<{ id: number; recipient: string; content: string; sentAt: string }[]>([]);
   const [sendingText, setSendingText] = useState<string | null>(null);
   const [textResult, setTextResult] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     fetch(`${BASE}api/romy/texts`, { credentials: "include" })
@@ -4817,58 +4812,6 @@ function RomyTab() {
       .then(d => setTexts(d.texts ?? []))
       .catch(() => {});
   }, [BASE]);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, streaming]);
-
-  async function sendMessage(content: string) {
-    if (!content.trim() || streaming) return;
-    const userMsg: RomyMessage = { role: "user", content: content.trim() };
-    const newHistory = [...messages, userMsg];
-    setMessages(newHistory);
-    setInput("");
-    setStreaming(true);
-
-    const assistantMsg: RomyMessage = { role: "assistant", content: "" };
-    setMessages(prev => [...prev, assistantMsg]);
-
-    try {
-      const res = await fetch(`${BASE}api/romy/chat`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: newHistory }),
-      });
-
-      const reader = res.body?.getReader();
-      const decoder = new TextDecoder();
-      if (!reader) throw new Error("No stream");
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const lines = decoder.decode(value).split("\n");
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          try {
-            const parsed = JSON.parse(line.slice(6));
-            if (parsed.done) break;
-            if (parsed.content) {
-              setMessages(prev => {
-                const last = prev[prev.length - 1];
-                return [...prev.slice(0, -1), { ...last, content: last.content + parsed.content }];
-              });
-            }
-          } catch { /* skip malformed */ }
-        }
-      }
-    } catch {
-      setMessages(prev => [...prev.slice(0, -1), { role: "assistant", content: "Something went wrong. Please try again." }]);
-    }
-
-    setStreaming(false);
-  }
 
   async function sendText(recipient: "tim" | "mikenzie" | "both") {
     setSendingText(recipient);
@@ -4894,13 +4837,6 @@ function RomyTab() {
     setSendingText(null);
     setTimeout(() => setTextResult(null), 5000);
   }
-
-  const quickPrompts = [
-    "How are we doing this week?",
-    "What should we prioritize today?",
-    "Give me a status report on both of us",
-    "What's been missed this week?",
-  ];
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -4940,68 +4876,6 @@ function RomyTab() {
             {textResult}
           </p>
         )}
-      </div>
-
-      {/* ── Chat ── */}
-      <div className="bg-[#13182a] border border-white/8 rounded-2xl overflow-hidden flex flex-col" style={{ minHeight: "420px" }}>
-        {/* Messages */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4 max-h-[500px]">
-          {messages.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-full py-8 gap-4">
-              <p className="text-gray-600 text-sm">Ask Romy anything about your relationship or household</p>
-              <div className="flex flex-wrap gap-2 justify-center">
-                {quickPrompts.map(p => (
-                  <button
-                    key={p}
-                    onClick={() => sendMessage(p)}
-                    className="text-xs px-3 py-1.5 rounded-xl bg-white/5 border border-white/8 text-gray-400 hover:text-white hover:bg-white/8 transition-all"
-                  >
-                    {p}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            messages.map((m, i) => (
-              <div key={i} className={`flex gap-3 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-                {m.role === "assistant" && (
-                  <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-xs shrink-0 mt-0.5">🤖</div>
-                )}
-                <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
-                  m.role === "user"
-                    ? "bg-violet-600/30 border border-violet-500/20 text-violet-100"
-                    : "bg-white/5 border border-white/8 text-gray-200"
-                }`}>
-                  {m.content || (streaming && i === messages.length - 1 ? <span className="animate-pulse text-gray-500">●●●</span> : "")}
-                </div>
-              </div>
-            ))
-          )}
-          <div ref={bottomRef} />
-        </div>
-
-        {/* Input */}
-        <div className="border-t border-white/8 p-4">
-          <form
-            onSubmit={e => { e.preventDefault(); sendMessage(input); }}
-            className="flex gap-2"
-          >
-            <input
-              value={input}
-              onChange={e => setInput(e.target.value)}
-              placeholder="Ask Romy…"
-              disabled={streaming}
-              className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500/40 transition-colors disabled:opacity-50"
-            />
-            <button
-              type="submit"
-              disabled={!input.trim() || streaming}
-              className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
-            >
-              {streaming ? "…" : "Send"}
-            </button>
-          </form>
-        </div>
       </div>
 
       {/* ── Recent texts sent ── */}
