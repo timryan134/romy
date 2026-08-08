@@ -23,3 +23,8 @@ export * from "./romyTexts";
 export * from "./romyDocs";
 export * from "./romyReminders";
 export * from "./romySettings";
+export * from "./romyPeople";
+export * from "./romyMemories";
+export * from "./romyCommitments";
+export * from "./romyRoutines";
+export * from "./romyMemoryAudit";

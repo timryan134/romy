@@ -4973,10 +4973,22 @@ function RomyMemory({ BASE }: { BASE: string }) {
   const [newDocOpen, setNewDocOpen] = useState(false);
   const [newSlug, setNewSlug] = useState("");
   const [newTitle, setNewTitle] = useState("");
-  const [tab, setTab] = useState<"docs" | "reminders" | "settings">("docs");
+  const [tab, setTab] = useState<"docs" | "reminders" | "settings" | "brain">("docs");
   const [settingsValues, setSettingsValues] = useState<Record<string, string>>({});
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsSaved, setSettingsSaved] = useState(false);
+
+  // Brain tab
+  type BrainData = {
+    memories: { id: number; memoryType: string; category: string | null; subject: string | null; predicate: string | null; value: string | null; visibility: string; confidence: number; lifespan: string; source: string | null; patternStatus: string | null; updatedAt: string }[];
+    people: { id: number; name: string; nickname: string | null; relationshipToHousehold: string | null; phone: string | null; notes: string | null; confidence: number; source: string | null; visibility: string; updatedAt: string }[];
+    commitments: { id: number; description: string; owner: string | null; requestedBy: string | null; dueDate: string | null; dueTime: string | null; status: string; visibility: string; createdAt: string }[];
+    routines: { id: number; routineName: string; participants: string | null; recurrence: string | null; expectedTime: string | null; confidence: number; confirmationStatus: string; updatedAt: string }[];
+    audit: { id: number; action: string; memoryTable: string; memoryId: string; reason: string | null; source: string | null; createdAt: string }[];
+  };
+  const [brainData, setBrainData] = useState<BrainData | null>(null);
+  const [brainLoading, setBrainLoading] = useState(false);
+  const [brainSection, setBrainSection] = useState<"memories" | "people" | "commitments" | "routines" | "audit">("memories");
 
   async function loadDocs() {
     try {
@@ -5000,7 +5012,34 @@ function RomyMemory({ BASE }: { BASE: string }) {
     } catch {}
   }
 
+  async function loadBrainData() {
+    setBrainLoading(true);
+    try {
+      const d = await fetch(`${BASE}api/romy/memory/all`, { credentials: "include" }).then(r => r.json());
+      setBrainData(d);
+    } catch {}
+    setBrainLoading(false);
+  }
+
+  async function deleteMemory(id: number) {
+    await fetch(`${BASE}api/romy/memory/${id}`, { method: "DELETE", credentials: "include" });
+    setBrainData(prev => prev ? { ...prev, memories: prev.memories.filter(m => m.id !== id) } : prev);
+  }
+  async function deletePerson(id: number) {
+    await fetch(`${BASE}api/romy/people/${id}`, { method: "DELETE", credentials: "include" });
+    setBrainData(prev => prev ? { ...prev, people: prev.people.filter(p => p.id !== id) } : prev);
+  }
+  async function updateCommitment(id: number, status: string) {
+    await fetch(`${BASE}api/romy/commitments/${id}`, {
+      method: "PATCH", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    setBrainData(prev => prev ? { ...prev, commitments: prev.commitments.map(c => c.id === id ? { ...c, status } : c) } : prev);
+  }
+
   useEffect(() => { loadDocs(); loadReminders(); loadSettings(); }, [BASE]);
+  useEffect(() => { if (tab === "brain" && !brainData) loadBrainData(); }, [tab]);
 
   const selectedDoc = docs.find(d => d.slug === selectedSlug);
 
@@ -5052,10 +5091,10 @@ function RomyMemory({ BASE }: { BASE: string }) {
       <div className="flex items-center justify-between px-5 py-4 border-b border-white/8">
         <p className="text-xs text-gray-500 font-medium uppercase tracking-wider">Romy's Memory</p>
         <div className="flex gap-1">
-          {(["docs", "reminders", "settings"] as const).map(t => (
+          {(["docs", "reminders", "settings", "brain"] as const).map(t => (
             <button key={t} onClick={() => setTab(t)}
               className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${tab === t ? "bg-violet-600/30 text-violet-300" : "text-gray-500 hover:text-gray-300"}`}>
-              {t === "docs" ? "Docs" : t === "reminders" ? "Reminders" : "Settings"}
+              {t === "docs" ? "Docs" : t === "reminders" ? "Reminders" : t === "settings" ? "Settings" : "🧠 Brain"}
             </button>
           ))}
         </div>
@@ -5182,6 +5221,153 @@ function RomyMemory({ BASE }: { BASE: string }) {
                   </div>
                 );
               })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === "brain" && (
+        <div className="p-4 space-y-4">
+          {/* Sub-nav */}
+          <div className="flex gap-1 flex-wrap">
+            {(["memories", "people", "commitments", "routines", "audit"] as const).map(s => (
+              <button key={s} onClick={() => setBrainSection(s)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all capitalize ${brainSection === s ? "bg-violet-600/30 text-violet-300" : "text-gray-500 hover:text-gray-300"}`}>
+                {s === "memories" ? "🧠 Facts & Needs" : s === "people" ? "👤 People" : s === "commitments" ? "✅ Commitments" : s === "routines" ? "🔄 Routines" : "📋 Audit"}
+              </button>
+            ))}
+            <button onClick={loadBrainData} className="ml-auto text-xs text-gray-600 hover:text-gray-400 transition-all px-2">↻ Refresh</button>
+          </div>
+
+          {brainLoading && <p className="text-xs text-gray-600 text-center py-8">Loading…</p>}
+
+          {!brainLoading && brainData && brainSection === "memories" && (
+            <div className="space-y-2">
+              {brainData.memories.length === 0 && <p className="text-xs text-gray-600 text-center py-6">No memories yet. Romy learns from every text conversation.</p>}
+              {brainData.memories.map(m => {
+                const privacyColor = m.visibility === "shared" ? "text-gray-600" : m.visibility.includes("tim") ? "text-blue-500" : m.visibility.includes("kenzie") ? "text-pink-500" : "text-gray-600";
+                const typeColor: Record<string, string> = {
+                  household_fact: "text-amber-400", relationship_need: "text-rose-400", preference: "text-violet-400",
+                  pattern: "text-cyan-400", working_context: "text-green-400", event: "text-gray-400", relationship_playbook: "text-purple-400"
+                };
+                return (
+                  <div key={m.id} className="bg-white/3 border border-white/8 rounded-xl px-3 py-2.5 flex items-start gap-3">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-0.5">
+                        <span className={`text-xs font-medium ${typeColor[m.memoryType] ?? "text-gray-500"}`}>{m.memoryType.replace(/_/g, " ")}</span>
+                        {m.category && <span className="text-xs text-gray-600">· {m.category}</span>}
+                        <span className={`text-xs ml-auto ${privacyColor}`}>{m.visibility}</span>
+                      </div>
+                      <p className="text-xs text-gray-200 leading-relaxed">
+                        {m.subject ? <span className="text-gray-400">{m.subject} → </span> : null}
+                        {m.predicate ? <span className="text-gray-400">{m.predicate}: </span> : null}
+                        {m.value}
+                      </p>
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className="text-xs text-gray-600">{Math.round((m.confidence as unknown as number) * 100)}% confidence</span>
+                        {m.source && <span className="text-xs text-gray-600">· from {m.source}</span>}
+                        {m.patternStatus && <span className="text-xs text-cyan-600">· {m.patternStatus.replace(/_/g, " ")}</span>}
+                      </div>
+                    </div>
+                    <button onClick={() => deleteMemory(m.id)} className="text-xs text-gray-600 hover:text-red-400 transition-all shrink-0">✕</button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {!brainLoading && brainData && brainSection === "people" && (
+            <div className="space-y-2">
+              {brainData.people.length === 0 && <p className="text-xs text-gray-600 text-center py-6">No people yet. Romy learns about people mentioned in conversations.</p>}
+              {brainData.people.map(p => (
+                <div key={p.id} className="bg-white/3 border border-white/8 rounded-xl px-3 py-2.5 flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-full bg-violet-600/20 border border-violet-500/20 flex items-center justify-center text-sm font-bold text-violet-300 shrink-0">
+                    {p.name[0]?.toUpperCase()}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-white font-medium">{p.name}{p.nickname ? ` (${p.nickname})` : ""}</p>
+                    <div className="text-xs text-gray-400 space-y-0.5 mt-0.5">
+                      {p.relationshipToHousehold && <p>{p.relationshipToHousehold}</p>}
+                      {p.phone && <p>📞 {p.phone}</p>}
+                      {p.notes && <p className="text-gray-500">{p.notes}</p>}
+                    </div>
+                    <p className="text-xs text-gray-600 mt-1">{Math.round((p.confidence as unknown as number) * 100)}% confidence · {p.visibility}</p>
+                  </div>
+                  <button onClick={() => deletePerson(p.id)} className="text-xs text-gray-600 hover:text-red-400 transition-all shrink-0">✕</button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {!brainLoading && brainData && brainSection === "commitments" && (
+            <div className="space-y-2">
+              {brainData.commitments.length === 0 && <p className="text-xs text-gray-600 text-center py-6">No commitments tracked yet.</p>}
+              {brainData.commitments.map(c => {
+                const statusColor: Record<string, string> = {
+                  open: "text-amber-400 bg-amber-400/10 border-amber-400/20",
+                  completed: "text-green-400 bg-green-400/10 border-green-400/20",
+                  cancelled: "text-gray-500 bg-white/5 border-white/10",
+                  missed: "text-red-400 bg-red-400/10 border-red-400/20",
+                  waiting: "text-blue-400 bg-blue-400/10 border-blue-400/20",
+                };
+                return (
+                  <div key={c.id} className="bg-white/3 border border-white/8 rounded-xl px-3 py-2.5">
+                    <div className="flex items-start gap-2">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs text-gray-200">{c.description}</p>
+                        <div className="flex items-center gap-2 mt-1 flex-wrap">
+                          {c.owner && <span className="text-xs text-gray-500">owner: {c.owner}</span>}
+                          {c.dueDate && <span className="text-xs text-gray-500">due {c.dueDate}{c.dueTime ? ` at ${c.dueTime}` : ""}</span>}
+                          <span className={`text-xs px-1.5 py-0.5 rounded border font-medium ${statusColor[c.status] ?? "text-gray-400"}`}>{c.status}</span>
+                        </div>
+                      </div>
+                      {c.status === "open" && (
+                        <div className="flex gap-1 shrink-0">
+                          <button onClick={() => updateCommitment(c.id, "completed")} className="text-xs px-2 py-0.5 rounded bg-green-600/20 text-green-400 hover:bg-green-600/40 border border-green-500/20 transition-all">Done</button>
+                          <button onClick={() => updateCommitment(c.id, "cancelled")} className="text-xs text-gray-600 hover:text-red-400 transition-all px-1">✕</button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {!brainLoading && brainData && brainSection === "routines" && (
+            <div className="space-y-2">
+              {brainData.routines.length === 0 && <p className="text-xs text-gray-600 text-center py-6">No routines detected yet.</p>}
+              {brainData.routines.map(r => (
+                <div key={r.id} className="bg-white/3 border border-white/8 rounded-xl px-3 py-2.5 flex items-start gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs text-gray-200 font-medium">{r.routineName}</p>
+                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                      {r.recurrence && <span className="text-xs text-gray-500">{r.recurrence}</span>}
+                      {r.expectedTime && <span className="text-xs text-gray-500">at {r.expectedTime}</span>}
+                      {r.participants && <span className="text-xs text-gray-500">· {r.participants}</span>}
+                      <span className={`text-xs ${r.confirmationStatus === "confirmed" ? "text-green-400" : "text-amber-400"}`}>
+                        {r.confirmationStatus}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-600 mt-0.5">{Math.round((r.confidence as unknown as number) * 100)}% confidence</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {!brainLoading && brainData && brainSection === "audit" && (
+            <div className="space-y-1.5">
+              {brainData.audit.length === 0 && <p className="text-xs text-gray-600 text-center py-6">No audit entries yet.</p>}
+              {brainData.audit.map(a => (
+                <div key={a.id} className="bg-white/3 border border-white/8 rounded-lg px-3 py-2 flex items-center gap-3">
+                  <span className={`text-xs font-mono px-1.5 py-0.5 rounded border ${a.action === "create" ? "text-green-400 border-green-500/20 bg-green-400/10" : a.action === "update" ? "text-blue-400 border-blue-500/20 bg-blue-400/10" : "text-gray-400 border-white/10 bg-white/5"}`}>{a.action}</span>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs text-gray-400">{a.memoryTable} #{a.memoryId}{a.reason ? ` · ${a.reason}` : ""}</p>
+                    <p className="text-xs text-gray-600">{new Date(a.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} · {a.source}</p>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

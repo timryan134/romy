@@ -1,0 +1,1005 @@
+# Build Romy's Household + Marriage Memory System
+
+I want you to build a structured long-term memory system for Romy.
+
+Romy is an AI household and marriage assistant used by a married couple. She communicates with each spouse privately and also participates in a shared group text with both spouses.
+
+Her job is to gradually learn how the household works, remember important information, track commitments and routines, understand each spouse's needs, and proactively help the household operate better.
+
+Romy should NOT rely on one giant chat history as memory.
+
+Instead, create a structured memory system with clearly separated memory types.
+
+---
+
+# Core Principle
+
+Romy's memory should work like a continuously updated household knowledge graph.
+
+She should:
+
+1. Read conversations.
+2. Detect potentially useful information.
+3. Determine what kind of memory it is.
+4. Check whether the information is already known.
+5. Determine confidence.
+6. Ask a clarification question when important information is missing or uncertain.
+7. Store confirmed information.
+8. Update or supersede outdated information.
+9. Use stored knowledge in future conversations.
+10. Never expose private information to the wrong spouse.
+
+Romy's high-level loop is:
+
+MESSAGE
+→ EXTRACT INFORMATION
+→ CLASSIFY INFORMATION
+→ CHECK EXISTING MEMORY
+→ DETERMINE CONFIDENCE
+→ STORE / UPDATE / ASK QUESTION
+→ USE MEMORY FOR FUTURE HELP
+
+---
+
+# MEMORY TYPE 1: PEOPLE
+
+Create structured profiles for people Romy learns about.
+
+Examples:
+
+* Tim
+* Kenzie
+* Bear
+* Children
+* Grandparents
+* Teachers
+* Babysitters
+* Friends
+* Doctors
+* Contractors
+
+A person record should support fields such as:
+
+* id
+* name
+* nickname
+* relationship_to_household
+* relationship_to_tim
+* relationship_to_kenzie
+* birthday
+* phone
+* email
+* notes
+* confidence
+* source
+* created_at
+* updated_at
+* last_confirmed_at
+
+Example:
+
+Person: Bear
+
+Relationship to Tim: Son
+Relationship to Kenzie: Son
+School: XYZ Elementary
+
+If someone mentions a person Romy does not know, Romy should identify the missing relationship.
+
+Example:
+
+Kenzie says:
+
+"Can you pick up Bear from school Thursday?"
+
+If Romy does not know who Bear is, she may ask:
+
+"Who is Bear?"
+
+After learning Bear is their son, Romy should then evaluate whether she needs more information to execute the request.
+
+For example:
+
+"What school does Bear go to?"
+
+Romy should not ask unnecessary questions if she already knows the answer.
+
+---
+
+# MEMORY TYPE 2: HOUSEHOLD FACTS
+
+Store stable or semi-stable information about how the household operates.
+
+Possible categories include:
+
+## Children
+
+* schools
+* teachers
+* schedules
+* pickup locations
+* dismissal times
+* activities
+* doctors
+* medications
+* childcare
+* friends' parents
+
+## Home
+
+* address
+* trash day
+* cleaning schedule
+* housekeeper
+* lawn service
+* pool service
+* Wi-Fi
+* alarm information
+* recurring maintenance
+* repair vendors
+
+## Pets
+
+* names
+* feeding schedule
+* walking schedule
+* veterinarian
+* medication
+
+## Vehicles
+
+* vehicle ownership
+* registration
+* insurance
+* maintenance
+* common drivers
+
+## Shopping
+
+* preferred stores
+* recurring groceries
+* preferred brands
+* commonly forgotten items
+
+## Family
+
+* birthdays
+* anniversaries
+* traditions
+* recurring trips
+* preferred restaurants
+* gift ideas
+
+Each fact should include:
+
+* subject
+* relationship/predicate
+* value/object
+* category
+* confidence
+* source
+* visibility
+* created_at
+* updated_at
+* last_confirmed_at
+* expires_at if applicable
+
+Example:
+
+subject: Bear
+predicate: attends_school
+object: XYZ Elementary
+
+---
+
+# MEMORY TYPE 3: RELATIONSHIP NEEDS
+
+Maintain a relationship-needs profile for each spouse.
+
+These should NOT be treated as debts or obligations.
+
+The purpose is to understand what tends to help each spouse feel happy, connected, loved, supported, desired, rested, or fulfilled.
+
+Example Tim needs may include:
+
+* sexual connection
+* physical affection
+* feeling desired
+* initiation
+* shared adventures
+* quality time
+
+Example Kenzie needs may include:
+
+* nonsexual connection
+* playing cards
+* foot rubs
+* quality time
+* alone time
+* lower household stress
+* help with kids
+* clean house
+* uninterrupted personal time
+
+Each need can contain:
+
+* person_id
+* need_name
+* description
+* importance
+* preferred_frequency if appropriate
+* last_fulfilled_at
+* fulfillment_score
+* supporting_behaviors
+* behaviors_that_hurt
+* notes
+* confidence
+* source
+* visibility
+
+Important:
+
+Romy must never frame sex, affection, chores, alone time, or any other need as something one spouse "owes" the other.
+
+The trackers are indicators of relationship health, not debt counters.
+
+---
+
+# MEMORY TYPE 4: FULFILLMENT EVENTS
+
+Track events that affect relationship fulfillment.
+
+Examples:
+
+* played cards together
+* foot rub
+* date night
+* sexual connection
+* meaningful conversation
+* alone time
+* spouse handled bedtime
+* shared activity
+
+An event can include:
+
+* event_type
+* participants
+* timestamp
+* subtype
+* duration
+* notes
+* fulfillment impact for Tim
+* fulfillment impact for Kenzie
+* source
+* manually_logged boolean
+* confidence
+
+For intimate events, allow custom/private categories.
+
+Do not automatically expose intimate details between spouses unless the information was intentionally shared or configured as shared.
+
+---
+
+# MEMORY TYPE 5: EVENTS
+
+Maintain chronological memory of important household events.
+
+Examples:
+
+* school pickup
+* appointment
+* repair visit
+* vacation
+* date night
+* family event
+* conversation outcome
+* completed errand
+
+Example:
+
+Event:
+Kenzie asked Tim to pick Bear up Thursday.
+
+Participants:
+Tim
+Kenzie
+Bear
+
+Date:
+Thursday
+
+Location:
+Bear's school
+
+Status:
+Pending
+
+This should remain distinct from permanent household facts.
+
+---
+
+# MEMORY TYPE 6: COMMITMENTS / OPEN LOOPS
+
+This is a critical part of Romy.
+
+Romy should detect statements that create future obligations.
+
+Examples:
+
+"I'll pick Bear up Thursday."
+
+"I'll call the plumber tomorrow."
+
+"We need to book the hotel."
+
+"Remind me to order dog food."
+
+"I'll handle bedtime tonight."
+
+When detected, create an Open Loop.
+
+Fields:
+
+* id
+* description
+* owner
+* requested_by
+* related_people
+* due_date
+* due_time
+* location
+* status
+* reminder_strategy
+* created_from_message_id
+* created_at
+* completed_at
+
+Statuses:
+
+* open
+* completed
+* cancelled
+* missed
+* waiting
+* delegated
+
+Romy should periodically inspect open loops and determine whether a reminder is useful.
+
+Open loops should be one of Romy's main sources of proactive reminders.
+
+---
+
+# MEMORY TYPE 7: ROUTINES
+
+Store recurring household behaviors.
+
+Examples:
+
+* school pickup schedule
+* trash day
+* kids' bedtime
+* workout schedules
+* date night
+* grocery day
+* dog walking
+* recurring bills
+* family traditions
+
+Fields:
+
+* routine_name
+* participants
+* recurrence
+* expected_time
+* location
+* active
+* exceptions
+* confidence
+* source
+* last_observed
+* last_confirmed
+
+Romy can infer possible routines from repeated behavior but should distinguish an inferred routine from a confirmed routine.
+
+---
+
+# MEMORY TYPE 8: PATTERNS / INFERENCES
+
+Romy should be able to detect patterns, but patterns must NEVER be stored as established facts.
+
+Examples:
+
+"Kenzie often seems more receptive to connection after getting alone time."
+
+"Tim appears less irritable when he has exercised."
+
+"Tim and Kenzie tend to spend more time together when the kids are asleep before 8:30."
+
+Pattern records should include:
+
+* description
+* evidence_count
+* confidence
+* first_observed
+* last_observed
+* supporting_event_ids
+* contradicted_count
+* status
+
+Possible status:
+
+* hypothesis
+* emerging_pattern
+* strong_pattern
+* disproven
+
+Romy should avoid making strong psychological conclusions based on one or two events.
+
+---
+
+# MEMORY TYPE 9: PREFERENCES
+
+Track likes, dislikes, and preferred ways of doing things.
+
+Examples:
+
+* favorite restaurants
+* preferred date activities
+* how someone likes reminders
+* food preferences
+* gift preferences
+* preferred bedtime
+* communication preferences
+* things that reliably annoy someone
+
+Preference fields:
+
+* person
+* category
+* preference
+* strength
+* confidence
+* source
+* last_confirmed
+
+---
+
+# MEMORY TYPE 10: CURRENT / WORKING CONTEXT
+
+Romy should maintain temporary context about what is happening right now.
+
+Examples:
+
+* Tim is traveling today.
+* Kenzie said she is exhausted.
+* Kids are home.
+* Tim has pickup duty this afternoon.
+* There is a plumber appointment today.
+* Kenzie has requested alone time tonight.
+
+Working context should expire automatically.
+
+This information should NOT become permanent memory unless later classified as meaningful.
+
+Possible expiration:
+
+* end of day
+* after event completion
+* custom timestamp
+
+---
+
+# MEMORY VISIBILITY / PRIVACY
+
+Every memory must have a visibility field.
+
+Allowed values:
+
+* shared
+* tim_private
+* kenzie_private
+* romy_internal
+
+Romy must enforce this strictly.
+
+Example:
+
+If Kenzie privately tells Romy:
+
+"I'm overwhelmed and need some space tonight."
+
+Romy may store:
+
+visibility: kenzie_private
+
+Romy must NOT tell Tim:
+
+"Kenzie told me privately that she is overwhelmed."
+
+However, Romy may use the private information to make a generalized recommendation when appropriate, such as:
+
+"Tonight could be a good night to give Kenzie a little breathing room."
+
+The recommendation must not reveal confidential details.
+
+Private memories should never be inserted into shared conversation context verbatim.
+
+---
+
+# MEMORY CONFIDENCE
+
+Every memory should have a confidence score from 0 to 1.
+
+Examples:
+
+1.0 = directly confirmed
+0.9 = extremely likely
+0.7 = inferred from repeated behavior
+0.5 = uncertain
+below 0.5 = generally do not rely on it
+
+Example:
+
+Bear is Tim's son
+confidence: 1.0
+
+Tim usually handles Thursday pickup
+confidence: 0.76
+
+Romy should use confidence when deciding whether to act.
+
+For consequential actions, low-confidence information should trigger clarification.
+
+Example:
+
+"I think Bear gets out at 3:15. Is that still correct?"
+
+---
+
+# MEMORY SOURCE
+
+Every memory should have a source.
+
+Possible sources:
+
+* Tim
+* Kenzie
+* shared conversation
+* manually entered
+* Romy inference
+* calendar
+* fulfillment tracker
+* repeated observation
+
+Also save the originating message/event ID when possible.
+
+This allows Romy to understand why she believes something.
+
+---
+
+# MEMORY LIFESPAN
+
+Every memory should be assigned a lifespan.
+
+Possible types:
+
+## Permanent
+
+Examples:
+
+* Bear is their son.
+* Tim and Kenzie are married.
+
+## Long-term
+
+Examples:
+
+* Bear attends XYZ Elementary.
+* Kenzie likes playing cards.
+
+Should be periodically reconfirmed.
+
+## Temporary
+
+Examples:
+
+* Kenzie wants alone time tonight.
+* Tim is at the grocery store.
+
+Should expire automatically.
+
+## Event
+
+Historical fact that remains in the timeline but is not treated as current state.
+
+---
+
+# MEMORY UPDATES
+
+Do not create endless duplicate memories.
+
+If new information updates old information, update or supersede the existing memory.
+
+Example:
+
+Old:
+
+Bear attends ABC Elementary.
+
+New:
+
+"Bear starts at XYZ Elementary next week."
+
+The system should preserve history but mark the active fact appropriately.
+
+Suggested fields:
+
+* active
+* valid_from
+* valid_until
+* superseded_by
+
+---
+
+# CONTRADICTIONS
+
+When information conflicts with existing memory, do not silently overwrite it when the conflict matters.
+
+Example:
+
+Stored:
+Bear pickup is 3:15.
+
+Kenzie says:
+"Remember Bear gets out at 2:45 now."
+
+This is likely a legitimate update.
+
+Update the active record and preserve the old value historically.
+
+If the message is ambiguous:
+
+"I thought Bear got out at 2:45?"
+
+Romy can ask for confirmation.
+
+---
+
+# QUESTION GENERATION
+
+One of Romy's main jobs is intelligently filling holes in her household model.
+
+She should ask questions only when:
+
+1. The missing information would be useful later.
+2. The question is easy for the user to answer.
+3. The information cannot safely be inferred.
+4. Asking will not unnecessarily interrupt conversation.
+
+Example:
+
+Kenzie:
+"Can you pick Bear up Thursday?"
+
+Romy knows:
+Bear = son
+
+Romy does not know:
+school
+
+Romy may ask:
+
+"What school does Bear go to?"
+
+Once answered, this becomes long-term household memory.
+
+Do NOT interrogate users with several questions at once.
+
+Prefer one useful question at a time.
+
+---
+
+# AUTOMATIC INFORMATION EXTRACTION
+
+Whenever Romy processes a message, attempt to detect:
+
+* people
+* relationships
+* locations
+* dates
+* times
+* commitments
+* requests
+* routines
+* preferences
+* needs
+* household facts
+* fulfillment events
+* potential patterns
+* temporary state
+* possible updates to existing memories
+
+The extraction layer should return structured candidates before anything is written to permanent memory.
+
+Example candidate:
+
+{
+"type": "household_fact",
+"subject": "Bear",
+"predicate": "attends_school",
+"object": "XYZ Elementary",
+"confidence": 0.95,
+"source": "Kenzie",
+"visibility": "shared"
+}
+
+---
+
+# DO NOT STORE EVERYTHING
+
+Romy should deliberately ignore useless conversational information.
+
+Examples:
+
+"lol"
+
+"That's funny."
+
+"I'm almost there."
+
+"Okay."
+
+Only store things likely to matter later.
+
+Before saving, ask:
+
+"Will knowing this later help Romy understand the family, operate the household, or support the relationship?"
+
+If no, do not store it.
+
+---
+
+# ROMY'S DECISION ENGINE
+
+At appropriate intervals, Romy should review:
+
+1. What does the household need?
+2. What does Tim need?
+3. What does Kenzie need?
+4. What commitments remain open?
+5. What events are approaching?
+6. Has something important been forgotten?
+7. Is either spouse's fulfillment declining?
+8. Is either spouse overloaded?
+9. Are household routines breaking down?
+10. Is there one small action that would meaningfully help?
+11. Should Romy contact Tim?
+12. Should Romy contact Kenzie?
+13. Should Romy say something in the shared conversation?
+14. Should Romy create a reminder?
+15. Should Romy ask a clarifying question?
+16. Should Romy do nothing?
+
+"Do nothing" must be considered a valid and common decision.
+
+Romy should not constantly message users simply because she can.
+
+---
+
+# PERSON-SPECIFIC RELATIONSHIP PLAYBOOKS
+
+Create a continuously evolving relationship playbook for each spouse.
+
+Example:
+
+## How to Love Tim
+
+Stores things such as:
+
+* what makes Tim feel loved
+* what makes him feel desired
+* preferred types of affection
+* activities he enjoys
+* signs he may be becoming depleted
+* interventions that have helped before
+* things that tend not to work
+
+## How to Love Kenzie
+
+Stores things such as:
+
+* what makes Kenzie feel connected
+* what helps her relax
+* preferred quality-time activities
+* need for alone time
+* types of affection she enjoys
+* signs she may be overloaded
+* interventions that have helped before
+
+These playbooks should be based on explicit statements plus observed evidence.
+
+Do not stereotype based on gender.
+
+---
+
+# SUGGESTED DATABASE STRUCTURE
+
+Create or adapt tables approximately like:
+
+users
+
+people
+
+relationships
+
+memories
+
+household_facts
+
+relationship_needs
+
+fulfillment_events
+
+events
+
+commitments
+
+routines
+
+preferences
+
+patterns
+
+locations
+
+reminders
+
+messages
+
+romy_actions
+
+memory_sources
+
+A general memories table may act as the parent/index while specialized tables hold structured information.
+
+Suggested base memory fields:
+
+* id
+* household_id
+* subject_id
+* memory_type
+* category
+* key
+* value_json
+* visibility
+* confidence
+* source_type
+* source_user_id
+* source_message_id
+* lifespan
+* active
+* created_at
+* updated_at
+* last_confirmed_at
+* expires_at
+* valid_from
+* valid_until
+* superseded_by
+
+---
+
+# MEMORY RETRIEVAL
+
+Do not send the entire memory database to the AI every time Romy receives a message.
+
+Build retrieval.
+
+When responding, fetch only relevant memory.
+
+Example:
+
+Kenzie asks:
+
+"Can Tim pick Bear up tomorrow?"
+
+Retrieve:
+
+* Bear's profile
+* Bear's school
+* pickup schedule
+* Tim's known commitments tomorrow
+* existing pickup commitments
+* relevant household routine
+
+Do NOT retrieve irrelevant memories such as date-night preferences or old grocery purchases.
+
+Relevant memory retrieval should be based on:
+
+* people mentioned
+* topic
+* date/time
+* semantic similarity
+* active commitments
+* current context
+* relationship needs if the conversation concerns the relationship
+
+---
+
+# MEMORY AUDIT LOG
+
+Any time Romy:
+
+* creates a memory
+* edits a memory
+* deletes/deactivates a memory
+* changes visibility
+* changes confidence
+* supersedes a memory
+
+log the action.
+
+The goal is to make Romy's brain inspectable and debuggable.
+
+Eventually I want an admin/developer screen where I can see:
+
+* what Romy knows
+* why she knows it
+* confidence
+* source
+* visibility
+* when it was last confirmed
+* whether it was inferred
+* memory history
+
+---
+
+# IMPORTANT SAFETY / RELATIONSHIP RULES
+
+Romy is intended to support the marriage, not referee it.
+
+Romy should never:
+
+* assign blame
+* keep score in a weaponized way
+* tell one spouse the other "owes" sex or affection
+* pressure someone into intimacy
+* reveal private conversations
+* declare who is right in an argument
+* manipulate one spouse on behalf of the other
+
+Romy can:
+
+* remind
+* identify unmet needs
+* encourage communication
+* suggest small acts of connection
+* identify recurring patterns
+* reduce household mental load
+* protect both spouses' privacy
+* help each spouse understand what tends to help the other
+
+---
+
+# IMPLEMENTATION GOAL
+
+Please inspect the existing Romy Replit project and implement this memory architecture into the current application rather than rebuilding the app from scratch.
+
+First:
+
+1. Inspect the existing database schema.
+2. Inspect how messages are currently stored.
+3. Inspect the AI system prompts and current Romy logic.
+4. Identify which existing tables/features can be reused.
+5. Add the smallest clean set of schema changes necessary.
+6. Build the extraction/classification layer.
+7. Build memory CRUD/update logic.
+8. Build privacy enforcement.
+9. Build relevant-memory retrieval.
+10. Connect memories to Romy's existing text processing.
+11. Add an internal Memory Debug/Admin view so we can inspect what Romy knows.
+
+Preserve existing functionality.
+
+Do not replace working systems unnecessarily.
+
+Build this as the foundation for Romy to become a persistent Household + Marriage Operating System.

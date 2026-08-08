@@ -10,6 +10,7 @@ import { db, entriesTable, romyTextsTable } from "@workspace/db";
 import { desc, gte, eq } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
 import { learnFromConversation, buildSettingsContext } from "../lib/romyDocs";
+import { extractMemoriesFromConversation, getRelevantMemoryContext } from "../lib/romyMemoryEngine";
 
 const router: IRouter = Router();
 
@@ -99,8 +100,8 @@ router.post("/api/romy/webhook", async (req: Request, res: Response) => {
 
     console.log(`[romy-webhook] inbound from ${sender.name}: ${incomingText}`);
 
-    // Store inbound + fetch history + fetch context + fetch settings — all in parallel
-    const [, history, context, settings] = await Promise.all([
+    // Store inbound + fetch history + fetch context + fetch settings + fetch memory — all in parallel
+    const [, history, context, settings, memoryContext] = await Promise.all([
       db.insert(romyTextsTable).values({
         recipient: sender.name,
         phone: sender.phone,
@@ -110,11 +111,13 @@ router.post("/api/romy/webhook", async (req: Request, res: Response) => {
       getRecentConversation(sender.phone),
       getFulfillmentContext().catch(() => ""),
       buildSettingsContext().catch(() => ""),
+      getRelevantMemoryContext(sender.name, incomingText).catch(() => ""),
     ]);
 
     const systemMsg = ROMY_SYSTEM
       + (settings ? `\n\n${settings}` : "")
-      + (context ? `\n\nCurrent data: ${context}` : "");
+      + (context ? `\n\nCurrent data: ${context}` : "")
+      + (memoryContext ? `\n\n${memoryContext}` : "");
 
     // Generate reply
     const resp = await openai.chat.completions.create({
@@ -143,9 +146,11 @@ router.post("/api/romy/webhook", async (req: Request, res: Response) => {
 
     console.log(`[romy-webhook] replied to ${sender.name}: ${reply}`);
 
-    // Fire-and-forget: learn from this conversation and update docs/reminders
+    // Fire-and-forget: learn from this conversation (docs/reminders + structured memory)
     learnFromConversation(sender.name, incomingText, reply)
       .catch(err => console.error("[romy-webhook] learn error:", err));
+    extractMemoriesFromConversation(sender.name, incomingText, reply)
+      .catch(err => console.error("[romy-webhook] memory extract error:", err));
 
   } catch (err) {
     console.error("[romy-webhook] error:", err);
