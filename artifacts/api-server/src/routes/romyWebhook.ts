@@ -67,8 +67,18 @@ router.post("/api/romy/webhook", async (req: Request, res: Response) => {
     const obj = payload?.data?.object ?? payload;
     const from: string = obj?.from ?? obj?.body?.from ?? "";
     const incomingText: string = obj?.body ?? obj?.text ?? obj?.content ?? "";
+    // to may be a string or array
+    const toRaw = obj?.to ?? obj?.body?.to ?? "";
+    const toNumber: string = Array.isArray(toRaw) ? (toRaw[0] ?? "") : toRaw;
 
     if (!from || !incomingText) return;
+
+    // Only handle messages addressed to Romy's number
+    const romyPhone = (process.env.ROMY_PHONE ?? "").replace(/\D/g, "");
+    if (romyPhone && toNumber.replace(/\D/g, "") !== romyPhone) {
+      console.log(`[romy-webhook] message sent to ${toNumber}, not Romy's number — ignoring`);
+      return;
+    }
 
     const sender = identifySender(from);
     if (!sender) {
