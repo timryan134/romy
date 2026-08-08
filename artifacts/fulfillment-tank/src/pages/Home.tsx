@@ -5739,82 +5739,39 @@ export default function Home() {
         </div>
 
         {/* Nav */}
-        <div className="flex items-center gap-2 mb-8 flex-wrap">
-
-          {/* Romy — standalone primary tab */}
-          <button
-            onClick={() => setTab("romy")}
-            className={`px-5 py-2 rounded-xl text-sm font-medium transition-all border ${
-              tab === "romy"
-                ? "bg-violet-600 text-white border-violet-500 shadow-sm"
-                : "bg-white/5 border-white/8 text-gray-400 hover:text-white"
-            }`}
-          >
-            🤖 Romy
-          </button>
-
-          {/* Trackers dropdown */}
-          <div className="relative" ref={trackerMenuRef}>
+        <div className="flex items-center gap-1 mb-8">
+          {([
+            { id: "romy", label: "Romy" },
+            { id: "tracker", label: "Tim" },
+            { id: "mtracker", label: "Mikenzie" },
+            { id: "emotions", label: "Emotions" },
+          ] as const).map(({ id, label }) => (
             <button
-              onClick={() => { setTrackerMenuOpen((o) => !o); setMenuOpen(false); }}
-              className={`flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-medium transition-all border ${
-                tab === "tracker" || tab === "mtracker" || tab === "emotions"
-                  ? "bg-purple-600 text-white border-purple-500 shadow-sm"
-                  : "bg-white/5 border-white/8 text-gray-400 hover:text-white"
+              key={id}
+              onClick={() => setTab(id)}
+              className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${
+                tab === id
+                  ? "bg-violet-600 text-white"
+                  : "text-gray-500 hover:text-gray-200 hover:bg-white/5"
               }`}
             >
-              {tab === "tracker" ? "📊 Tim's Tracker"
-                : tab === "mtracker" ? "📊 Mikenzie's"
-                : tab === "emotions" ? "💭 Emotions"
-                : "📊 Trackers"}
-              <svg className={`w-3.5 h-3.5 transition-transform ${trackerMenuOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-              </svg>
+              {label}
             </button>
+          ))}
 
-            {trackerMenuOpen && (
-              <div
-                className="absolute left-0 top-full mt-2 w-52 bg-[#13182a] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden"
-                onMouseLeave={() => setTrackerMenuOpen(false)}
-              >
-                {([
-                  { id: "tracker", label: "📊 Tim's Tracker" },
-                  { id: "mtracker", label: "📊 Mikenzie's Tracker" },
-                  { id: "emotions", label: "💭 Emotions" },
-                ] as const).map(({ id, label }) => (
-                  <button
-                    key={id}
-                    onClick={() => { setTab(id); setTrackerMenuOpen(false); }}
-                    className={`w-full text-left px-4 py-3 text-sm transition-all flex items-center gap-2.5 ${
-                      tab === id ? "bg-purple-600/20 text-purple-300" : "text-gray-400 hover:bg-white/5 hover:text-white"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <div className="w-px h-5 bg-white/10 mx-1" />
 
           {/* More dropdown */}
           <div className="relative" ref={menuRef}>
             <button
-              onClick={() => { setMenuOpen((o) => !o); setTrackerMenuOpen(false); }}
-              className={`flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-medium transition-all border ${
+              onClick={() => { setMenuOpen((o) => !o); }}
+              className={`flex items-center gap-1 px-4 py-2 rounded-xl text-sm font-medium transition-all ${
                 !["tracker","mtracker","emotions","romy"].includes(tab)
-                  ? "bg-purple-600 text-white border-purple-500 shadow-sm"
-                  : "bg-white/5 border-white/8 text-gray-400 hover:text-white"
+                  ? "bg-violet-600 text-white"
+                  : "text-gray-500 hover:text-gray-200 hover:bg-white/5"
               }`}
             >
-              {tab === "ideas" ? "💡 Ideas Bank"
-                : tab === "stories" ? "📖 Stories"
-                : tab === "videos" ? "🎬 Videos"
-                : tab === "experiences" ? "✨ Experiences"
-                : tab === "hotthoughts" ? "🔥 Hot Thoughts"
-                : tab === "photos" ? "📷 Photos"
-                : tab === "goals" ? "🎯 Goals"
-                : "✦ More"
-              }
+              More
               <svg className={`w-3.5 h-3.5 transition-transform ${menuOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
               </svg>
@@ -5822,24 +5779,26 @@ export default function Home() {
 
             {menuOpen && (
               <div
-                className="absolute left-0 top-full mt-2 w-52 bg-[#13182a] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden"
+                className="absolute left-0 top-full mt-1.5 w-44 bg-[#13182a] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden py-1"
                 onMouseLeave={() => setMenuOpen(false)}
               >
-                {(["goals", "ideas", "stories", "videos", "experiences", "hotthoughts", "photos"] as const).map((t) => (
+                {([
+                  { id: "goals", label: "Goals" },
+                  { id: "ideas", label: "Ideas" },
+                  { id: "stories", label: "Stories" },
+                  { id: "videos", label: "Videos" },
+                  { id: "experiences", label: "Experiences" },
+                  { id: "hotthoughts", label: "Hot Thoughts" },
+                  { id: "photos", label: "Photos" },
+                ] as const).map(({ id, label }) => (
                   <button
-                    key={t}
-                    onClick={() => { setTab(t); setMenuOpen(false); }}
-                    className={`w-full text-left px-4 py-3 text-sm transition-all flex items-center gap-2.5 ${
-                      tab === t ? "bg-purple-600/20 text-purple-300" : "text-gray-400 hover:bg-white/5 hover:text-white"
+                    key={id}
+                    onClick={() => { setTab(id); setMenuOpen(false); }}
+                    className={`w-full text-left px-4 py-2.5 text-sm transition-all ${
+                      tab === id ? "text-violet-300 bg-violet-600/15" : "text-gray-400 hover:bg-white/5 hover:text-white"
                     }`}
                   >
-                    {t === "goals" ? "🎯 Goals"
-                      : t === "ideas" ? "💡 Ideas Bank"
-                      : t === "stories" ? "📖 Stories"
-                      : t === "videos" ? "🎬 Videos"
-                      : t === "experiences" ? "✨ Experiences"
-                      : t === "hotthoughts" ? "🔥 Hot Thoughts"
-                      : "📷 Photos"}
+                    {label}
                   </button>
                 ))}
               </div>
