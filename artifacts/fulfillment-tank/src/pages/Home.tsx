@@ -4159,12 +4159,19 @@ function EmotionsTracker() {
   const [entries, setEntries] = useState<EmotionEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Form state
+  // Create form state
   const [showForm, setShowForm] = useState(false);
   const [formWho, setFormWho] = useState<EmotionWho>("tim");
   const [formLevel, setFormLevel] = useState<number>(5);
   const [formNote, setFormNote] = useState("");
   const [saving, setSaving] = useState(false);
+
+  // Edit state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editWho, setEditWho] = useState<EmotionWho>("tim");
+  const [editLevel, setEditLevel] = useState<number>(5);
+  const [editNote, setEditNote] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
 
   const load = useCallback(async () => {
     const res = await fetch(`${BASE}api/entries?owner=emotions`, { credentials: "include" });
@@ -4182,13 +4189,7 @@ function EmotionsTracker() {
     setSaving(true);
     const today = new Date().toISOString().slice(0, 10);
     const id = generateId();
-    const body: EmotionEntry = {
-      id, date: today,
-      eventType: "emotional",
-      value: formLevel,
-      note: formNote.trim(),
-      label: formWho,
-    };
+    const body: EmotionEntry = { id, date: today, eventType: "emotional", value: formLevel, note: formNote.trim(), label: formWho };
     const res = await fetch(`${BASE}api/entries`, {
       method: "POST", credentials: "include",
       headers: { "Content-Type": "application/json" },
@@ -4204,15 +4205,13 @@ function EmotionsTracker() {
   async function logCalm() {
     setSaving(true);
     const today = new Date().toISOString().slice(0, 10);
-    // Only one calm entry per day
     const alreadyCalm = entries.some((e) => e.date === today && e.eventType === "calm");
     if (alreadyCalm) { setSaving(false); return; }
     const id = generateId();
-    const body = { id, date: today, eventType: "calm", value: 0, note: "", label: "both", owner: "emotions" };
     const res = await fetch(`${BASE}api/entries`, {
       method: "POST", credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ id, date: today, eventType: "calm", value: 0, note: "", label: "both", owner: "emotions" }),
     });
     if (res.ok) {
       const entry = await res.json();
@@ -4221,12 +4220,139 @@ function EmotionsTracker() {
     setSaving(false);
   }
 
+  function startEdit(e: EmotionEntry) {
+    setEditingId(e.id);
+    setEditWho((e.label as EmotionWho) ?? "tim");
+    setEditLevel(e.value || 5);
+    setEditNote(e.note ?? "");
+    setShowForm(false); // close create form if open
+  }
+
+  function cancelEdit() { setEditingId(null); }
+
+  async function saveEdit() {
+    if (!editNote.trim() || !editingId) return;
+    setEditSaving(true);
+    const entry = entries.find((e) => e.id === editingId);
+    if (!entry) { setEditSaving(false); return; }
+    const body = { ...entry, value: editLevel, note: editNote.trim(), label: editWho, owner: "emotions" };
+    const res = await fetch(`${BASE}api/entries/${editingId}`, {
+      method: "PUT", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res.ok) {
+      setEntries((prev) => prev.map((e) =>
+        e.id === editingId ? { ...e, value: editLevel, note: editNote.trim(), label: editWho } : e
+      ));
+      setEditingId(null);
+    }
+    setEditSaving(false);
+  }
+
   async function deleteEntry(id: string) {
     await fetch(`${BASE}api/entries/${id}`, { method: "DELETE", credentials: "include" });
     setEntries((prev) => prev.filter((e) => e.id !== id));
+    if (editingId === id) setEditingId(null);
   }
 
-  // Group entries by date descending
+  // ── Shared helpers ──────────────────────────────────────────────────────────
+  const whoLabel: Record<EmotionWho, string> = { tim: "Tim", mikenzie: "Mikenzie", both: "Both" };
+  const whoStyle: Record<EmotionWho, string> = {
+    tim:      "bg-cyan-500/15 text-cyan-300 border-cyan-500/25",
+    mikenzie: "bg-pink-500/15 text-pink-300 border-pink-500/25",
+    both:     "bg-amber-500/15 text-amber-300 border-amber-500/25",
+  };
+
+  // Inline edit form (reused in both today + history sections)
+  function EditForm({ e, padded }: { e: EmotionEntry; padded?: boolean }) {
+    return (
+      <div className={`space-y-3 ${padded ? "px-5 pb-4" : ""} border-t border-white/8 pt-4 mt-2`}>
+        {/* Who */}
+        <div>
+          <p className="text-xs text-gray-500 mb-2">Who got emotional?</p>
+          <div className="flex gap-2 flex-wrap">
+            {(["tim","mikenzie","both"] as EmotionWho[]).map((w) => (
+              <button key={w} onClick={() => setEditWho(w)}
+                className={`px-3 py-1.5 rounded-xl text-sm font-medium border transition-all ${editWho === w ? whoStyle[w] : "bg-white/5 border-white/10 text-gray-500 hover:text-white"}`}>
+                {whoLabel[w]}
+              </button>
+            ))}
+          </div>
+        </div>
+        {/* Level */}
+        <div>
+          <p className="text-xs text-gray-500 mb-2">
+            Intensity — <span className="text-white">{editLevel}/10</span>{" "}
+            <span className="text-gray-600">({INTENSITY_LABEL[editLevel]})</span>
+          </p>
+          <div className="flex gap-1.5 flex-wrap">
+            {[1,2,3,4,5,6,7,8,9,10].map((n) => (
+              <button key={n} onClick={() => setEditLevel(n)}
+                className={`w-9 h-9 rounded-xl text-sm font-bold text-white transition-all ${editLevel === n ? (INTENSITY_COLORS[n] ?? "bg-gray-500") + " scale-110 shadow-lg" : "bg-white/8 hover:bg-white/15"}`}>
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+        {/* Note */}
+        <textarea
+          value={editNote}
+          onChange={(ev) => setEditNote(ev.target.value)}
+          rows={2}
+          className="w-full bg-black/30 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-600 resize-none focus:outline-none focus:border-amber-500/40"
+        />
+        <div className="flex gap-2">
+          <button onClick={saveEdit} disabled={!editNote.trim() || editSaving}
+            className="px-4 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium transition-all disabled:opacity-40">
+            {editSaving ? "Saving…" : "Save"}
+          </button>
+          <button onClick={cancelEdit}
+            className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-400 text-sm transition-all">
+            Cancel
+          </button>
+          <button onClick={() => deleteEntry(e.id)}
+            className="ml-auto px-3 py-1.5 rounded-xl text-xs text-red-400 hover:bg-red-500/10 border border-red-500/20 transition-all">
+            Delete
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Entry row (read mode + triggers edit)
+  function EntryRow({ e, padded }: { e: EmotionEntry; padded?: boolean }) {
+    const isEditing = editingId === e.id;
+    return (
+      <div className={padded ? "px-5 py-3" : ""}>
+        <div className={`flex items-start gap-3 group ${isEditing ? "" : ""}`}>
+          <div className={`shrink-0 mt-0.5 w-7 h-7 rounded-lg flex items-center justify-center text-white text-xs font-bold ${INTENSITY_COLORS[e.value] ?? "bg-gray-600"}`}>
+            {e.value}
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+              <span className={`text-xs px-2 py-0.5 rounded-full border ${whoStyle[e.label as EmotionWho] ?? whoStyle.both}`}>
+                {whoLabel[e.label as EmotionWho] ?? e.label}
+              </span>
+              <span className="text-xs text-gray-600">{INTENSITY_LABEL[e.value]}</span>
+            </div>
+            <p className="text-sm text-gray-300 leading-snug">{e.note}</p>
+          </div>
+          {!isEditing && (
+            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-all shrink-0">
+              <button onClick={() => startEdit(e)}
+                className="text-gray-600 hover:text-amber-400 text-xs px-1.5 py-1 rounded transition-all">✎</button>
+              <button onClick={() => deleteEntry(e.id)}
+                className="text-gray-600 hover:text-red-400 text-xs px-1.5 py-1 rounded transition-all">✕</button>
+            </div>
+          )}
+        </div>
+        {isEditing && <EditForm e={e} />}
+      </div>
+    );
+  }
+
+  // ── Data grouping ────────────────────────────────────────────────────────────
   const byDate: Record<string, EmotionEntry[]> = {};
   for (const e of entries) {
     if (!byDate[e.date]) byDate[e.date] = [];
@@ -4240,20 +4366,11 @@ function EmotionsTracker() {
   const todayEmotional = todayEntries.filter((e) => e.eventType === "emotional");
 
   function formatDate(d: string) {
-    const dt = new Date(d + "T12:00:00");
-    const isToday = d === today;
     const isYesterday = d === new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-    if (isToday) return "Today";
+    if (d === today) return "Today";
     if (isYesterday) return "Yesterday";
-    return dt.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    return new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   }
-
-  const whoLabel: Record<EmotionWho, string> = { tim: "Tim", mikenzie: "Mikenzie", both: "Both" };
-  const whoStyle: Record<EmotionWho, string> = {
-    tim:      "bg-cyan-500/15 text-cyan-300 border-cyan-500/25",
-    mikenzie: "bg-pink-500/15 text-pink-300 border-pink-500/25",
-    both:     "bg-amber-500/15 text-amber-300 border-amber-500/25",
-  };
 
   if (loading) return <div className="text-center py-20 text-gray-500 text-sm">Loading…</div>;
 
@@ -4261,21 +4378,17 @@ function EmotionsTracker() {
     <div className="max-w-2xl mx-auto space-y-6">
 
       {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-white mb-1">Emotions Tracker</h2>
-          <p className="text-gray-500 text-sm">Log emotional moments or calm days as they happen.</p>
-        </div>
+      <div>
+        <h2 className="text-2xl font-bold text-white mb-1">Emotions Tracker</h2>
+        <p className="text-gray-500 text-sm">Log emotional moments or calm days. Hover any entry to edit or delete.</p>
       </div>
 
-      {/* Today's status + actions */}
+      {/* Today's card */}
       <div className="bg-[#13182a] border border-white/8 rounded-2xl p-5 space-y-4">
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium text-gray-300">Today</span>
           {todayHasCalm && !todayEmotional.length && (
-            <span className="text-xs px-3 py-1 rounded-full bg-green-500/15 text-green-400 border border-green-500/25">
-              ✓ Calm day logged
-            </span>
+            <span className="text-xs px-3 py-1 rounded-full bg-green-500/15 text-green-400 border border-green-500/25">☀️ Calm day</span>
           )}
           {todayEmotional.length > 0 && (
             <span className="text-xs px-3 py-1 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/25">
@@ -4287,75 +4400,53 @@ function EmotionsTracker() {
           )}
         </div>
 
-        {/* Today's emotional entries */}
         {todayEmotional.length > 0 && (
           <div className="space-y-2">
-            {todayEmotional.map((e) => (
-              <div key={e.id} className="flex items-start gap-3 group">
-                <div className={`shrink-0 mt-0.5 w-7 h-7 rounded-lg flex items-center justify-center text-white text-xs font-bold ${INTENSITY_COLORS[e.value] ?? "bg-gray-600"}`}>
-                  {e.value}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 mb-0.5">
-                    <span className={`text-xs px-2 py-0.5 rounded-full border ${whoStyle[e.label as EmotionWho]}`}>
-                      {whoLabel[e.label as EmotionWho] ?? e.label}
-                    </span>
-                    <span className="text-xs text-gray-600">{INTENSITY_LABEL[e.value]}</span>
-                  </div>
-                  <p className="text-sm text-gray-300 leading-snug">{e.note}</p>
-                </div>
-                <button
-                  onClick={() => deleteEntry(e.id)}
-                  className="opacity-0 group-hover:opacity-100 text-gray-600 hover:text-red-400 text-xs transition-all"
-                >✕</button>
-              </div>
-            ))}
+            {todayEmotional.map((e) => <EntryRow key={e.id} e={e} />)}
           </div>
         )}
 
-        {/* Action buttons */}
-        {!showForm && (
-          <div className="flex gap-2 pt-1">
+        {/* Calm entry row */}
+        {todayHasCalm && (
+          <div className="flex items-center justify-between group">
+            <span className="text-sm text-gray-500">☀️ Calm day logged</span>
             <button
-              onClick={() => setShowForm(true)}
-              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium transition-all"
-            >
+              onClick={() => {
+                const calm = todayEntries.find((e) => e.eventType === "calm");
+                if (calm) deleteEntry(calm.id);
+              }}
+              className="opacity-0 group-hover:opacity-100 text-gray-600 hover:text-red-400 text-xs transition-all"
+            >Remove</button>
+          </div>
+        )}
+
+        {/* Create form or action buttons */}
+        {!showForm ? (
+          <div className="flex gap-2 pt-1">
+            <button onClick={() => setShowForm(true)}
+              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium transition-all">
               + Log Emotion
             </button>
             {!todayHasCalm && (
-              <button
-                onClick={logCalm}
-                disabled={saving}
-                className="px-4 py-2 rounded-xl bg-white/8 hover:bg-white/12 border border-white/10 text-gray-300 text-sm font-medium transition-all disabled:opacity-50"
-              >
+              <button onClick={logCalm} disabled={saving}
+                className="px-4 py-2 rounded-xl bg-white/8 hover:bg-white/12 border border-white/10 text-gray-300 text-sm font-medium transition-all disabled:opacity-50">
                 ☀️ Log Calm Day
               </button>
             )}
           </div>
-        )}
-
-        {/* Inline log form */}
-        {showForm && (
+        ) : (
           <div className="border-t border-white/8 pt-4 space-y-4">
-            {/* Who */}
             <div>
               <p className="text-xs text-gray-500 mb-2">Who got emotional?</p>
-              <div className="flex gap-2">
+              <div className="flex gap-2 flex-wrap">
                 {(["tim","mikenzie","both"] as EmotionWho[]).map((w) => (
-                  <button
-                    key={w}
-                    onClick={() => setFormWho(w)}
-                    className={`px-4 py-2 rounded-xl text-sm font-medium border transition-all ${
-                      formWho === w ? whoStyle[w] : "bg-white/5 border-white/10 text-gray-500 hover:text-white"
-                    }`}
-                  >
+                  <button key={w} onClick={() => setFormWho(w)}
+                    className={`px-4 py-2 rounded-xl text-sm font-medium border transition-all ${formWho === w ? whoStyle[w] : "bg-white/5 border-white/10 text-gray-500 hover:text-white"}`}>
                     {whoLabel[w]}
                   </button>
                 ))}
               </div>
             </div>
-
-            {/* Intensity */}
             <div>
               <p className="text-xs text-gray-500 mb-2">
                 Intensity — <span className="text-white">{formLevel}/10</span>{" "}
@@ -4363,45 +4454,27 @@ function EmotionsTracker() {
               </p>
               <div className="flex gap-1.5 flex-wrap">
                 {[1,2,3,4,5,6,7,8,9,10].map((n) => (
-                  <button
-                    key={n}
-                    onClick={() => setFormLevel(n)}
-                    className={`w-9 h-9 rounded-xl text-sm font-bold text-white transition-all ${
-                      formLevel === n
-                        ? (INTENSITY_COLORS[n] ?? "bg-gray-500") + " scale-110 shadow-lg"
-                        : "bg-white/8 hover:bg-white/15"
-                    }`}
-                  >
+                  <button key={n} onClick={() => setFormLevel(n)}
+                    className={`w-9 h-9 rounded-xl text-sm font-bold text-white transition-all ${formLevel === n ? (INTENSITY_COLORS[n] ?? "bg-gray-500") + " scale-110 shadow-lg" : "bg-white/8 hover:bg-white/15"}`}>
                     {n}
                   </button>
                 ))}
               </div>
             </div>
-
-            {/* Trigger */}
             <div>
               <p className="text-xs text-gray-500 mb-2">What triggered it?</p>
-              <textarea
-                value={formNote}
-                onChange={(e) => setFormNote(e.target.value)}
+              <textarea value={formNote} onChange={(ev) => setFormNote(ev.target.value)}
                 placeholder="Describe what happened or what caused the emotional response…"
                 rows={3}
-                className="w-full bg-black/30 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-600 resize-none focus:outline-none focus:border-amber-500/40"
-              />
+                className="w-full bg-black/30 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-600 resize-none focus:outline-none focus:border-amber-500/40" />
             </div>
-
             <div className="flex gap-2">
-              <button
-                onClick={logEmotion}
-                disabled={!formNote.trim() || saving}
-                className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium transition-all disabled:opacity-40"
-              >
+              <button onClick={logEmotion} disabled={!formNote.trim() || saving}
+                className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium transition-all disabled:opacity-40">
                 {saving ? "Saving…" : "Save"}
               </button>
-              <button
-                onClick={() => { setShowForm(false); setFormNote(""); setFormLevel(5); }}
-                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-400 text-sm transition-all"
-              >
+              <button onClick={() => { setShowForm(false); setFormNote(""); setFormLevel(5); }}
+                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-400 text-sm transition-all">
                 Cancel
               </button>
             </div>
@@ -4419,10 +4492,10 @@ function EmotionsTracker() {
               const hasCalm = dayEntries.some((e) => e.eventType === "calm");
               const emotional = dayEntries.filter((e) => e.eventType === "emotional");
               const maxLevel = emotional.length ? Math.max(...emotional.map((e) => e.value)) : 0;
+              const calmEntry = dayEntries.find((e) => e.eventType === "calm");
 
               return (
                 <div key={date} className="bg-[#13182a] border border-white/8 rounded-2xl overflow-hidden">
-                  {/* Date row */}
                   <div className="flex items-center justify-between px-5 py-3 border-b border-white/5">
                     <span className="text-sm font-medium text-gray-300">{formatDate(date)}</span>
                     <div className="flex items-center gap-2">
@@ -4437,29 +4510,23 @@ function EmotionsTracker() {
                     </div>
                   </div>
 
-                  {/* Emotional entries */}
                   {emotional.length > 0 && (
                     <div className="divide-y divide-white/5">
                       {emotional.map((e) => (
-                        <div key={e.id} className="flex items-start gap-3 px-5 py-3 group">
-                          <div className={`shrink-0 mt-0.5 w-7 h-7 rounded-lg flex items-center justify-center text-white text-xs font-bold ${INTENSITY_COLORS[e.value] ?? "bg-gray-600"}`}>
-                            {e.value}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-1">
-                              <span className={`text-xs px-2 py-0.5 rounded-full border ${whoStyle[e.label as EmotionWho]}`}>
-                                {whoLabel[e.label as EmotionWho] ?? e.label}
-                              </span>
-                              <span className="text-xs text-gray-600">{INTENSITY_LABEL[e.value]}</span>
-                            </div>
-                            <p className="text-sm text-gray-400 leading-snug">{e.note}</p>
-                          </div>
-                          <button
-                            onClick={() => deleteEntry(e.id)}
-                            className="opacity-0 group-hover:opacity-100 text-gray-600 hover:text-red-400 text-xs shrink-0 transition-all"
-                          >✕</button>
+                        <div key={e.id} className="py-1">
+                          <EntryRow e={e} padded />
                         </div>
                       ))}
+                    </div>
+                  )}
+
+                  {hasCalm && calmEntry && (
+                    <div className="flex items-center justify-between px-5 py-3 group border-t border-white/5">
+                      <span className="text-sm text-gray-500">☀️ Calm day</span>
+                      <button onClick={() => deleteEntry(calmEntry.id)}
+                        className="opacity-0 group-hover:opacity-100 text-gray-600 hover:text-red-400 text-xs transition-all">
+                        Remove
+                      </button>
                     </div>
                   )}
                 </div>
