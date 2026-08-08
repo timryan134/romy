@@ -4893,15 +4893,15 @@ function RomyTab() {
   return (
     <div className="max-w-2xl mx-auto">
       {/* Inner tab bar */}
-      <div className="flex gap-1 bg-white/5 border border-white/8 rounded-2xl p-1 mb-5">
+      <div className="flex items-center gap-1 mb-5">
         {INNER_TABS.map(t => (
           <button
             key={t.id}
             onClick={() => setInnerTab(t.id)}
-            className={`flex-1 py-2 rounded-xl text-sm font-medium transition-all ${
+            className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${
               innerTab === t.id
-                ? "bg-violet-600 text-white shadow-sm"
-                : "text-gray-400 hover:text-white"
+                ? "bg-violet-600 text-white"
+                : "text-gray-500 hover:text-gray-200 hover:bg-white/5"
             }`}
           >
             {t.label}
