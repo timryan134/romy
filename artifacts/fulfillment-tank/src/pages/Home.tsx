@@ -4132,6 +4132,352 @@ function MikenzieTracker() {
   );
 }
 
+// ─── Emotions Tracker ─────────────────────────────────────────────────────────
+
+type EmotionWho = "tim" | "mikenzie" | "both";
+type EmotionEntry = {
+  id: string;
+  date: string;
+  eventType: "emotional" | "calm";
+  value: number;        // 1-10 for emotional, 0 for calm
+  note: string;         // trigger description
+  label: string;        // who: "tim" | "mikenzie" | "both"
+};
+
+const INTENSITY_COLORS: Record<number, string> = {
+  1: "bg-green-700",  2: "bg-green-600",  3: "bg-lime-600",
+  4: "bg-yellow-600", 5: "bg-amber-500",  6: "bg-orange-500",
+  7: "bg-orange-600", 8: "bg-red-500",    9: "bg-red-600",   10: "bg-red-700",
+};
+const INTENSITY_LABEL: Record<number, string> = {
+  1: "Barely noticeable", 2: "Mild", 3: "Low", 4: "Moderate", 5: "Noticeable",
+  6: "Elevated", 7: "High", 8: "Very high", 9: "Severe", 10: "Catastrophic",
+};
+
+function EmotionsTracker() {
+  const BASE = import.meta.env.BASE_URL;
+  const [entries, setEntries] = useState<EmotionEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Form state
+  const [showForm, setShowForm] = useState(false);
+  const [formWho, setFormWho] = useState<EmotionWho>("tim");
+  const [formLevel, setFormLevel] = useState<number>(5);
+  const [formNote, setFormNote] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    const res = await fetch(`${BASE}api/entries?owner=emotions`, { credentials: "include" });
+    if (res.ok) {
+      const data = await res.json();
+      setEntries(data.entries ?? []);
+    }
+    setLoading(false);
+  }, [BASE]);
+
+  useEffect(() => { load(); }, [load]);
+
+  async function logEmotion() {
+    if (!formNote.trim()) return;
+    setSaving(true);
+    const today = new Date().toISOString().slice(0, 10);
+    const id = generateId();
+    const body: EmotionEntry = {
+      id, date: today,
+      eventType: "emotional",
+      value: formLevel,
+      note: formNote.trim(),
+      label: formWho,
+    };
+    const res = await fetch(`${BASE}api/entries`, {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, owner: "emotions" }),
+    });
+    if (res.ok) {
+      const entry = await res.json();
+      setEntries((prev) => [...prev, entry]);
+    }
+    setFormNote(""); setFormLevel(5); setShowForm(false); setSaving(false);
+  }
+
+  async function logCalm() {
+    setSaving(true);
+    const today = new Date().toISOString().slice(0, 10);
+    // Only one calm entry per day
+    const alreadyCalm = entries.some((e) => e.date === today && e.eventType === "calm");
+    if (alreadyCalm) { setSaving(false); return; }
+    const id = generateId();
+    const body = { id, date: today, eventType: "calm", value: 0, note: "", label: "both", owner: "emotions" };
+    const res = await fetch(`${BASE}api/entries`, {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res.ok) {
+      const entry = await res.json();
+      setEntries((prev) => [...prev, entry]);
+    }
+    setSaving(false);
+  }
+
+  async function deleteEntry(id: string) {
+    await fetch(`${BASE}api/entries/${id}`, { method: "DELETE", credentials: "include" });
+    setEntries((prev) => prev.filter((e) => e.id !== id));
+  }
+
+  // Group entries by date descending
+  const byDate: Record<string, EmotionEntry[]> = {};
+  for (const e of entries) {
+    if (!byDate[e.date]) byDate[e.date] = [];
+    byDate[e.date].push(e);
+  }
+  const sortedDates = Object.keys(byDate).sort((a, b) => b.localeCompare(a));
+
+  const today = new Date().toISOString().slice(0, 10);
+  const todayEntries = byDate[today] ?? [];
+  const todayHasCalm = todayEntries.some((e) => e.eventType === "calm");
+  const todayEmotional = todayEntries.filter((e) => e.eventType === "emotional");
+
+  function formatDate(d: string) {
+    const dt = new Date(d + "T12:00:00");
+    const isToday = d === today;
+    const isYesterday = d === new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    if (isToday) return "Today";
+    if (isYesterday) return "Yesterday";
+    return dt.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  }
+
+  const whoLabel: Record<EmotionWho, string> = { tim: "Tim", mikenzie: "Mikenzie", both: "Both" };
+  const whoStyle: Record<EmotionWho, string> = {
+    tim:      "bg-cyan-500/15 text-cyan-300 border-cyan-500/25",
+    mikenzie: "bg-pink-500/15 text-pink-300 border-pink-500/25",
+    both:     "bg-amber-500/15 text-amber-300 border-amber-500/25",
+  };
+
+  if (loading) return <div className="text-center py-20 text-gray-500 text-sm">Loading…</div>;
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-6">
+
+      {/* Header */}
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold text-white mb-1">Emotions Tracker</h2>
+          <p className="text-gray-500 text-sm">Log emotional moments or calm days as they happen.</p>
+        </div>
+      </div>
+
+      {/* Today's status + actions */}
+      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-medium text-gray-300">Today</span>
+          {todayHasCalm && !todayEmotional.length && (
+            <span className="text-xs px-3 py-1 rounded-full bg-green-500/15 text-green-400 border border-green-500/25">
+              ✓ Calm day logged
+            </span>
+          )}
+          {todayEmotional.length > 0 && (
+            <span className="text-xs px-3 py-1 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/25">
+              {todayEmotional.length} emotion{todayEmotional.length > 1 ? "s" : ""} logged
+            </span>
+          )}
+          {!todayHasCalm && !todayEmotional.length && (
+            <span className="text-xs text-gray-600">Nothing logged yet</span>
+          )}
+        </div>
+
+        {/* Today's emotional entries */}
+        {todayEmotional.length > 0 && (
+          <div className="space-y-2">
+            {todayEmotional.map((e) => (
+              <div key={e.id} className="flex items-start gap-3 group">
+                <div className={`shrink-0 mt-0.5 w-7 h-7 rounded-lg flex items-center justify-center text-white text-xs font-bold ${INTENSITY_COLORS[e.value] ?? "bg-gray-600"}`}>
+                  {e.value}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-0.5">
+                    <span className={`text-xs px-2 py-0.5 rounded-full border ${whoStyle[e.label as EmotionWho]}`}>
+                      {whoLabel[e.label as EmotionWho] ?? e.label}
+                    </span>
+                    <span className="text-xs text-gray-600">{INTENSITY_LABEL[e.value]}</span>
+                  </div>
+                  <p className="text-sm text-gray-300 leading-snug">{e.note}</p>
+                </div>
+                <button
+                  onClick={() => deleteEntry(e.id)}
+                  className="opacity-0 group-hover:opacity-100 text-gray-600 hover:text-red-400 text-xs transition-all"
+                >✕</button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Action buttons */}
+        {!showForm && (
+          <div className="flex gap-2 pt-1">
+            <button
+              onClick={() => setShowForm(true)}
+              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium transition-all"
+            >
+              + Log Emotion
+            </button>
+            {!todayHasCalm && (
+              <button
+                onClick={logCalm}
+                disabled={saving}
+                className="px-4 py-2 rounded-xl bg-white/8 hover:bg-white/12 border border-white/10 text-gray-300 text-sm font-medium transition-all disabled:opacity-50"
+              >
+                ☀️ Log Calm Day
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Inline log form */}
+        {showForm && (
+          <div className="border-t border-white/8 pt-4 space-y-4">
+            {/* Who */}
+            <div>
+              <p className="text-xs text-gray-500 mb-2">Who got emotional?</p>
+              <div className="flex gap-2">
+                {(["tim","mikenzie","both"] as EmotionWho[]).map((w) => (
+                  <button
+                    key={w}
+                    onClick={() => setFormWho(w)}
+                    className={`px-4 py-2 rounded-xl text-sm font-medium border transition-all ${
+                      formWho === w ? whoStyle[w] : "bg-white/5 border-white/10 text-gray-500 hover:text-white"
+                    }`}
+                  >
+                    {whoLabel[w]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Intensity */}
+            <div>
+              <p className="text-xs text-gray-500 mb-2">
+                Intensity — <span className="text-white">{formLevel}/10</span>{" "}
+                <span className="text-gray-600">({INTENSITY_LABEL[formLevel]})</span>
+              </p>
+              <div className="flex gap-1.5 flex-wrap">
+                {[1,2,3,4,5,6,7,8,9,10].map((n) => (
+                  <button
+                    key={n}
+                    onClick={() => setFormLevel(n)}
+                    className={`w-9 h-9 rounded-xl text-sm font-bold text-white transition-all ${
+                      formLevel === n
+                        ? (INTENSITY_COLORS[n] ?? "bg-gray-500") + " scale-110 shadow-lg"
+                        : "bg-white/8 hover:bg-white/15"
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Trigger */}
+            <div>
+              <p className="text-xs text-gray-500 mb-2">What triggered it?</p>
+              <textarea
+                value={formNote}
+                onChange={(e) => setFormNote(e.target.value)}
+                placeholder="Describe what happened or what caused the emotional response…"
+                rows={3}
+                className="w-full bg-black/30 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-600 resize-none focus:outline-none focus:border-amber-500/40"
+              />
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                onClick={logEmotion}
+                disabled={!formNote.trim() || saving}
+                className="px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-medium transition-all disabled:opacity-40"
+              >
+                {saving ? "Saving…" : "Save"}
+              </button>
+              <button
+                onClick={() => { setShowForm(false); setFormNote(""); setFormLevel(5); }}
+                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-400 text-sm transition-all"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* History */}
+      {sortedDates.length > 0 && (
+        <div>
+          <h3 className="text-sm font-medium text-gray-400 mb-3">History</h3>
+          <div className="space-y-3">
+            {sortedDates.map((date) => {
+              const dayEntries = byDate[date];
+              const hasCalm = dayEntries.some((e) => e.eventType === "calm");
+              const emotional = dayEntries.filter((e) => e.eventType === "emotional");
+              const maxLevel = emotional.length ? Math.max(...emotional.map((e) => e.value)) : 0;
+
+              return (
+                <div key={date} className="bg-[#13182a] border border-white/8 rounded-2xl overflow-hidden">
+                  {/* Date row */}
+                  <div className="flex items-center justify-between px-5 py-3 border-b border-white/5">
+                    <span className="text-sm font-medium text-gray-300">{formatDate(date)}</span>
+                    <div className="flex items-center gap-2">
+                      {hasCalm && !emotional.length && (
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-green-500/15 text-green-400 border border-green-500/25">☀️ Calm</span>
+                      )}
+                      {emotional.length > 0 && (
+                        <span className={`text-xs px-2 py-0.5 rounded-full text-white border border-transparent ${INTENSITY_COLORS[maxLevel] ?? "bg-gray-600"}`}>
+                          Peak {maxLevel}/10
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Emotional entries */}
+                  {emotional.length > 0 && (
+                    <div className="divide-y divide-white/5">
+                      {emotional.map((e) => (
+                        <div key={e.id} className="flex items-start gap-3 px-5 py-3 group">
+                          <div className={`shrink-0 mt-0.5 w-7 h-7 rounded-lg flex items-center justify-center text-white text-xs font-bold ${INTENSITY_COLORS[e.value] ?? "bg-gray-600"}`}>
+                            {e.value}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 mb-1">
+                              <span className={`text-xs px-2 py-0.5 rounded-full border ${whoStyle[e.label as EmotionWho]}`}>
+                                {whoLabel[e.label as EmotionWho] ?? e.label}
+                              </span>
+                              <span className="text-xs text-gray-600">{INTENSITY_LABEL[e.value]}</span>
+                            </div>
+                            <p className="text-sm text-gray-400 leading-snug">{e.note}</p>
+                          </div>
+                          <button
+                            onClick={() => deleteEntry(e.id)}
+                            className="opacity-0 group-hover:opacity-100 text-gray-600 hover:text-red-400 text-xs shrink-0 transition-all"
+                          >✕</button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {sortedDates.length === 0 && (
+        <div className="text-center py-16 text-gray-600 text-sm">
+          No entries yet — log your first day above.
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Goals Tab ────────────────────────────────────────────────────────────────
 
 const GOALS_STORAGE_KEY = "fulfillment_goals_active";
@@ -4379,8 +4725,8 @@ function GoalsTab() {
 
 // ─── Share link helpers ────────────────────────────────────────────────────────
 
-type AppTab = "tracker" | "mtracker" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos" | "goals";
-const VALID_TABS: AppTab[] = ["tracker","mtracker","ideas","stories","videos","experiences","hotthoughts","photos","goals"];
+type AppTab = "tracker" | "mtracker" | "emotions" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos" | "goals";
+const VALID_TABS: AppTab[] = ["tracker","mtracker","emotions","ideas","stories","videos","experiences","hotthoughts","photos","goals"];
 
 function buildShareUrl(tab: AppTab, itemId: string): string {
   const url = new URL(window.location.href);
@@ -4648,6 +4994,14 @@ export default function Home() {
             >
               📊 Mikenzie's Tracker
             </button>
+            <button
+              onClick={() => setTab("emotions")}
+              className={`px-5 py-2 rounded-xl text-sm font-medium transition-all ${
+                tab === "emotions" ? "bg-amber-600 text-white shadow-sm" : "text-gray-400 hover:text-white"
+              }`}
+            >
+              💭 Emotions
+            </button>
           </div>
 
           {/* More dropdown */}
@@ -4655,7 +5009,7 @@ export default function Home() {
             <button
               onClick={() => setMenuOpen((o) => !o)}
               className={`flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-medium transition-all border ${
-                tab !== "tracker" && tab !== "mtracker"
+                tab !== "tracker" && tab !== "mtracker" && tab !== "emotions"
                   ? "bg-purple-600 text-white border-purple-500 shadow-sm"
                   : "bg-white/5 border-white/8 text-gray-400 hover:text-white"
               }`}
@@ -4667,7 +5021,8 @@ export default function Home() {
                 : tab === "hotthoughts" ? "🔥 Hot Thoughts"
                 : tab === "photos" ? "📷 Photos"
                 : tab === "goals" ? "🎯 Goals"
-                : "✦ More"}
+                : "✦ More"
+              }
               <svg className={`w-3.5 h-3.5 transition-transform ${menuOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
               </svg>
@@ -4702,6 +5057,9 @@ export default function Home() {
 
         {/* ── MIKENZIE'S TRACKER ── */}
         {tab === "mtracker" && <MikenzieTracker />}
+
+        {/* ── EMOTIONS TRACKER ── */}
+        {tab === "emotions" && <EmotionsTracker />}
 
         {/* ── TIM'S TRACKER ── */}
         {tab === "tracker" && (
