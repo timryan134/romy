@@ -4841,17 +4841,6 @@ function RomyTab() {
   return (
     <div className="max-w-2xl mx-auto space-y-6">
 
-      {/* ── Header ── */}
-      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-5 flex items-center gap-4">
-        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-2xl shrink-0 shadow-lg shadow-violet-900/30">
-          🤖
-        </div>
-        <div>
-          <h2 className="text-xl font-bold text-white">Romy</h2>
-          <p className="text-gray-500 text-sm">Your professional marriage & household AI. She monitors your fulfillment levels and coordinates between Tim & Mikenzie.</p>
-        </div>
-      </div>
-
       {/* ── Quick text actions ── */}
       <div className="bg-[#13182a] border border-white/8 rounded-2xl p-5">
         <p className="text-xs text-gray-500 font-medium uppercase tracking-wider mb-3">Send a text</p>
