@@ -17,7 +17,7 @@ const router: IRouter = Router();
 
 // ── GET /api/romy/memory/all ─────────────────────────────────────────────────
 // Returns all memory stores for the admin view
-router.get("/api/romy/memory/all", async (_req: Request, res: Response) => {
+router.get("/romy/memory/all", async (_req: Request, res: Response) => {
   try {
     const [memories, people, commitments, routines, audit] = await Promise.all([
       db.select().from(romyMemoriesTable)
@@ -45,7 +45,7 @@ router.get("/api/romy/memory/all", async (_req: Request, res: Response) => {
 });
 
 // ── DELETE /api/romy/memory/:id ──────────────────────────────────────────────
-router.delete("/api/romy/memory/:id", async (req: Request, res: Response) => {
+router.delete("/romy/memory/:id", async (req: Request, res: Response) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" }) as any;
   try {
@@ -59,7 +59,7 @@ router.delete("/api/romy/memory/:id", async (req: Request, res: Response) => {
 });
 
 // ── DELETE /api/romy/people/:id ──────────────────────────────────────────────
-router.delete("/api/romy/people/:id", async (req: Request, res: Response) => {
+router.delete("/romy/people/:id", async (req: Request, res: Response) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" }) as any;
   try {
@@ -73,7 +73,7 @@ router.delete("/api/romy/people/:id", async (req: Request, res: Response) => {
 });
 
 // ── PATCH /api/romy/commitments/:id ─────────────────────────────────────────
-router.patch("/api/romy/commitments/:id", async (req: Request, res: Response) => {
+router.patch("/romy/commitments/:id", async (req: Request, res: Response) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" }) as any;
   const { status } = req.body as { status: string };
@@ -93,7 +93,7 @@ router.patch("/api/romy/commitments/:id", async (req: Request, res: Response) =>
 });
 
 // ── DELETE /api/romy/routines/:id ────────────────────────────────────────────
-router.delete("/api/romy/routines/:id", async (req: Request, res: Response) => {
+router.delete("/romy/routines/:id", async (req: Request, res: Response) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" }) as any;
   try {
