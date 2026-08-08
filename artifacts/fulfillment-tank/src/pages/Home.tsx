@@ -5007,18 +5007,218 @@ function RomyTab() {
       {/* ── Recent texts sent ── */}
       {texts.length > 0 && (
         <div>
-          <p className="text-xs text-gray-500 font-medium uppercase tracking-wider mb-3">Recent Texts Sent</p>
+          <p className="text-xs text-gray-500 font-medium uppercase tracking-wider mb-3">Recent Texts</p>
           <div className="space-y-2">
             {texts.slice(0, 10).map(t => (
               <div key={t.id} className="bg-[#13182a] border border-white/8 rounded-xl px-4 py-3">
                 <div className="flex items-center justify-between mb-1">
-                  <span className="text-xs font-medium text-violet-400 capitalize">→ {t.recipient}</span>
+                  <span className={`text-xs font-medium capitalize ${(t as any).direction === "inbound" ? "text-gray-400" : "text-violet-400"}`}>
+                    {(t as any).direction === "inbound" ? `← ${t.recipient}` : `→ ${t.recipient}`}
+                  </span>
                   <span className="text-xs text-gray-600">{new Date(t.sentAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
                 </div>
                 <p className="text-sm text-gray-300">{t.content}</p>
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* ── Memory ── */}
+      <RomyMemory BASE={BASE} />
+    </div>
+  );
+}
+
+// ── Romy Memory Panel ─────────────────────────────────────────────────────────
+
+type RomyDocEntry = { id: number; slug: string; title: string; content: string; updatedAt: string };
+type RomyReminderEntry = { id: number; owner: string; description: string; frequency: string; dayOfWeek: number | null; daysBefore: number; active: boolean };
+
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function RomyMemory({ BASE }: { BASE: string }) {
+  const [docs, setDocs] = useState<RomyDocEntry[]>([]);
+  const [reminders, setReminders] = useState<RomyReminderEntry[]>([]);
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [editContent, setEditContent] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [newDocOpen, setNewDocOpen] = useState(false);
+  const [newSlug, setNewSlug] = useState("");
+  const [newTitle, setNewTitle] = useState("");
+  const [tab, setTab] = useState<"docs" | "reminders">("docs");
+
+  async function loadDocs() {
+    try {
+      const d = await fetch(`${BASE}api/romy/docs`, { credentials: "include" }).then(r => r.json());
+      setDocs(d.docs ?? []);
+      if (!selectedSlug && d.docs?.length > 0) setSelectedSlug(d.docs[0].slug);
+    } catch {}
+  }
+
+  async function loadReminders() {
+    try {
+      const d = await fetch(`${BASE}api/romy/reminders`, { credentials: "include" }).then(r => r.json());
+      setReminders(d.reminders ?? []);
+    } catch {}
+  }
+
+  useEffect(() => { loadDocs(); loadReminders(); }, [BASE]);
+
+  const selectedDoc = docs.find(d => d.slug === selectedSlug);
+
+  function startEdit() {
+    setEditContent(selectedDoc?.content ?? "");
+    setEditing(true);
+  }
+
+  async function saveEdit() {
+    if (!selectedSlug) return;
+    setSaving(true);
+    try {
+      await fetch(`${BASE}api/romy/docs/${selectedSlug}`, {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: editContent }),
+      });
+      await loadDocs();
+      setEditing(false);
+    } catch {}
+    setSaving(false);
+  }
+
+  async function createDoc() {
+    if (!newSlug.trim() || !newTitle.trim()) return;
+    try {
+      await fetch(`${BASE}api/romy/docs`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug: newSlug.trim().toLowerCase().replace(/\s+/g, "-"), title: newTitle.trim() }),
+      });
+      setNewDocOpen(false); setNewSlug(""); setNewTitle("");
+      await loadDocs();
+    } catch {}
+  }
+
+  async function deleteReminder(id: number) {
+    try {
+      await fetch(`${BASE}api/romy/reminders/${id}`, { method: "DELETE", credentials: "include" });
+      setReminders(prev => prev.filter(r => r.id !== id));
+    } catch {}
+  }
+
+  return (
+    <div className="bg-[#13182a] border border-white/8 rounded-2xl overflow-hidden">
+      {/* Header */}
+      <div className="flex items-center justify-between px-5 py-4 border-b border-white/8">
+        <p className="text-xs text-gray-500 font-medium uppercase tracking-wider">Romy's Memory</p>
+        <div className="flex gap-1">
+          {(["docs", "reminders"] as const).map(t => (
+            <button key={t} onClick={() => setTab(t)}
+              className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${tab === t ? "bg-violet-600/30 text-violet-300" : "text-gray-500 hover:text-gray-300"}`}>
+              {t === "docs" ? "Docs" : "Reminders"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === "docs" && (
+        <div className="flex min-h-[320px]">
+          {/* Sidebar */}
+          <div className="w-36 border-r border-white/8 flex flex-col shrink-0">
+            {docs.map(d => (
+              <button key={d.slug} onClick={() => { setSelectedSlug(d.slug); setEditing(false); }}
+                className={`text-left px-3 py-2.5 text-xs transition-all border-b border-white/5 ${selectedSlug === d.slug ? "bg-violet-600/20 text-violet-300" : "text-gray-500 hover:text-gray-300 hover:bg-white/5"}`}>
+                {d.title}
+              </button>
+            ))}
+            <button onClick={() => setNewDocOpen(o => !o)}
+              className="text-left px-3 py-2.5 text-xs text-gray-600 hover:text-gray-400 hover:bg-white/5 transition-all mt-auto border-t border-white/5">
+              + New doc
+            </button>
+            {newDocOpen && (
+              <div className="px-3 py-3 bg-white/3 border-t border-white/8 space-y-2">
+                <input value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="Title"
+                  className="w-full bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-xs text-white placeholder:text-gray-600 focus:outline-none" />
+                <input value={newSlug} onChange={e => setNewSlug(e.target.value)} placeholder="slug"
+                  className="w-full bg-white/5 border border-white/10 rounded-lg px-2 py-1 text-xs text-white placeholder:text-gray-600 focus:outline-none" />
+                <button onClick={createDoc}
+                  className="w-full bg-violet-600/30 hover:bg-violet-600/50 text-violet-300 text-xs rounded-lg py-1 transition-all">
+                  Create
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Content area */}
+          <div className="flex-1 flex flex-col min-w-0">
+            {selectedDoc ? (
+              <>
+                <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/8">
+                  <span className="text-xs text-gray-500">
+                    Updated {new Date(selectedDoc.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                  </span>
+                  {editing ? (
+                    <div className="flex gap-2">
+                      <button onClick={() => setEditing(false)} className="text-xs text-gray-500 hover:text-gray-300 transition-all">Cancel</button>
+                      <button onClick={saveEdit} disabled={saving}
+                        className="text-xs bg-violet-600 hover:bg-violet-500 text-white px-3 py-1 rounded-lg transition-all disabled:opacity-40">
+                        {saving ? "Saving…" : "Save"}
+                      </button>
+                    </div>
+                  ) : (
+                    <button onClick={startEdit} className="text-xs text-violet-400 hover:text-violet-300 transition-all">Edit</button>
+                  )}
+                </div>
+                {editing ? (
+                  <textarea
+                    value={editContent}
+                    onChange={e => setEditContent(e.target.value)}
+                    className="flex-1 bg-transparent text-sm text-gray-300 font-mono px-4 py-3 resize-none focus:outline-none leading-relaxed"
+                    style={{ minHeight: "260px" }}
+                  />
+                ) : (
+                  <pre className="flex-1 px-4 py-3 text-sm text-gray-300 whitespace-pre-wrap leading-relaxed overflow-y-auto font-mono" style={{ maxHeight: "400px" }}>
+                    {selectedDoc.content || <span className="text-gray-600 italic">Empty document</span>}
+                  </pre>
+                )}
+              </>
+            ) : (
+              <div className="flex-1 flex items-center justify-center text-gray-600 text-sm">Select a doc</div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === "reminders" && (
+        <div className="p-5">
+          {reminders.length === 0 ? (
+            <p className="text-gray-600 text-sm text-center py-6">No reminders yet. Text Romy to set one.</p>
+          ) : (
+            <div className="space-y-2">
+              {reminders.map(r => (
+                <div key={r.id} className="flex items-center justify-between bg-white/3 border border-white/8 rounded-xl px-4 py-3">
+                  <div>
+                    <p className="text-sm text-gray-200">{r.description}</p>
+                    <p className="text-xs text-gray-500 mt-0.5 capitalize">
+                      {r.frequency === "weekly" && r.dayOfWeek != null
+                        ? `Every ${DOW[r.dayOfWeek]}`
+                        : r.frequency}
+                      {r.daysBefore > 0 ? ` — remind ${r.daysBefore} day before` : ""}
+                      {" · "}<span className="capitalize">{r.owner}</span>
+                    </p>
+                  </div>
+                  <button onClick={() => deleteReminder(r.id)}
+                    className="text-xs text-gray-600 hover:text-red-400 transition-all ml-4 shrink-0">
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

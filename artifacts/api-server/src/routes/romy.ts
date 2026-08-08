@@ -1,8 +1,9 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { openai } from "@workspace/integrations-openai-ai-server";
-import { db, entriesTable, romyTextsTable } from "@workspace/db";
-import { desc, gte, eq } from "drizzle-orm";
+import { db, entriesTable, romyTextsTable, romyDocsTable, romyRemindersTable } from "@workspace/db";
+import { desc, gte, eq, asc } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
+import { getOrCreateDoc, upsertDoc } from "../lib/romyDocs";
 
 const router: IRouter = Router();
 
@@ -178,6 +179,85 @@ router.get("/romy/texts", async (req: Request, res: Response) => {
     .limit(50);
 
   res.json({ texts });
+});
+
+// ── GET /api/romy/docs ───────────────────────────────────────────────────────
+router.get("/romy/docs", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  // Ensure default docs exist
+  await Promise.all(["tim", "mikenzie", "household"].map(getOrCreateDoc));
+
+  const docs = await db.select().from(romyDocsTable).orderBy(asc(romyDocsTable.slug));
+  res.json({ docs });
+});
+
+// ── GET /api/romy/docs/:slug ─────────────────────────────────────────────────
+router.get("/romy/docs/:slug", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const doc = await getOrCreateDoc(req.params.slug);
+  res.json({ doc });
+});
+
+// ── PUT /api/romy/docs/:slug ─────────────────────────────────────────────────
+router.put("/romy/docs/:slug", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const { content, title } = req.body ?? {};
+  if (typeof content !== "string") { res.status(400).json({ error: "content required" }); return; }
+
+  const slug = req.params.slug;
+  const existing = await db.select().from(romyDocsTable).where(eq(romyDocsTable.slug, slug));
+  if (existing.length > 0) {
+    await db.update(romyDocsTable)
+      .set({ content, ...(title ? { title } : {}), updatedAt: new Date() })
+      .where(eq(romyDocsTable.slug, slug));
+  } else {
+    await db.insert(romyDocsTable).values({ slug, title: title ?? slug, content });
+  }
+
+  res.json({ ok: true });
+});
+
+// ── POST /api/romy/docs (create new) ────────────────────────────────────────
+router.post("/romy/docs", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const { slug, title, content } = req.body ?? {};
+  if (!slug || !title) { res.status(400).json({ error: "slug and title required" }); return; }
+
+  const [doc] = await db.insert(romyDocsTable)
+    .values({ slug, title, content: content ?? `# ${title}\n\n` })
+    .returning();
+
+  res.json({ doc });
+});
+
+// ── DELETE /api/romy/docs/:slug ──────────────────────────────────────────────
+router.delete("/romy/docs/:slug", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  await db.delete(romyDocsTable).where(eq(romyDocsTable.slug, req.params.slug));
+  res.json({ ok: true });
+});
+
+// ── GET /api/romy/reminders ──────────────────────────────────────────────────
+router.get("/romy/reminders", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const reminders = await db.select().from(romyRemindersTable)
+    .orderBy(asc(romyRemindersTable.createdAt));
+
+  res.json({ reminders });
+});
+
+// ── DELETE /api/romy/reminders/:id ──────────────────────────────────────────
+router.delete("/romy/reminders/:id", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  await db.delete(romyRemindersTable).where(eq(romyRemindersTable.id, Number(req.params.id)));
+  res.json({ ok: true });
 });
 
 export default router;

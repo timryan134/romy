@@ -1,7 +1,7 @@
 import cron from "node-cron";
 import { openai } from "@workspace/integrations-openai-ai-server";
-import { db, entriesTable, romyTextsTable } from "@workspace/db";
-import { gte } from "drizzle-orm";
+import { db, entriesTable, romyTextsTable, romyRemindersTable } from "@workspace/db";
+import { gte, eq, and } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
 
 const TIM_PHONE = process.env.TIM_PHONE!;
@@ -95,8 +95,50 @@ async function generateAndSendProactive() {
   }
 }
 
+const PHONE_MAP: Record<string, string> = {
+  tim: process.env.TIM_PHONE ?? "",
+  mikenzie: process.env.MIKENZIE_PHONE ?? "",
+};
+
+async function sendReminders() {
+  // Find all active reminders where the event fires tomorrow
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowDow = tomorrow.getDay(); // 0=Sun … 6=Sat
+  const tomorrowDate = tomorrow.getDate();
+
+  const allReminders = await db.select().from(romyRemindersTable)
+    .where(eq(romyRemindersTable.active, true));
+
+  for (const reminder of allReminders) {
+    let fires = false;
+    if (reminder.frequency === "daily") fires = true;
+    if (reminder.frequency === "weekly" && reminder.dayOfWeek === tomorrowDow) fires = true;
+    if (reminder.frequency === "monthly" && reminder.dayOfMonth === tomorrowDate) fires = true;
+
+    if (!fires) continue;
+
+    const phone = PHONE_MAP[reminder.owner];
+    if (!phone) continue;
+
+    try {
+      const content = `Reminder for tomorrow: ${reminder.description}`;
+      await sendSms({ to: phone, content });
+      await db.insert(romyTextsTable).values({
+        recipient: reminder.owner,
+        phone,
+        content,
+        direction: "outbound",
+      });
+      console.log(`[romy] reminder sent to ${reminder.owner}: ${reminder.description}`);
+    } catch (err) {
+      console.error(`[romy] reminder send failed for ${reminder.owner}:`, err);
+    }
+  }
+}
+
 export function startRomyScheduler() {
-  // 8:00 AM every day
+  // 8:00 AM every day — proactive fulfillment check
   cron.schedule("0 8 * * *", async () => {
     try {
       if (await shouldSendToday()) {
@@ -107,14 +149,17 @@ export function startRomyScheduler() {
     }
   });
 
-  // 8:00 PM every day (evening check-in if morning was skipped or not needed)
+  // 8:00 PM every day — evening check-in + reminders for tomorrow
   cron.schedule("0 20 * * *", async () => {
     try {
-      await generateAndSendProactive();
+      await Promise.all([
+        generateAndSendProactive(),
+        sendReminders(),
+      ]);
     } catch (err) {
       console.error("[romy] evening scheduler error:", err);
     }
   });
 
-  console.log("[romy] scheduler started (8am + 8pm daily)");
+  console.log("[romy] scheduler started (8am + 8pm daily, reminders at 8pm)");
 }

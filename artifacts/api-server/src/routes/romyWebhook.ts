@@ -9,6 +9,7 @@ import { openai } from "@workspace/integrations-openai-ai-server";
 import { db, entriesTable, romyTextsTable } from "@workspace/db";
 import { desc, gte, eq } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
+import { learnFromConversation, getOrCreateDoc } from "../lib/romyDocs";
 
 const router: IRouter = Router();
 
@@ -117,6 +118,11 @@ router.post("/api/romy/webhook", async (req: Request, res: Response) => {
     });
 
     console.log(`[romy-webhook] replied to ${sender.name}: ${reply}`);
+
+    // Fire-and-forget: learn from this conversation and update docs/reminders
+    learnFromConversation(sender.name, incomingText, reply)
+      .catch(err => console.error("[romy-webhook] learn error:", err));
+
   } catch (err) {
     console.error("[romy-webhook] error:", err);
   }
