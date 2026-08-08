@@ -77,25 +77,24 @@ router.post("/api/romy/webhook", async (req: Request, res: Response) => {
 
     console.log(`[romy-webhook] inbound from ${sender.name}: ${incomingText}`);
 
-    // Store inbound message
-    await db.insert(romyTextsTable).values({
-      recipient: sender.name,
-      phone: sender.phone,
-      content: incomingText,
-      direction: "inbound",
-    });
-
-    // Build conversation history
-    const history = await getRecentConversation(sender.phone);
-    let context = "";
-    try { context = await getFulfillmentContext(); } catch { /* ok */ }
+    // Store inbound + fetch history + fetch context — all in parallel
+    const [, history, context] = await Promise.all([
+      db.insert(romyTextsTable).values({
+        recipient: sender.name,
+        phone: sender.phone,
+        content: incomingText,
+        direction: "inbound",
+      }),
+      getRecentConversation(sender.phone),
+      getFulfillmentContext().catch(() => ""),
+    ]);
 
     const systemMsg = ROMY_SYSTEM + (context ? `\n\nCurrent data: ${context}` : "");
 
     // Generate reply
     const resp = await openai.chat.completions.create({
-      model: "gpt-5.6-terra",
-      max_completion_tokens: 300,
+      model: "gpt-4o-mini",
+      max_completion_tokens: 80,
       messages: [
         { role: "system", content: systemMsg },
         ...history,
