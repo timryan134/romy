@@ -390,23 +390,23 @@ router.post("/romy/send-report", async (req: Request, res: Response) => {
     let prompt: string;
 
     if (recipient === "tim") {
-      prompt = `Write a concise, warm SMS from Romy to Tim. Include all of these data points naturally:
+      prompt = `Write a short, blunt SMS from Romy to Tim with these exact facts:
 
-- Days since last intimacy: ${daysSinceSex}
-- Mikenzie's weekly fulfillment: ${mikPct}% (${mikDetail})
-- Give Tim 2-3 specific, actionable suggestions for what he can do today to help Mikenzie feel more fulfilled and connected
+- It has been ${daysSinceSex} since they last had seggs
+- Mikenzie's fulfillment this week: ${mikPct}% (${mikDetail})
+- 2-3 plain, specific things Tim can do to get Mikenzie in the mood or meet her needs
 
-Tone: supportive, direct, like a knowledgeable friend. No emojis. Under 320 characters. Output only the message text.
+Rules: plain and direct language, call seggs "seggs", no beating around the bush, no motivational filler, no "you've got this" or cheerleader talk, no emojis. Just the facts and the suggestions. Under 320 characters. Output only the message text.
 ${settings ? `\nHousehold context: ${settings}` : ""}`;
     } else {
-      prompt = `Write a concise, warm SMS from Romy to Mikenzie. Include all of these data points naturally:
+      prompt = `Write a short, blunt SMS from Romy to Mikenzie with these exact facts:
 
-- Tim's intimacy fulfillment this week: ${timLevelDetail}
-- Days since last intimacy: ${daysSinceSex}
-- Mikenzie's estimated next period: ${nextPeriodStr}
-- Give Mikenzie 2-3 specific, actionable suggestions for what she can do to help Tim feel more connected and fulfilled
+- Tim's fulfillment tank this week: ${timLevelDetail}
+- It has been ${daysSinceSex} since they last had seggs
+- Her next period is estimated ${nextPeriodStr}
+- 2-3 plain, specific things Mikenzie can do to help Tim feel connected or get his needs met
 
-Tone: supportive, warm, like a knowledgeable friend. No emojis. Under 320 characters. Output only the message text.
+Rules: plain and direct language, call seggs "seggs", no beating around the bush, no motivational filler, no "you've got this" or cheerleader talk, no emojis. Just the facts and the suggestions. Under 320 characters. Output only the message text.
 ${settings ? `\nHousehold context: ${settings}` : ""}`;
     }
 
