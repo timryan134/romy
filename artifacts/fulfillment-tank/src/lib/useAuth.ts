@@ -3,7 +3,8 @@ import { useState, useEffect, useCallback } from "react";
 interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (passphrase: string) => Promise<boolean>;
+  sendOtp: (email: string) => Promise<boolean>;
+  verifyOtp: (email: string, code: string) => Promise<boolean>;
   logout: () => Promise<void>;
 }
 
@@ -19,12 +20,22 @@ export function useAuth(): AuthState {
       .finally(() => setIsLoading(false));
   }, []);
 
-  const login = useCallback(async (passphrase: string): Promise<boolean> => {
-    const res = await fetch("/api/auth/login", {
+  const sendOtp = useCallback(async (email: string): Promise<boolean> => {
+    const res = await fetch("/api/auth/send-otp", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
-      body: JSON.stringify({ passphrase }),
+      body: JSON.stringify({ email }),
+    });
+    return res.ok;
+  }, []);
+
+  const verifyOtp = useCallback(async (email: string, code: string): Promise<boolean> => {
+    const res = await fetch("/api/auth/verify-otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ email, code }),
     });
     if (res.ok) {
       setIsAuthenticated(true);
@@ -41,5 +52,5 @@ export function useAuth(): AuthState {
     setIsAuthenticated(false);
   }, []);
 
-  return { isAuthenticated, isLoading, login, logout };
+  return { isAuthenticated, isLoading, sendOtp, verifyOtp, logout };
 }
