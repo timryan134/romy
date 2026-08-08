@@ -3820,6 +3820,8 @@ export default function Home() {
   const { isLoading: authLoading, isAuthenticated, login, logout } = useAuth();
   const [tab, setTab] = useState<AppTab>(getInitialTab);
   const [deepLinkItemId] = useState<string | undefined>(getInitialItemId);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
@@ -4008,21 +4010,66 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Tab Switcher */}
-        <div className="flex gap-1 mb-8 bg-white/5 border border-white/8 rounded-2xl p-1 w-fit">
-          {(["tracker", "ideas", "stories", "videos", "experiences", "hotthoughts", "photos"] as const).map((t) => (
+        {/* Nav */}
+        <div className="flex items-center gap-2 mb-8">
+          {/* Tracker tab */}
+          <div className="flex gap-1 bg-white/5 border border-white/8 rounded-2xl p-1">
             <button
-              key={t}
-              onClick={() => setTab(t)}
+              onClick={() => setTab("tracker")}
               className={`px-5 py-2 rounded-xl text-sm font-medium transition-all ${
-                tab === t
-                  ? "bg-purple-600 text-white shadow-sm"
-                  : "text-gray-400 hover:text-white"
+                tab === "tracker" ? "bg-purple-600 text-white shadow-sm" : "text-gray-400 hover:text-white"
               }`}
             >
-              {t === "tracker" ? "📊 Tracker" : t === "ideas" ? "💡 Ideas Bank" : t === "stories" ? "📖 Stories" : t === "videos" ? "🎬 Videos" : t === "experiences" ? "✨ Experiences" : t === "hotthoughts" ? "🔥 Hot Thoughts" : "📷 Photos"}
+              📊 Tracker
             </button>
-          ))}
+          </div>
+
+          {/* More dropdown */}
+          <div className="relative" ref={menuRef}>
+            <button
+              onClick={() => setMenuOpen((o) => !o)}
+              className={`flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-medium transition-all border ${
+                tab !== "tracker"
+                  ? "bg-purple-600 text-white border-purple-500 shadow-sm"
+                  : "bg-white/5 border-white/8 text-gray-400 hover:text-white"
+              }`}
+            >
+              {tab === "ideas" ? "💡 Ideas Bank"
+                : tab === "stories" ? "📖 Stories"
+                : tab === "videos" ? "🎬 Videos"
+                : tab === "experiences" ? "✨ Experiences"
+                : tab === "hotthoughts" ? "🔥 Hot Thoughts"
+                : tab === "photos" ? "📷 Photos"
+                : "✦ More"}
+              <svg className={`w-3.5 h-3.5 transition-transform ${menuOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+
+            {menuOpen && (
+              <div
+                className="absolute left-0 top-full mt-2 w-52 bg-[#13182a] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden"
+                onMouseLeave={() => setMenuOpen(false)}
+              >
+                {(["ideas", "stories", "videos", "experiences", "hotthoughts", "photos"] as const).map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => { setTab(t); setMenuOpen(false); }}
+                    className={`w-full text-left px-4 py-3 text-sm transition-all flex items-center gap-2.5 ${
+                      tab === t ? "bg-purple-600/20 text-purple-300" : "text-gray-400 hover:bg-white/5 hover:text-white"
+                    }`}
+                  >
+                    {t === "ideas" ? "💡 Ideas Bank"
+                      : t === "stories" ? "📖 Stories"
+                      : t === "videos" ? "🎬 Videos"
+                      : t === "experiences" ? "✨ Experiences"
+                      : t === "hotthoughts" ? "🔥 Hot Thoughts"
+                      : "📷 Photos"}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* ── TRACKER TAB ── */}
