@@ -5047,7 +5047,10 @@ function RomyMemory({ BASE }: { BASE: string }) {
   const [newDocOpen, setNewDocOpen] = useState(false);
   const [newSlug, setNewSlug] = useState("");
   const [newTitle, setNewTitle] = useState("");
-  const [tab, setTab] = useState<"docs" | "reminders">("docs");
+  const [tab, setTab] = useState<"docs" | "reminders" | "settings">("docs");
+  const [settingsValues, setSettingsValues] = useState<Record<string, string>>({});
+  const [settingsSaving, setSettingsSaving] = useState(false);
+  const [settingsSaved, setSettingsSaved] = useState(false);
 
   async function loadDocs() {
     try {
@@ -5064,7 +5067,14 @@ function RomyMemory({ BASE }: { BASE: string }) {
     } catch {}
   }
 
-  useEffect(() => { loadDocs(); loadReminders(); }, [BASE]);
+  async function loadSettings() {
+    try {
+      const d = await fetch(`${BASE}api/romy/settings`, { credentials: "include" }).then(r => r.json());
+      setSettingsValues(d.settings ?? {});
+    } catch {}
+  }
+
+  useEffect(() => { loadDocs(); loadReminders(); loadSettings(); }, [BASE]);
 
   const selectedDoc = docs.find(d => d.slug === selectedSlug);
 
@@ -5116,10 +5126,10 @@ function RomyMemory({ BASE }: { BASE: string }) {
       <div className="flex items-center justify-between px-5 py-4 border-b border-white/8">
         <p className="text-xs text-gray-500 font-medium uppercase tracking-wider">Romy's Memory</p>
         <div className="flex gap-1">
-          {(["docs", "reminders"] as const).map(t => (
+          {(["docs", "reminders", "settings"] as const).map(t => (
             <button key={t} onClick={() => setTab(t)}
               className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${tab === t ? "bg-violet-600/30 text-violet-300" : "text-gray-500 hover:text-gray-300"}`}>
-              {t === "docs" ? "Docs" : "Reminders"}
+              {t === "docs" ? "Docs" : t === "reminders" ? "Reminders" : "Settings"}
             </button>
           ))}
         </div>
@@ -5221,6 +5231,68 @@ function RomyMemory({ BASE }: { BASE: string }) {
           )}
         </div>
       )}
+
+      {tab === "settings" && (() => {
+        const FIELDS: { key: string; label: string; placeholder: string; multiline?: boolean }[] = [
+          { key: "location", label: "Location", placeholder: "e.g. Austin, TX" },
+          { key: "timezone", label: "Time Zone", placeholder: "e.g. America/Chicago" },
+          { key: "anniversary", label: "Anniversary Date", placeholder: "e.g. June 14, 2019" },
+          { key: "household_members", label: "Household Members", placeholder: "e.g. Tim, Mikenzie, dog named Duke" },
+          { key: "tim_schedule", label: "Tim's Schedule", placeholder: "e.g. Works M–F 9–5 from home" },
+          { key: "mikenzie_schedule", label: "Mikenzie's Schedule", placeholder: "e.g. Stay-at-home, kids' activities Tue/Thu" },
+          { key: "custom_context", label: "Additional Context", placeholder: "Anything else Romy should know about your household…", multiline: true },
+        ];
+
+        return (
+          <div className="p-5 space-y-4">
+            <p className="text-xs text-gray-600">These are injected into every Romy conversation so she always has context about your household.</p>
+            {FIELDS.map(f => (
+              <div key={f.key}>
+                <label className="block text-xs text-gray-500 mb-1">{f.label}</label>
+                {f.multiline ? (
+                  <textarea
+                    rows={3}
+                    value={settingsValues[f.key] ?? ""}
+                    onChange={e => setSettingsValues(prev => ({ ...prev, [f.key]: e.target.value }))}
+                    placeholder={f.placeholder}
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500/40 resize-none transition-colors"
+                  />
+                ) : (
+                  <input
+                    value={settingsValues[f.key] ?? ""}
+                    onChange={e => setSettingsValues(prev => ({ ...prev, [f.key]: e.target.value }))}
+                    placeholder={f.placeholder}
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500/40 transition-colors"
+                  />
+                )}
+              </div>
+            ))}
+            <div className="flex items-center gap-3 pt-1">
+              <button
+                onClick={async () => {
+                  setSettingsSaving(true);
+                  try {
+                    await fetch(`${BASE}api/romy/settings`, {
+                      method: "PUT",
+                      credentials: "include",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ settings: settingsValues }),
+                    });
+                    setSettingsSaved(true);
+                    setTimeout(() => setSettingsSaved(false), 3000);
+                  } catch {}
+                  setSettingsSaving(false);
+                }}
+                disabled={settingsSaving}
+                className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40"
+              >
+                {settingsSaving ? "Saving…" : "Save Settings"}
+              </button>
+              {settingsSaved && <span className="text-xs text-green-400">✓ Saved — Romy will use these in all future conversations</span>}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

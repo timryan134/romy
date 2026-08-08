@@ -9,7 +9,7 @@ import { openai } from "@workspace/integrations-openai-ai-server";
 import { db, entriesTable, romyTextsTable } from "@workspace/db";
 import { desc, gte, eq } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
-import { learnFromConversation, getOrCreateDoc } from "../lib/romyDocs";
+import { learnFromConversation, buildSettingsContext } from "../lib/romyDocs";
 
 const router: IRouter = Router();
 
@@ -78,8 +78,8 @@ router.post("/api/romy/webhook", async (req: Request, res: Response) => {
 
     console.log(`[romy-webhook] inbound from ${sender.name}: ${incomingText}`);
 
-    // Store inbound + fetch history + fetch context — all in parallel
-    const [, history, context] = await Promise.all([
+    // Store inbound + fetch history + fetch context + fetch settings — all in parallel
+    const [, history, context, settings] = await Promise.all([
       db.insert(romyTextsTable).values({
         recipient: sender.name,
         phone: sender.phone,
@@ -88,9 +88,12 @@ router.post("/api/romy/webhook", async (req: Request, res: Response) => {
       }),
       getRecentConversation(sender.phone),
       getFulfillmentContext().catch(() => ""),
+      buildSettingsContext().catch(() => ""),
     ]);
 
-    const systemMsg = ROMY_SYSTEM + (context ? `\n\nCurrent data: ${context}` : "");
+    const systemMsg = ROMY_SYSTEM
+      + (settings ? `\n\n${settings}` : "")
+      + (context ? `\n\nCurrent data: ${context}` : "");
 
     // Generate reply
     const resp = await openai.chat.completions.create({

@@ -22,3 +22,4 @@ export * from "./fulfillment";
 export * from "./romyTexts";
 export * from "./romyDocs";
 export * from "./romyReminders";
+export * from "./romySettings";

@@ -2,7 +2,7 @@
  * Shared helpers for Romy's persistent memory (markdown docs + reminders).
  */
 import { openai } from "@workspace/integrations-openai-ai-server";
-import { db, romyDocsTable, romyRemindersTable } from "@workspace/db";
+import { db, romyDocsTable, romyRemindersTable, romySettingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 
 // ── Default doc templates ─────────────────────────────────────────────────────
@@ -90,6 +90,36 @@ export function appendToSection(content: string, section: string, text: string):
     return content.replace(header, `${header}\n${text}`);
   }
   return content + `\n\n${header}\n${text}`;
+}
+
+// ── Settings ──────────────────────────────────────────────────────────────────
+
+export async function buildSettingsContext(): Promise<string> {
+  const rows = await db.select().from(romySettingsTable);
+  if (!rows.length) return "";
+  const lines = rows
+    .filter(r => r.value.trim())
+    .map(r => `${r.key}: ${r.value}`);
+  return lines.length ? `HOUSEHOLD SETTINGS:\n${lines.join("\n")}` : "";
+}
+
+export async function getSetting(key: string): Promise<string> {
+  const [row] = await db.select().from(romySettingsTable).where(eq(romySettingsTable.key, key));
+  return row?.value ?? "";
+}
+
+export async function setSetting(key: string, value: string): Promise<void> {
+  const existing = await db.select().from(romySettingsTable).where(eq(romySettingsTable.key, key));
+  if (existing.length) {
+    await db.update(romySettingsTable).set({ value, updatedAt: new Date() }).where(eq(romySettingsTable.key, key));
+  } else {
+    await db.insert(romySettingsTable).values({ key, value });
+  }
+}
+
+export async function getAllSettings(): Promise<Record<string, string>> {
+  const rows = await db.select().from(romySettingsTable);
+  return Object.fromEntries(rows.map(r => [r.key, r.value]));
 }
 
 // ── Learn from a conversation and update docs ─────────────────────────────────

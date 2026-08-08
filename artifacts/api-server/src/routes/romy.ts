@@ -3,7 +3,7 @@ import { openai } from "@workspace/integrations-openai-ai-server";
 import { db, entriesTable, romyTextsTable, romyDocsTable, romyRemindersTable } from "@workspace/db";
 import { desc, gte, eq, asc } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
-import { getOrCreateDoc, upsertDoc } from "../lib/romyDocs";
+import { getOrCreateDoc, upsertDoc, buildSettingsContext, getAllSettings, setSetting } from "../lib/romyDocs";
 
 const router: IRouter = Router();
 
@@ -88,10 +88,14 @@ router.post("/romy/chat", async (req: Request, res: Response) => {
 
   const { messages = [] } = req.body ?? {};
 
-  let context = "";
-  try { context = await buildFulfillmentContext(); } catch { /* non-fatal */ }
+  const [context, settings] = await Promise.all([
+    buildFulfillmentContext().catch(() => ""),
+    buildSettingsContext().catch(() => ""),
+  ]);
 
-  const systemMsg = ROMY_SYSTEM + (context ? `\n\n${context}` : "");
+  const systemMsg = ROMY_SYSTEM
+    + (settings ? `\n\n${settings}` : "")
+    + (context ? `\n\n${context}` : "");
 
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
@@ -133,11 +137,13 @@ router.post("/romy/send-text", async (req: Request, res: Response) => {
   // If no message provided, generate one
   let finalMessage = message;
   if (!finalMessage) {
-    let context = "";
-    try { context = await buildFulfillmentContext(); } catch { /* ok */ }
+    const [context, settings] = await Promise.all([
+      buildFulfillmentContext().catch(() => ""),
+      buildSettingsContext().catch(() => ""),
+    ]);
 
     const recipientName = recipient === "both" ? "both Tim and Mikenzie" : recipient === "tim" ? "Tim" : "Mikenzie";
-    const prompt = `Write a brief, professional SMS from Romy to ${recipientName} about their current fulfillment and what they should focus on today. Keep it under 160 characters. No emojis. Just the text content, nothing else.\n\n${context}`;
+    const prompt = `Write a brief, professional SMS from Romy to ${recipientName} about their current fulfillment and what they should focus on today. Keep it under 160 characters. No emojis. Just the text content, nothing else.\n\n${settings ? settings + "\n\n" : ""}${context}`;
 
     const resp = await openai.chat.completions.create({
       model: "gpt-5.6-terra",
@@ -257,6 +263,34 @@ router.delete("/romy/reminders/:id", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   await db.delete(romyRemindersTable).where(eq(romyRemindersTable.id, Number(req.params.id)));
+  res.json({ ok: true });
+});
+
+// ── GET /api/romy/settings ───────────────────────────────────────────────────
+router.get("/romy/settings", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+  const settings = await getAllSettings();
+  res.json({ settings });
+});
+
+// ── PUT /api/romy/settings ───────────────────────────────────────────────────
+// Accepts { key, value } for a single setting or { settings: Record<string,string> } for bulk
+router.put("/romy/settings", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const { key, value, settings } = req.body ?? {};
+
+  if (settings && typeof settings === "object") {
+    await Promise.all(
+      Object.entries(settings as Record<string, string>).map(([k, v]) => setSetting(k, String(v)))
+    );
+  } else if (key && typeof value === "string") {
+    await setSetting(key, value);
+  } else {
+    res.status(400).json({ error: "Provide { key, value } or { settings: {...} }" });
+    return;
+  }
+
   res.json({ ok: true });
 });
 
