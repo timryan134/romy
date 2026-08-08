@@ -1,0 +1,183 @@
+import { Router, type IRouter, type Request, type Response } from "express";
+import { openai } from "@workspace/integrations-openai-ai-server";
+import { db, entriesTable, romyTextsTable } from "@workspace/db";
+import { desc, gte, eq } from "drizzle-orm";
+import { sendSms } from "../lib/openphone";
+
+const router: IRouter = Router();
+
+const TIM_PHONE = process.env.TIM_PHONE!;
+const MIKENZIE_PHONE = process.env.MIKENZIE_PHONE!;
+
+// ── Fetch current fulfillment context from DB ─────────────────────────────────
+async function buildFulfillmentContext(): Promise<string> {
+  const weekAgo = new Date();
+  weekAgo.setDate(weekAgo.getDate() - 7);
+  const weekAgoStr = weekAgo.toISOString().slice(0, 10);
+
+  const [timEntries, mikEntries, emotionEntries] = await Promise.all([
+    db.select().from(entriesTable)
+      .where(gte(entriesTable.date, weekAgoStr))
+      .then(rows => rows.filter(r => r.owner === "tim")),
+    db.select().from(entriesTable)
+      .where(gte(entriesTable.date, weekAgoStr))
+      .then(rows => rows.filter(r => r.owner === "mikenzie")),
+    db.select().from(entriesTable)
+      .where(gte(entriesTable.date, weekAgoStr))
+      .then(rows => rows.filter(r => r.owner === "emotions")),
+  ]);
+
+  // Tim's score (out of 100)
+  const timTypes = [...new Set(timEntries.map(e => e.eventType))];
+  const timSummary = timTypes.map(t => `${t}: ${timEntries.filter(e => e.eventType === t).length}x`).join(", ") || "nothing logged";
+
+  // Mikenzie's goals: alone_time (1/wk), game (1/wk), physical_touch (2/wk)
+  const mikGoals: Record<string, number> = { alone_time: 1, game: 1, physical_touch: 2 };
+  const mikTotal = Object.values(mikGoals).reduce((s, g) => s + g, 0);
+  const mikScored = Object.entries(mikGoals).reduce((s, [k, goal]) => {
+    return s + Math.min(mikEntries.filter(e => e.eventType === k).length, goal);
+  }, 0);
+  const mikPct = Math.round((mikScored / mikTotal) * 100);
+  const mikSummary = Object.entries(mikGoals).map(([k, goal]) => {
+    const done = mikEntries.filter(e => e.eventType === k).length;
+    return `${k}: ${done}/${goal}`;
+  }).join(", ");
+
+  // Emotions this week
+  const highEmotions = emotionEntries.filter(e => e.value >= 7);
+  const emotionSummary = highEmotions.length > 0
+    ? `${highEmotions.length} high-intensity emotional events (level 7+)`
+    : "no high-intensity emotional events";
+
+  return `
+CURRENT FULFILLMENT DATA (past 7 days as of ${new Date().toLocaleDateString()}):
+
+Tim's Tracker:
+- Activities logged: ${timSummary}
+- Total entries: ${timEntries.length}
+
+Mikenzie's Tracker (weekly goals):
+- ${mikSummary}
+- Weekly fulfillment score: ${mikPct}%
+
+Emotional Events:
+- ${emotionSummary}
+- Total emotional events: ${emotionEntries.length}
+`.trim();
+}
+
+const ROMY_SYSTEM = `You are Romy, a professional AI assistant dedicated to helping Tim and Mikenzie manage their marriage and household. 
+
+Your responsibilities:
+- Monitor their fulfillment levels and emotional wellbeing
+- Coordinate quality time, activities, and household management
+- Send personalized, individual text messages to Tim and Mikenzie
+- Provide actionable insights based on their tracker data
+
+Tone: Professional, warm, direct, and supportive. Never preachy. Keep texts concise (under 160 chars when possible).
+
+People:
+- Tim (tim.ryan134@gmail.com, +15127741575)
+- Mikenzie (kenzilorraine@gmail.com, +15127740812)
+- You text from +15126756913`;
+
+// ── POST /api/romy/chat (SSE streaming) ──────────────────────────────────────
+router.post("/romy/chat", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const { messages = [] } = req.body ?? {};
+
+  let context = "";
+  try { context = await buildFulfillmentContext(); } catch { /* non-fatal */ }
+
+  const systemMsg = ROMY_SYSTEM + (context ? `\n\n${context}` : "");
+
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+
+  try {
+    const stream = await openai.chat.completions.create({
+      model: "gpt-5.6-terra",
+      max_completion_tokens: 8192,
+      messages: [
+        { role: "system", content: systemMsg },
+        ...messages,
+      ],
+      stream: true,
+    });
+
+    for await (const chunk of stream) {
+      const content = chunk.choices[0]?.delta?.content;
+      if (content) res.write(`data: ${JSON.stringify({ content })}\n\n`);
+    }
+  } catch (err) {
+    res.write(`data: ${JSON.stringify({ error: "AI error" })}\n\n`);
+  }
+
+  res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+  res.end();
+});
+
+// ── POST /api/romy/send-text ─────────────────────────────────────────────────
+router.post("/romy/send-text", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const { recipient, message } = req.body ?? {};
+  if (!["tim", "mikenzie", "both"].includes(recipient)) {
+    res.status(400).json({ error: "recipient must be tim, mikenzie, or both" });
+    return;
+  }
+
+  // If no message provided, generate one
+  let finalMessage = message;
+  if (!finalMessage) {
+    let context = "";
+    try { context = await buildFulfillmentContext(); } catch { /* ok */ }
+
+    const recipientName = recipient === "both" ? "both Tim and Mikenzie" : recipient === "tim" ? "Tim" : "Mikenzie";
+    const prompt = `Write a brief, professional SMS from Romy to ${recipientName} about their current fulfillment and what they should focus on today. Keep it under 160 characters. No emojis. Just the text content, nothing else.\n\n${context}`;
+
+    const resp = await openai.chat.completions.create({
+      model: "gpt-5.6-terra",
+      max_completion_tokens: 200,
+      messages: [
+        { role: "system", content: ROMY_SYSTEM },
+        { role: "user", content: prompt },
+      ],
+    });
+    finalMessage = resp.choices[0]?.message?.content?.trim() ?? "";
+  }
+
+  const targets: { name: "tim" | "mikenzie"; phone: string }[] = [];
+  if (recipient === "tim" || recipient === "both") targets.push({ name: "tim", phone: TIM_PHONE });
+  if (recipient === "mikenzie" || recipient === "both") targets.push({ name: "mikenzie", phone: MIKENZIE_PHONE });
+
+  const sent: { recipient: string; phone: string; content: string }[] = [];
+  const errors: string[] = [];
+
+  for (const t of targets) {
+    try {
+      await sendSms({ to: t.phone, content: finalMessage });
+      await db.insert(romyTextsTable).values({ recipient: t.name, phone: t.phone, content: finalMessage });
+      sent.push({ recipient: t.name, phone: t.phone, content: finalMessage });
+    } catch (err: any) {
+      errors.push(`${t.name}: ${err.message}`);
+    }
+  }
+
+  res.json({ sent, errors });
+});
+
+// ── GET /api/romy/texts ──────────────────────────────────────────────────────
+router.get("/romy/texts", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const texts = await db.select().from(romyTextsTable)
+    .orderBy(desc(romyTextsTable.sentAt))
+    .limit(50);
+
+  res.json({ texts });
+});
+
+export default router;

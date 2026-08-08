@@ -20,6 +20,7 @@ import emailScheduleRouter from "./emailSchedule";
 import meditationSoundsRouter from "./meditationSounds";
 import photosRouter from "./photos";
 import emailAiRouter from "./emailAi";
+import romyRouter from "./romy";
 
 const router: IRouter = Router();
 
@@ -44,5 +45,6 @@ router.use(emailScheduleRouter);
 router.use(meditationSoundsRouter);
 router.use(photosRouter);
 router.use(emailAiRouter);
+router.use(romyRouter);
 
 export default router;

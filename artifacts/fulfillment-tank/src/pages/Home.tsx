@@ -4797,6 +4797,234 @@ const ALL_GOALS: Goal[] = [
   },
 ];
 
+// ─── Romy Tab ─────────────────────────────────────────────────────────────────
+
+type RomyMessage = { role: "user" | "assistant"; content: string };
+
+function RomyTab() {
+  const BASE = import.meta.env.BASE_URL;
+  const [messages, setMessages] = useState<RomyMessage[]>([]);
+  const [input, setInput] = useState("");
+  const [streaming, setStreaming] = useState(false);
+  const [texts, setTexts] = useState<{ id: number; recipient: string; content: string; sentAt: string }[]>([]);
+  const [sendingText, setSendingText] = useState<string | null>(null);
+  const [textResult, setTextResult] = useState<string | null>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    fetch(`${BASE}api/romy/texts`, { credentials: "include" })
+      .then(r => r.json())
+      .then(d => setTexts(d.texts ?? []))
+      .catch(() => {});
+  }, [BASE]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, streaming]);
+
+  async function sendMessage(content: string) {
+    if (!content.trim() || streaming) return;
+    const userMsg: RomyMessage = { role: "user", content: content.trim() };
+    const newHistory = [...messages, userMsg];
+    setMessages(newHistory);
+    setInput("");
+    setStreaming(true);
+
+    const assistantMsg: RomyMessage = { role: "assistant", content: "" };
+    setMessages(prev => [...prev, assistantMsg]);
+
+    try {
+      const res = await fetch(`${BASE}api/romy/chat`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: newHistory }),
+      });
+
+      const reader = res.body?.getReader();
+      const decoder = new TextDecoder();
+      if (!reader) throw new Error("No stream");
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const lines = decoder.decode(value).split("\n");
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const parsed = JSON.parse(line.slice(6));
+            if (parsed.done) break;
+            if (parsed.content) {
+              setMessages(prev => {
+                const last = prev[prev.length - 1];
+                return [...prev.slice(0, -1), { ...last, content: last.content + parsed.content }];
+              });
+            }
+          } catch { /* skip malformed */ }
+        }
+      }
+    } catch {
+      setMessages(prev => [...prev.slice(0, -1), { role: "assistant", content: "Something went wrong. Please try again." }]);
+    }
+
+    setStreaming(false);
+  }
+
+  async function sendText(recipient: "tim" | "mikenzie" | "both") {
+    setSendingText(recipient);
+    setTextResult(null);
+    try {
+      const res = await fetch(`${BASE}api/romy/send-text`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recipient }),
+      });
+      const data = await res.json();
+      if (data.sent?.length > 0) {
+        setTextResult(`✓ Sent to ${data.sent.map((s: any) => s.recipient).join(" & ")}`);
+        const updated = await fetch(`${BASE}api/romy/texts`, { credentials: "include" }).then(r => r.json());
+        setTexts(updated.texts ?? []);
+      } else {
+        setTextResult(`⚠ ${data.errors?.join(", ") || "Unknown error"}`);
+      }
+    } catch {
+      setTextResult("⚠ Failed to send");
+    }
+    setSendingText(null);
+    setTimeout(() => setTextResult(null), 5000);
+  }
+
+  const quickPrompts = [
+    "How are we doing this week?",
+    "What should we prioritize today?",
+    "Give me a status report on both of us",
+    "What's been missed this week?",
+  ];
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-6">
+
+      {/* ── Header ── */}
+      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-5 flex items-center gap-4">
+        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-2xl shrink-0 shadow-lg shadow-violet-900/30">
+          🤖
+        </div>
+        <div>
+          <h2 className="text-xl font-bold text-white">Romy</h2>
+          <p className="text-gray-500 text-sm">Your professional marriage & household AI. She monitors your fulfillment levels and coordinates between Tim & Mikenzie.</p>
+        </div>
+      </div>
+
+      {/* ── Quick text actions ── */}
+      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-5">
+        <p className="text-xs text-gray-500 font-medium uppercase tracking-wider mb-3">Send a text</p>
+        <div className="flex flex-wrap gap-2 mb-3">
+          {(["tim", "mikenzie", "both"] as const).map(r => (
+            <button
+              key={r}
+              onClick={() => sendText(r)}
+              disabled={sendingText !== null}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium border transition-all disabled:opacity-40 bg-violet-600/15 hover:bg-violet-600/30 border-violet-500/25 text-violet-300"
+            >
+              {sendingText === r ? (
+                <span className="animate-pulse">Sending…</span>
+              ) : (
+                <>📱 {r === "both" ? "Text Both" : `Text ${r === "tim" ? "Tim" : "Mikenzie"}`}</>
+              )}
+            </button>
+          ))}
+        </div>
+        {textResult && (
+          <p className={`text-xs mt-1 ${textResult.startsWith("✓") ? "text-green-400" : "text-amber-400"}`}>
+            {textResult}
+          </p>
+        )}
+      </div>
+
+      {/* ── Chat ── */}
+      <div className="bg-[#13182a] border border-white/8 rounded-2xl overflow-hidden flex flex-col" style={{ minHeight: "420px" }}>
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto p-5 space-y-4 max-h-[500px]">
+          {messages.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-full py-8 gap-4">
+              <p className="text-gray-600 text-sm">Ask Romy anything about your relationship or household</p>
+              <div className="flex flex-wrap gap-2 justify-center">
+                {quickPrompts.map(p => (
+                  <button
+                    key={p}
+                    onClick={() => sendMessage(p)}
+                    className="text-xs px-3 py-1.5 rounded-xl bg-white/5 border border-white/8 text-gray-400 hover:text-white hover:bg-white/8 transition-all"
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            messages.map((m, i) => (
+              <div key={i} className={`flex gap-3 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
+                {m.role === "assistant" && (
+                  <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-xs shrink-0 mt-0.5">🤖</div>
+                )}
+                <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
+                  m.role === "user"
+                    ? "bg-violet-600/30 border border-violet-500/20 text-violet-100"
+                    : "bg-white/5 border border-white/8 text-gray-200"
+                }`}>
+                  {m.content || (streaming && i === messages.length - 1 ? <span className="animate-pulse text-gray-500">●●●</span> : "")}
+                </div>
+              </div>
+            ))
+          )}
+          <div ref={bottomRef} />
+        </div>
+
+        {/* Input */}
+        <div className="border-t border-white/8 p-4">
+          <form
+            onSubmit={e => { e.preventDefault(); sendMessage(input); }}
+            className="flex gap-2"
+          >
+            <input
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              placeholder="Ask Romy…"
+              disabled={streaming}
+              className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500/40 transition-colors disabled:opacity-50"
+            />
+            <button
+              type="submit"
+              disabled={!input.trim() || streaming}
+              className="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+            >
+              {streaming ? "…" : "Send"}
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {/* ── Recent texts sent ── */}
+      {texts.length > 0 && (
+        <div>
+          <p className="text-xs text-gray-500 font-medium uppercase tracking-wider mb-3">Recent Texts Sent</p>
+          <div className="space-y-2">
+            {texts.slice(0, 10).map(t => (
+              <div key={t.id} className="bg-[#13182a] border border-white/8 rounded-xl px-4 py-3">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-xs font-medium text-violet-400 capitalize">→ {t.recipient}</span>
+                  <span className="text-xs text-gray-600">{new Date(t.sentAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                </div>
+                <p className="text-sm text-gray-300">{t.content}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function GoalsTab() {
   const [active, setActive] = useState<Set<string>>(() => {
     try {
@@ -4932,8 +5160,8 @@ function GoalsTab() {
 
 // ─── Share link helpers ────────────────────────────────────────────────────────
 
-type AppTab = "tracker" | "mtracker" | "emotions" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos" | "goals";
-const VALID_TABS: AppTab[] = ["tracker","mtracker","emotions","ideas","stories","videos","experiences","hotthoughts","photos","goals"];
+type AppTab = "tracker" | "mtracker" | "emotions" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos" | "goals" | "romy";
+const VALID_TABS: AppTab[] = ["tracker","mtracker","emotions","ideas","stories","videos","experiences","hotthoughts","photos","goals","romy"];
 
 function buildShareUrl(tab: AppTab, itemId: string): string {
   const url = new URL(window.location.href);
@@ -5228,6 +5456,7 @@ export default function Home() {
                 : tab === "hotthoughts" ? "🔥 Hot Thoughts"
                 : tab === "photos" ? "📷 Photos"
                 : tab === "goals" ? "🎯 Goals"
+                : tab === "romy" ? "🤖 Romy"
                 : "✦ More"
               }
               <svg className={`w-3.5 h-3.5 transition-transform ${menuOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -5240,7 +5469,7 @@ export default function Home() {
                 className="absolute left-0 top-full mt-2 w-52 bg-[#13182a] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden"
                 onMouseLeave={() => setMenuOpen(false)}
               >
-                {(["goals", "ideas", "stories", "videos", "experiences", "hotthoughts", "photos"] as const).map((t) => (
+                {(["romy", "goals", "ideas", "stories", "videos", "experiences", "hotthoughts", "photos"] as const).map((t) => (
                   <button
                     key={t}
                     onClick={() => { setTab(t); setMenuOpen(false); }}
@@ -5248,7 +5477,8 @@ export default function Home() {
                       tab === t ? "bg-purple-600/20 text-purple-300" : "text-gray-400 hover:bg-white/5 hover:text-white"
                     }`}
                   >
-                    {t === "goals" ? "🎯 Goals"
+                    {t === "romy" ? "🤖 Romy"
+                      : t === "goals" ? "🎯 Goals"
                       : t === "ideas" ? "💡 Ideas Bank"
                       : t === "stories" ? "📖 Stories"
                       : t === "videos" ? "🎬 Videos"
@@ -5632,6 +5862,7 @@ export default function Home() {
         {tab === "experiences" && <ExperiencesTab />}
         {tab === "hotthoughts" && <HotThoughtsTab />}
         {tab === "photos" && <PhotosTab initialItemId={deepLinkItemId} />}
+        {tab === "romy" && <RomyTab />}
       </div>
     </div>
   );

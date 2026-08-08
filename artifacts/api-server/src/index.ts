@@ -1,6 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { startEmailScheduler } from "./services/emailScheduler";
+import { startRomyScheduler } from "./services/romyScheduler";
 
 const rawPort = process.env["PORT"];
 
@@ -17,6 +18,7 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 startEmailScheduler();
+startRomyScheduler();
 
 app.listen(port, (err) => {
   if (err) {

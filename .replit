@@ -31,6 +31,9 @@ timeoutMs = 20000
 [userenv.shared]
 APP_PASSPHRASE = "mango"
 ALLOWED_EMAILS = "tim.ryan134@gmail.com,kenzilorraine@gmail.com"
+MIKENZIE_PHONE = "+15127740812"
+ROMY_PHONE = "+15126756913"
+TIM_PHONE = "+15127741575"
 
 [nix]
 channel = "stable-25_05"
