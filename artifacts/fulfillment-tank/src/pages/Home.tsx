@@ -4959,7 +4959,7 @@ function RomyTab() {
 // ── Romy Memory Panel ─────────────────────────────────────────────────────────
 
 type RomyDocEntry = { id: number; slug: string; title: string; content: string; updatedAt: string };
-type RomyReminderEntry = { id: number; owner: string; description: string; frequency: string; dayOfWeek: number | null; daysBefore: number; active: boolean };
+type RomyReminderEntry = { id: number; owner: string; description: string; frequency: string | null; intervalMinutes: number | null; dayOfWeek: number | null; daysBefore: number; active: boolean; reminderTime?: string | null; isOneTime?: boolean; dueAt?: string | null };
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -5138,7 +5138,16 @@ function RomyMemory({ BASE }: { BASE: string }) {
               {reminders.map(r => {
                 // Build schedule label
                 let schedLabel = "";
-                if (r.isOneTime) {
+                if (r.intervalMinutes && r.intervalMinutes > 0) {
+                  if (r.intervalMinutes < 60) {
+                    schedLabel = `Every ${r.intervalMinutes} min`;
+                  } else if (r.intervalMinutes % 60 === 0) {
+                    const hrs = r.intervalMinutes / 60;
+                    schedLabel = `Every ${hrs} hour${hrs > 1 ? "s" : ""}`;
+                  } else {
+                    schedLabel = `Every ${r.intervalMinutes} min`;
+                  }
+                } else if (r.isOneTime) {
                   schedLabel = r.dueAt
                     ? `One-time · ${new Date(r.dueAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
                     : "One-time";
@@ -5150,9 +5159,9 @@ function RomyMemory({ BASE }: { BASE: string }) {
                 } else if (r.frequency === "monthly") {
                   schedLabel = "Monthly";
                 } else {
-                  schedLabel = r.frequency ?? "Recurring";
+                  schedLabel = "Recurring";
                 }
-                if (r.reminderTime) {
+                if (r.reminderTime && !r.intervalMinutes) {
                   const [h, m] = r.reminderTime.split(":").map(Number);
                   const ampm = h >= 12 ? "pm" : "am";
                   const h12 = h % 12 === 0 ? 12 : h % 12;

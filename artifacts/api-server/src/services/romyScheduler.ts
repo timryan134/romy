@@ -100,10 +100,43 @@ const PHONE_MAP: Record<string, string> = {
   mikenzie: process.env.MIKENZIE_PHONE ?? "",
 };
 
+async function generateReminderMessage(reminder: typeof romyRemindersTable.$inferSelect): Promise<string> {
+  // Build a rich prompt using current fulfillment data so the message has real content
+  const snap = await getFulfillmentSnapshot();
+  const intervalLabel = reminder.intervalMinutes
+    ? reminder.intervalMinutes < 60
+      ? `every ${reminder.intervalMinutes} min`
+      : `every ${reminder.intervalMinutes / 60}h`
+    : null;
+
+  const promptContext = `
+Current fulfillment data:
+${snap.summary}
+
+Tim entries this week: ${snap.timEntries}
+Mikenzie fulfillment score: ${snap.mikPct}%
+High-intensity emotional events: ${snap.highEmotions}
+`.trim();
+
+  const resp = await openai.chat.completions.create({
+    model: "gpt-4o-mini",
+    max_completion_tokens: 200,
+    messages: [
+      { role: "system", content: ROMY_SYSTEM },
+      {
+        role: "user",
+        content: `Write a concise SMS reminder to ${reminder.owner} for the following task. Include real data where relevant. Keep it under 160 characters. Output only the text content.\n\nReminder task: ${reminder.description}\n${intervalLabel ? `(This is a recurring ${intervalLabel} check-in)\n` : ""}\n${promptContext}`,
+      },
+    ],
+  });
+  return resp.choices[0]?.message?.content?.trim() ?? `Reminder: ${reminder.description}`;
+}
+
 async function sendReminders() {
   const now = new Date();
   const today = now.getDay();       // 0=Sun … 6=Sat
   const todayDate = now.getDate();
+  const currentMinute = now.getHours() * 60 + now.getMinutes();
   const tomorrow = new Date(now);
   tomorrow.setDate(tomorrow.getDate() + 1);
   const tomorrowDow = tomorrow.getDay();
@@ -114,28 +147,43 @@ async function sendReminders() {
 
   for (const reminder of allReminders) {
     let fires = false;
-    let messagePrefix = "Reminder:";
 
-    if (reminder.isOneTime && reminder.dueAt) {
+    if (reminder.intervalMinutes && reminder.intervalMinutes > 0) {
+      // Interval-based: fire if current minute is a multiple of the interval
+      fires = currentMinute % reminder.intervalMinutes === 0;
+    } else if (reminder.isOneTime && reminder.dueAt) {
       // One-time: fire if dueAt is within the next 15 minutes
       const diff = reminder.dueAt.getTime() - now.getTime();
       if (diff >= 0 && diff <= 15 * 60 * 1000) fires = true;
-      messagePrefix = "One-time reminder:";
     } else if (reminder.frequency === "daily") {
-      fires = true;
-    } else if (reminder.frequency === "weekly") {
-      if (reminder.daysBefore === 0 && reminder.dayOfWeek === today) fires = true;
-      if (reminder.daysBefore === 1 && reminder.dayOfWeek === tomorrowDow) fires = true;
-      if ((reminder.daysBefore ?? 0) > 1) {
-        const targetDate = new Date(now);
-        targetDate.setDate(targetDate.getDate() + (reminder.daysBefore ?? 0));
-        if (reminder.dayOfWeek === targetDate.getDay()) fires = true;
+      // Check reminderTime match (within the current 5-min window)
+      if (reminder.reminderTime) {
+        const [rh, rm] = reminder.reminderTime.split(":").map(Number);
+        const reminderMinute = rh * 60 + rm;
+        fires = Math.abs(currentMinute - reminderMinute) < 5;
+      } else {
+        fires = true; // no time set, always fires in the daily cron window
       }
-      messagePrefix = reminder.daysBefore === 1 ? "Reminder for tomorrow:" : "Reminder:";
+    } else if (reminder.frequency === "weekly") {
+      const matchDay = reminder.daysBefore === 0 ? today : tomorrowDow;
+      if (reminder.dayOfWeek === matchDay) {
+        if (reminder.reminderTime) {
+          const [rh, rm] = reminder.reminderTime.split(":").map(Number);
+          fires = Math.abs(currentMinute - (rh * 60 + rm)) < 5;
+        } else {
+          fires = true;
+        }
+      }
     } else if (reminder.frequency === "monthly") {
-      if (reminder.daysBefore === 0 && reminder.dayOfMonth === todayDate) fires = true;
-      if (reminder.daysBefore === 1 && reminder.dayOfMonth === tomorrowDate) fires = true;
-      messagePrefix = reminder.daysBefore === 1 ? "Reminder for tomorrow:" : "Reminder:";
+      const matchDate = reminder.daysBefore === 0 ? todayDate : tomorrowDate;
+      if (reminder.dayOfMonth === matchDate) {
+        if (reminder.reminderTime) {
+          const [rh, rm] = reminder.reminderTime.split(":").map(Number);
+          fires = Math.abs(currentMinute - (rh * 60 + rm)) < 5;
+        } else {
+          fires = true;
+        }
+      }
     }
 
     if (!fires) continue;
@@ -144,7 +192,7 @@ async function sendReminders() {
     if (!phone) continue;
 
     try {
-      const content = `${messagePrefix} ${reminder.description}`;
+      const content = await generateReminderMessage(reminder);
       await sendSms({ to: phone, content });
       await db.insert(romyTextsTable).values({
         recipient: reminder.owner as "tim" | "mikenzie",

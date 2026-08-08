@@ -128,6 +128,8 @@ const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frid
 
 interface ExtractedReminder {
   description: string;
+  // Interval-based: every N minutes (e.g. 30 = every 30 min, 60 = every hour)
+  intervalMinutes?: number | null;
   // Recurring fields
   frequency?: "daily" | "weekly" | "monthly" | null;
   dayOfWeek?: number | null;       // 0=Sun … 6=Sat
@@ -141,7 +143,16 @@ interface ExtractedReminder {
 function formatReminderLine(r: ExtractedReminder): string {
   const parts: string[] = [];
 
-  if (r.isOneTime) {
+  if (r.intervalMinutes && r.intervalMinutes > 0) {
+    if (r.intervalMinutes < 60) {
+      parts.push(`every ${r.intervalMinutes} minutes`);
+    } else if (r.intervalMinutes % 60 === 0) {
+      const hrs = r.intervalMinutes / 60;
+      parts.push(`every ${hrs} hour${hrs > 1 ? "s" : ""}`);
+    } else {
+      parts.push(`every ${r.intervalMinutes} minutes`);
+    }
+  } else if (r.isOneTime) {
     if (r.dueAt) {
       try {
         const d = new Date(r.dueAt);
@@ -157,13 +168,13 @@ function formatReminderLine(r: ExtractedReminder): string {
   } else if (r.frequency === "weekly" && r.dayOfWeek != null) {
     const timing = r.daysBefore === 1 ? "night before" : r.daysBefore === 0 ? "morning of" : `${r.daysBefore} days before`;
     parts.push(`every ${DAY_NAMES[r.dayOfWeek]} (${timing})`);
-  } else if (r.frequency === "monthly" && r.dayOfWeek != null) {
+  } else if (r.frequency === "monthly") {
     parts.push(`monthly`);
   } else {
     parts.push("recurring");
   }
 
-  if (r.reminderTime) {
+  if (r.reminderTime && !r.intervalMinutes) {
     const [h, m] = r.reminderTime.split(":").map(Number);
     const ampm = h >= 12 ? "pm" : "am";
     const hour12 = h % 12 === 0 ? 12 : h % 12;
@@ -192,7 +203,8 @@ Extract any information worth saving long-term. Reply ONLY with a valid JSON obj
 {
   "reminders": [
     {
-      "description": "clear description of what to remind about",
+      "description": "detailed, specific description of exactly what Romy should remind about and why",
+      "intervalMinutes": integer (e.g. 30 for every 30 min, 60 for hourly, 120 for every 2 hours) | null,
       "isOneTime": true | false,
       "dueAt": "ISO 8601 datetime if one-time, else null",
       "frequency": "daily" | "weekly" | "monthly" | null,
@@ -204,16 +216,39 @@ Extract any information worth saving long-term. Reply ONLY with a valid JSON obj
   "profileUpdate": "brief markdown text to append to ${owner}'s profile (1-3 bullet points max)" | null
 }
 
-Rules for reminders:
-- Only extract reminders if the user explicitly asked to be reminded about something AND Romy confirmed she would set it.
-- If the user asked for both a night-before AND a morning reminder for the same event, create TWO separate reminder objects (one with daysBefore=1 reminderTime="21:00", one with daysBefore=0 and the requested morning time).
-- For "in X minutes/hours" requests, set isOneTime=true and calculate dueAt from the current time.
-- For weekly recurring: set frequency="weekly" and dayOfWeek to the correct day number.
-- For one-time reminders: set isOneTime=true, dueAt to the target datetime, frequency=null.
-- reminderTime should be "HH:MM" in 24h. "7am"="07:00", "night before"="21:00", "morning"="08:00".
-- If no time was specified, set reminderTime=null.
-- If Romy was still asking clarifying questions and did NOT confirm the reminder, do NOT extract it.
-- Return an empty array [] if no reminders were confirmed.
+REMINDER TYPE RULES — pick exactly one type per reminder:
+
+TYPE 1 — INTERVAL (every X minutes/hours):
+  Use when user says "every 30 min", "every hour", "every 2 hours", etc.
+  Set intervalMinutes = the number (30, 60, 120…), frequency=null, isOneTime=false, dueAt=null.
+  Example: "every 30 min" → intervalMinutes=30
+
+TYPE 2 — ONE-TIME (fires once at a specific time):
+  Use when user says "in 2 hours", "tomorrow at 3pm", "at 6pm tonight", etc.
+  Set isOneTime=true, dueAt=ISO datetime calculated from now, intervalMinutes=null, frequency=null.
+  Example: "in 2 hours" → isOneTime=true, dueAt=now+2h
+
+TYPE 3 — DAILY (every day at a time):
+  Set frequency="daily", reminderTime="HH:MM", isOneTime=false, intervalMinutes=null.
+
+TYPE 4 — WEEKLY (specific day each week):
+  Set frequency="weekly", dayOfWeek=0-6, reminderTime="HH:MM", daysBefore=0 or 1.
+  daysBefore=1 means send the night before (e.g. Wed night for a Thu event).
+  daysBefore=0 means send the morning of.
+
+TYPE 5 — MONTHLY (specific date each month):
+  Set frequency="monthly", dayOfMonth=1-31, reminderTime="HH:MM".
+
+DESCRIPTION RULES:
+- Be specific and detailed. BAD: "Updates on Mikenzie's fulfillment". GOOD: "Check Mikenzie's weekly fulfillment tracker and send Tim a summary: how many of her 3 goals (alone_time, game, physical_touch) are completed this week, her % score, and what Tim can do to help if she's below 75%."
+- Include the purpose, who it's for, what action to take, and any context needed to write a useful message.
+
+OTHER RULES:
+- Only extract reminders if the user explicitly asked for one AND Romy confirmed it.
+- If asked for night-before AND morning reminders, create TWO objects.
+- reminderTime: "7am"="07:00", "night"="21:00", "morning"="08:00". Null if not specified.
+- If Romy was still asking clarifying questions and did NOT confirm, do NOT extract.
+- Return [] if no reminders confirmed.
 
 Rules for profileUpdate:
 - Only extract if there's a meaningful new fact worth remembering (preference, important date, household info, location).
@@ -246,11 +281,12 @@ Rules for profileUpdate:
       await db.insert(romyRemindersTable).values({
         owner,
         description: reminder.description,
-        frequency: reminder.frequency ?? null,
+        intervalMinutes: reminder.intervalMinutes ?? null,
+        frequency: reminder.intervalMinutes ? null : (reminder.frequency ?? null),
         dayOfWeek: reminder.dayOfWeek ?? null,
         daysBefore: reminder.daysBefore ?? 0,
-        reminderTime: reminder.reminderTime ?? null,
-        isOneTime: reminder.isOneTime ?? false,
+        reminderTime: reminder.intervalMinutes ? null : (reminder.reminderTime ?? null),
+        isOneTime: reminder.intervalMinutes ? false : (reminder.isOneTime ?? false),
         dueAt: reminder.dueAt ? new Date(reminder.dueAt) : null,
         active: true,
       });

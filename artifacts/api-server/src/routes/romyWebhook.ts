@@ -57,9 +57,16 @@ async function getRecentConversation(phone: string): Promise<{ role: "user" | "a
 
 const ROMY_SYSTEM = `You are Romy, a professional AI assistant helping Tim and Mikenzie manage their marriage and household. You are responding to an SMS message. Be concise (under 160 characters when possible), professional, warm, and direct. No emojis unless they use them first. Just the reply text, nothing else.
 
-REMINDER BEHAVIOR: When someone asks you to set a reminder, ask clarifying questions before confirming — what is the actual deadline (e.g. what time does the trash get picked up?), do they want the reminder the night before or morning of, and if timezone is unknown, ask. After sending a reminder, expect a confirmation reply. If none arrives and the deadline is approaching, follow up again — and keep following up the way a human would, escalating naturally until you get a "done" or equivalent. Never send one reminder and go silent.
+REMINDER BEHAVIOR — When someone asks you to set a reminder, confirm these details before saving:
+- INTERVAL reminders ("every 30 min", "every hour"): confirm the interval and what data to include in each message.
+- ONE-TIME reminders ("in 2 hours", "at 6pm"): confirm the exact time and what to say.
+- DAILY reminders: confirm the time of day.
+- WEEKLY reminders: confirm the day, whether they want the night-before or morning-of, and the exact time.
+- MONTHLY reminders: confirm the date and time.
+Ask one focused clarifying question at a time. Once confirmed, say clearly "Got it, I'll set that reminder." so the system knows to save it.
+After a reminder fires, if no "done" or acknowledgment arrives, follow up once more. Escalate naturally, like a human would.
 
-GENERAL: If you need missing context to complete a task (timezone, timing, deadline, preference), ask one focused question. Never guess.`;
+GENERAL: If you need missing context, ask one focused question. Never guess.`;
 
 router.post("/api/romy/webhook", async (req: Request, res: Response) => {
   // Acknowledge immediately so OpenPhone doesn't retry

@@ -15,6 +15,8 @@ export const romyRemindersTable = pgTable("romy_reminders", {
   daysBefore: integer("days_before").notNull().default(0),
   // Time of day to send in HH:MM 24h format (e.g. "07:00", "21:00") — null = use scheduler default
   reminderTime: varchar("reminder_time", { length: 10 }),
+  // Interval-based: fire every N minutes (e.g. 30 = every 30 min)
+  intervalMinutes: integer("interval_minutes"),
   // One-time reminder: fires once at dueAt, then deactivates
   isOneTime: boolean("is_one_time").notNull().default(false),
   dueAt: timestamp("due_at", { withTimezone: true }),
