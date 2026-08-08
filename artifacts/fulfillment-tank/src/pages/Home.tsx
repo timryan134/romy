@@ -4164,16 +4164,16 @@ function MikenzieTracker() {
                         </div>
                       ) : (
                         /* ── Read chip ── */
-                        <div key={e.id} className="group flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-gray-400">
+                        <div key={e.id} className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-gray-400">
                           <span>{e.date}</span>
                           <button
                             onClick={() => startEdit(e)}
-                            className="opacity-0 group-hover:opacity-100 hover:text-amber-400 transition-all px-0.5"
+                            className="hover:text-amber-400 transition-colors px-0.5"
                             title="Edit"
                           >✎</button>
                           <button
                             onClick={() => deleteEntry(e.id)}
-                            className="opacity-0 group-hover:opacity-100 hover:text-red-400 transition-all px-0.5"
+                            className="hover:text-red-400 transition-colors px-0.5"
                             title="Remove"
                           >✕</button>
                         </div>
