@@ -5213,6 +5213,8 @@ export default function Home() {
   const [editingEntry, setEditingEntry] = useState<LogEntry | null>(null);
   const [noteInput, setNoteInput] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
+  const [romyTimSending, setRomyTimSending] = useState(false);
+  const [romyTimResult, setRomyTimResult] = useState<string | null>(null);
   const [showIdeaPicker, setShowIdeaPicker] = useState(false);
   const [pickedIdea, setPickedIdea] = useState<Idea | null>(null);
   const [periodLogs, setPeriodLogs] = useState<PeriodLog[]>([]);
@@ -5523,6 +5525,41 @@ export default function Home() {
                   </div>
                 </div>
               )}
+
+              {/* Romy text button */}
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={async () => {
+                      setRomyTimSending(true);
+                      setRomyTimResult(null);
+                      try {
+                        const res = await fetch(`${BASE}api/romy/send-text`, {
+                          method: "POST",
+                          credentials: "include",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ recipient: "tim" }),
+                        });
+                        const data = await res.json();
+                        setRomyTimResult(data.sent?.length > 0 ? "✓ Text sent to Tim" : `⚠ ${data.errors?.join(", ") || "Failed"}`);
+                      } catch {
+                        setRomyTimResult("⚠ Failed to send");
+                      }
+                      setRomyTimSending(false);
+                      setTimeout(() => setRomyTimResult(null), 5000);
+                    }}
+                    disabled={romyTimSending}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all disabled:opacity-40 bg-violet-600/15 hover:bg-violet-600/30 border-violet-500/25 text-violet-300"
+                  >
+                    {romyTimSending ? <span className="animate-pulse">Sending…</span> : <>🤖 Text Tim from Romy</>}
+                  </button>
+                  {romyTimResult && (
+                    <span className={`text-xs ${romyTimResult.startsWith("✓") ? "text-green-400" : "text-amber-400"}`}>
+                      {romyTimResult}
+                    </span>
+                  )}
+                </div>
+              </div>
 
               {/* Tank + Chart */}
               <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-6 mb-8">
