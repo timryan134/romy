@@ -101,10 +101,12 @@ const PHONE_MAP: Record<string, string> = {
 };
 
 async function sendReminders() {
-  // Find all active reminders where the event fires tomorrow
-  const tomorrow = new Date();
+  const now = new Date();
+  const today = now.getDay();       // 0=Sun … 6=Sat
+  const todayDate = now.getDate();
+  const tomorrow = new Date(now);
   tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowDow = tomorrow.getDay(); // 0=Sun … 6=Sat
+  const tomorrowDow = tomorrow.getDay();
   const tomorrowDate = tomorrow.getDate();
 
   const allReminders = await db.select().from(romyRemindersTable)
@@ -112,9 +114,29 @@ async function sendReminders() {
 
   for (const reminder of allReminders) {
     let fires = false;
-    if (reminder.frequency === "daily") fires = true;
-    if (reminder.frequency === "weekly" && reminder.dayOfWeek === tomorrowDow) fires = true;
-    if (reminder.frequency === "monthly" && reminder.dayOfMonth === tomorrowDate) fires = true;
+    let messagePrefix = "Reminder:";
+
+    if (reminder.isOneTime && reminder.dueAt) {
+      // One-time: fire if dueAt is within the next 15 minutes
+      const diff = reminder.dueAt.getTime() - now.getTime();
+      if (diff >= 0 && diff <= 15 * 60 * 1000) fires = true;
+      messagePrefix = "One-time reminder:";
+    } else if (reminder.frequency === "daily") {
+      fires = true;
+    } else if (reminder.frequency === "weekly") {
+      if (reminder.daysBefore === 0 && reminder.dayOfWeek === today) fires = true;
+      if (reminder.daysBefore === 1 && reminder.dayOfWeek === tomorrowDow) fires = true;
+      if ((reminder.daysBefore ?? 0) > 1) {
+        const targetDate = new Date(now);
+        targetDate.setDate(targetDate.getDate() + (reminder.daysBefore ?? 0));
+        if (reminder.dayOfWeek === targetDate.getDay()) fires = true;
+      }
+      messagePrefix = reminder.daysBefore === 1 ? "Reminder for tomorrow:" : "Reminder:";
+    } else if (reminder.frequency === "monthly") {
+      if (reminder.daysBefore === 0 && reminder.dayOfMonth === todayDate) fires = true;
+      if (reminder.daysBefore === 1 && reminder.dayOfMonth === tomorrowDate) fires = true;
+      messagePrefix = reminder.daysBefore === 1 ? "Reminder for tomorrow:" : "Reminder:";
+    }
 
     if (!fires) continue;
 
@@ -122,15 +144,22 @@ async function sendReminders() {
     if (!phone) continue;
 
     try {
-      const content = `Reminder for tomorrow: ${reminder.description}`;
+      const content = `${messagePrefix} ${reminder.description}`;
       await sendSms({ to: phone, content });
       await db.insert(romyTextsTable).values({
-        recipient: reminder.owner,
+        recipient: reminder.owner as "tim" | "mikenzie",
         phone,
         content,
         direction: "outbound",
       });
       console.log(`[romy] reminder sent to ${reminder.owner}: ${reminder.description}`);
+
+      // Deactivate one-time reminders after firing
+      if (reminder.isOneTime) {
+        await db.update(romyRemindersTable)
+          .set({ active: false })
+          .where(eq(romyRemindersTable.id, reminder.id));
+      }
     } catch (err) {
       console.error(`[romy] reminder send failed for ${reminder.owner}:`, err);
     }
@@ -161,5 +190,14 @@ export function startRomyScheduler() {
     }
   });
 
-  console.log("[romy] scheduler started (8am + 8pm daily, reminders at 8pm)");
+  // Every 5 minutes — fire one-time reminders that are due
+  cron.schedule("*/5 * * * *", async () => {
+    try {
+      await sendReminders();
+    } catch (err) {
+      console.error("[romy] one-time reminder check error:", err);
+    }
+  });
+
+  console.log("[romy] scheduler started (8am + 8pm daily, reminders at 8pm, one-time check every 5min)");
 }

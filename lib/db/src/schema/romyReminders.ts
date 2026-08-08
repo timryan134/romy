@@ -6,13 +6,18 @@ export const romyRemindersTable = pgTable("romy_reminders", {
   id: serial("id").primaryKey(),
   owner: varchar("owner", { length: 20 }).notNull(), // "tim" | "mikenzie"
   description: text("description").notNull(),
-  frequency: varchar("frequency", { length: 20 }).notNull(), // "daily" | "weekly" | "monthly"
-  // 0=Sunday, 1=Monday, … 6=Saturday  (null for daily)
+  frequency: varchar("frequency", { length: 20 }), // "daily" | "weekly" | "monthly" | null (one-time)
+  // 0=Sunday, 1=Monday, … 6=Saturday  (null for non-weekly)
   dayOfWeek: integer("day_of_week"),
   // 0=1st of month etc. (only for monthly)
   dayOfMonth: integer("day_of_month"),
-  // How many days before the event to send the reminder (default 1 = night before)
-  daysBefore: integer("days_before").notNull().default(1),
+  // How many days before the event to send the reminder (0 = same day, 1 = night before)
+  daysBefore: integer("days_before").notNull().default(0),
+  // Time of day to send in HH:MM 24h format (e.g. "07:00", "21:00") — null = use scheduler default
+  reminderTime: varchar("reminder_time", { length: 10 }),
+  // One-time reminder: fires once at dueAt, then deactivates
+  isOneTime: boolean("is_one_time").notNull().default(false),
+  dueAt: timestamp("due_at", { withTimezone: true }),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });

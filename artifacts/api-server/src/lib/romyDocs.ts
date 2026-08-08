@@ -126,12 +126,63 @@ export async function getAllSettings(): Promise<Record<string, string>> {
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
+interface ExtractedReminder {
+  description: string;
+  // Recurring fields
+  frequency?: "daily" | "weekly" | "monthly" | null;
+  dayOfWeek?: number | null;       // 0=Sun … 6=Sat
+  daysBefore?: number;             // 0 = same day, 1 = night before
+  reminderTime?: string | null;    // "HH:MM" 24h, e.g. "07:00", "21:00"
+  // One-time fields
+  isOneTime?: boolean;
+  dueAt?: string | null;           // ISO 8601 datetime string
+}
+
+function formatReminderLine(r: ExtractedReminder): string {
+  const parts: string[] = [];
+
+  if (r.isOneTime) {
+    if (r.dueAt) {
+      try {
+        const d = new Date(r.dueAt);
+        parts.push(`one-time at ${d.toLocaleString()}`);
+      } catch {
+        parts.push("one-time");
+      }
+    } else {
+      parts.push("one-time");
+    }
+  } else if (r.frequency === "daily") {
+    parts.push("every day");
+  } else if (r.frequency === "weekly" && r.dayOfWeek != null) {
+    const timing = r.daysBefore === 1 ? "night before" : r.daysBefore === 0 ? "morning of" : `${r.daysBefore} days before`;
+    parts.push(`every ${DAY_NAMES[r.dayOfWeek]} (${timing})`);
+  } else if (r.frequency === "monthly" && r.dayOfWeek != null) {
+    parts.push(`monthly`);
+  } else {
+    parts.push("recurring");
+  }
+
+  if (r.reminderTime) {
+    const [h, m] = r.reminderTime.split(":").map(Number);
+    const ampm = h >= 12 ? "pm" : "am";
+    const hour12 = h % 12 === 0 ? 12 : h % 12;
+    parts.push(`at ${hour12}:${String(m ?? 0).padStart(2, "0")}${ampm}`);
+  }
+
+  return `- **${r.description}** — ${parts.join(", ")}`;
+}
+
 export async function learnFromConversation(
   owner: "tim" | "mikenzie",
   userMessage: string,
   romyReply: string,
 ): Promise<void> {
+  const now = new Date().toISOString();
+
   const prompt = `You are analyzing a text message exchange between ${owner} and Romy (their household AI assistant).
+
+Current time (ISO 8601): ${now}
 
 User message: "${userMessage}"
 Romy's reply: "${romyReply}"
@@ -139,30 +190,47 @@ Romy's reply: "${romyReply}"
 Extract any information worth saving long-term. Reply ONLY with a valid JSON object in this exact shape (no markdown, no extra text):
 
 {
-  "reminder": {
-    "description": "short description of what to remind about",
-    "frequency": "daily" | "weekly" | "monthly",
-    "dayOfWeek": 0-6 (0=Sun) or null if not weekly,
-    "daysBefore": 1
-  } | null,
+  "reminders": [
+    {
+      "description": "clear description of what to remind about",
+      "isOneTime": true | false,
+      "dueAt": "ISO 8601 datetime if one-time, else null",
+      "frequency": "daily" | "weekly" | "monthly" | null,
+      "dayOfWeek": 0-6 (0=Sun) or null,
+      "daysBefore": 0 (same day / morning of) | 1 (night before) | integer,
+      "reminderTime": "HH:MM" in 24h format or null
+    }
+  ],
   "profileUpdate": "brief markdown text to append to ${owner}'s profile (1-3 bullet points max)" | null
 }
 
-Only extract a reminder if the user explicitly asked to be reminded about something. Only extract a profileUpdate if there's a meaningful new fact worth remembering (preference, important date, household info). Return null for fields where nothing applies.`;
+Rules for reminders:
+- Only extract reminders if the user explicitly asked to be reminded about something AND Romy confirmed she would set it.
+- If the user asked for both a night-before AND a morning reminder for the same event, create TWO separate reminder objects (one with daysBefore=1 reminderTime="21:00", one with daysBefore=0 and the requested morning time).
+- For "in X minutes/hours" requests, set isOneTime=true and calculate dueAt from the current time.
+- For weekly recurring: set frequency="weekly" and dayOfWeek to the correct day number.
+- For one-time reminders: set isOneTime=true, dueAt to the target datetime, frequency=null.
+- reminderTime should be "HH:MM" in 24h. "7am"="07:00", "night before"="21:00", "morning"="08:00".
+- If no time was specified, set reminderTime=null.
+- If Romy was still asking clarifying questions and did NOT confirm the reminder, do NOT extract it.
+- Return an empty array [] if no reminders were confirmed.
 
-  let extracted: { reminder: any; profileUpdate: string | null } = {
-    reminder: null,
+Rules for profileUpdate:
+- Only extract if there's a meaningful new fact worth remembering (preference, important date, household info, location).
+- Return null if nothing applies.`;
+
+  let extracted: { reminders: ExtractedReminder[]; profileUpdate: string | null } = {
+    reminders: [],
     profileUpdate: null,
   };
 
   try {
     const resp = await openai.chat.completions.create({
       model: "gpt-4o-mini",
-      max_completion_tokens: 250,
+      max_completion_tokens: 400,
       messages: [{ role: "user", content: prompt }],
     });
     const raw = resp.choices[0]?.message?.content?.trim() ?? "{}";
-    // Strip markdown code fences if present
     const cleaned = raw.replace(/^```[a-z]*\n?/i, "").replace(/\n?```$/, "").trim();
     extracted = JSON.parse(cleaned);
   } catch (err) {
@@ -170,27 +238,29 @@ Only extract a reminder if the user explicitly asked to be reminded about someth
     return;
   }
 
-  // Save reminder to structured table
-  if (extracted.reminder) {
+  // Save each reminder to structured table
+  const reminders = Array.isArray(extracted.reminders) ? extracted.reminders : [];
+  for (const reminder of reminders) {
+    if (!reminder?.description) continue;
     try {
       await db.insert(romyRemindersTable).values({
         owner,
-        description: extracted.reminder.description,
-        frequency: extracted.reminder.frequency ?? "weekly",
-        dayOfWeek: extracted.reminder.dayOfWeek ?? null,
-        daysBefore: extracted.reminder.daysBefore ?? 1,
+        description: reminder.description,
+        frequency: reminder.frequency ?? null,
+        dayOfWeek: reminder.dayOfWeek ?? null,
+        daysBefore: reminder.daysBefore ?? 0,
+        reminderTime: reminder.reminderTime ?? null,
+        isOneTime: reminder.isOneTime ?? false,
+        dueAt: reminder.dueAt ? new Date(reminder.dueAt) : null,
         active: true,
       });
 
-      // Also write to the person's doc
+      // Write to the person's doc
       const doc = await getOrCreateDoc(owner);
-      const dayLabel = extracted.reminder.dayOfWeek != null
-        ? DAY_NAMES[extracted.reminder.dayOfWeek]
-        : extracted.reminder.frequency;
-      const line = `- **${extracted.reminder.description}** — every ${dayLabel}`;
+      const line = formatReminderLine(reminder);
       const updated = appendToSection(doc.content, "Reminders", line);
       await upsertDoc(owner, updated);
-      console.log(`[romy-learn] saved reminder for ${owner}: ${extracted.reminder.description}`);
+      console.log(`[romy-learn] saved reminder for ${owner}: ${reminder.description}`);
     } catch (err) {
       console.error("[romy-learn] reminder save error:", err);
     }

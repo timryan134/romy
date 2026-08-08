@@ -5209,24 +5209,44 @@ function RomyMemory({ BASE }: { BASE: string }) {
             <p className="text-gray-600 text-sm text-center py-6">No reminders yet. Text Romy to set one.</p>
           ) : (
             <div className="space-y-2">
-              {reminders.map(r => (
-                <div key={r.id} className="flex items-center justify-between bg-white/3 border border-white/8 rounded-xl px-4 py-3">
-                  <div>
-                    <p className="text-sm text-gray-200">{r.description}</p>
-                    <p className="text-xs text-gray-500 mt-0.5 capitalize">
-                      {r.frequency === "weekly" && r.dayOfWeek != null
-                        ? `Every ${DOW[r.dayOfWeek]}`
-                        : r.frequency}
-                      {r.daysBefore > 0 ? ` — remind ${r.daysBefore} day before` : ""}
-                      {" · "}<span className="capitalize">{r.owner}</span>
-                    </p>
+              {reminders.map(r => {
+                // Build schedule label
+                let schedLabel = "";
+                if (r.isOneTime) {
+                  schedLabel = r.dueAt
+                    ? `One-time · ${new Date(r.dueAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
+                    : "One-time";
+                } else if (r.frequency === "weekly" && r.dayOfWeek != null) {
+                  const timing = r.daysBefore === 1 ? "night before" : r.daysBefore === 0 ? "morning of" : `${r.daysBefore}d before`;
+                  schedLabel = `Every ${DOW[r.dayOfWeek]} · ${timing}`;
+                } else if (r.frequency === "daily") {
+                  schedLabel = "Every day";
+                } else if (r.frequency === "monthly") {
+                  schedLabel = "Monthly";
+                } else {
+                  schedLabel = r.frequency ?? "Recurring";
+                }
+                if (r.reminderTime) {
+                  const [h, m] = r.reminderTime.split(":").map(Number);
+                  const ampm = h >= 12 ? "pm" : "am";
+                  const h12 = h % 12 === 0 ? 12 : h % 12;
+                  schedLabel += ` at ${h12}:${String(m ?? 0).padStart(2, "0")}${ampm}`;
+                }
+                return (
+                  <div key={r.id} className="flex items-center justify-between bg-white/3 border border-white/8 rounded-xl px-4 py-3">
+                    <div>
+                      <p className="text-sm text-gray-200">{r.description}</p>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        {schedLabel}{" · "}<span className="capitalize">{r.owner}</span>
+                      </p>
+                    </div>
+                    <button onClick={() => deleteReminder(r.id)}
+                      className="text-xs text-gray-600 hover:text-red-400 transition-all ml-4 shrink-0">
+                      Remove
+                    </button>
                   </div>
-                  <button onClick={() => deleteReminder(r.id)}
-                    className="text-xs text-gray-600 hover:text-red-400 transition-all ml-4 shrink-0">
-                    Remove
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
