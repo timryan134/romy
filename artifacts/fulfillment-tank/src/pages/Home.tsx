@@ -3779,6 +3779,279 @@ function PhotosTab({ initialItemId }: { initialItemId?: string }) {
   );
 }
 
+// ─── Mikenzie's Tracker ───────────────────────────────────────────────────────
+
+type MActivity = "alone_time" | "game" | "physical_touch";
+
+const M_ACTIVITIES: Record<MActivity, { label: string; sub: string; weeklyGoal: number; color: string; icon: string }> = {
+  alone_time: {
+    label: "Simple Time Together",
+    sub: "30 min of quiet one-on-one time",
+    weeklyGoal: 1,
+    color: "purple",
+    icon: "🫶",
+  },
+  game: {
+    label: "Game Night",
+    sub: "Cards, Battleship, or any simple game",
+    weeklyGoal: 1,
+    color: "cyan",
+    icon: "🎲",
+  },
+  physical_touch: {
+    label: "Backscratches / Foot Rubs",
+    sub: "Physical care — backscratches or foot rubs",
+    weeklyGoal: 2,
+    color: "pink",
+    icon: "🤲",
+  },
+};
+
+function getWeekKey(dateStr: string): string {
+  const d = new Date(dateStr + "T00:00:00");
+  const day = d.getDay(); // 0=Sun
+  const monday = new Date(d);
+  monday.setDate(d.getDate() - ((day + 6) % 7));
+  return monday.toISOString().slice(0, 10);
+}
+
+function currentWeekKey(): string {
+  return getWeekKey(new Date().toISOString().slice(0, 10));
+}
+
+function weekLabel(weekStart: string): string {
+  const d = new Date(weekStart + "T00:00:00");
+  const end = new Date(d);
+  end.setDate(d.getDate() + 6);
+  const fmt = (x: Date) => x.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return `${fmt(d)} – ${fmt(end)}`;
+}
+
+function MikenzieTracker() {
+  const BASE = import.meta.env.BASE_URL;
+  type MEntry = { id: string; date: string; eventType: string };
+
+  const [entries, setEntries] = useState<MEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [logging, setLogging] = useState<MActivity | null>(null);
+
+  const load = useCallback(async () => {
+    const res = await fetch(`${BASE}api/entries?owner=mikenzie`, { credentials: "include" });
+    if (res.ok) {
+      const data = await res.json();
+      setEntries(data.entries ?? []);
+    }
+    setLoading(false);
+  }, [BASE]);
+
+  useEffect(() => { load(); }, [load]);
+
+  // Group by week
+  const byWeek: Record<string, MEntry[]> = {};
+  for (const e of entries) {
+    const wk = getWeekKey(e.date);
+    if (!byWeek[wk]) byWeek[wk] = [];
+    byWeek[wk].push(e);
+  }
+
+  const thisWeek = currentWeekKey();
+  const thisWeekEntries = byWeek[thisWeek] ?? [];
+
+  // Count by activity for this week
+  const countThisWeek = (act: MActivity) =>
+    thisWeekEntries.filter((e) => e.eventType === act).length;
+
+  // Log an activity
+  async function logActivity(act: MActivity) {
+    setLogging(act);
+    const today = new Date().toISOString().slice(0, 10);
+    const id = generateId();
+    const def = M_ACTIVITIES[act];
+    const res = await fetch(`${BASE}api/entries`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id, date: today, eventType: act,
+        label: def.label, value: 1,
+        owner: "mikenzie",
+      }),
+    });
+    if (res.ok) {
+      const entry = await res.json();
+      setEntries((prev) => [...prev, entry]);
+    }
+    setLogging(null);
+  }
+
+  async function deleteEntry(id: string) {
+    await fetch(`${BASE}api/entries/${id}`, { method: "DELETE", credentials: "include" });
+    setEntries((prev) => prev.filter((e) => e.id !== id));
+  }
+
+  // Past weeks (most recent first, excluding current)
+  const pastWeeks = Object.keys(byWeek)
+    .filter((wk) => wk !== thisWeek)
+    .sort((a, b) => b.localeCompare(a))
+    .slice(0, 8);
+
+  const colorMap: Record<string, { ring: string; bar: string; badge: string; btn: string }> = {
+    purple: {
+      ring: "ring-purple-500/30",
+      bar: "bg-purple-500",
+      badge: "bg-purple-500/20 text-purple-300 border-purple-500/30",
+      btn: "bg-purple-600 hover:bg-purple-500",
+    },
+    cyan: {
+      ring: "ring-cyan-500/30",
+      bar: "bg-cyan-500",
+      badge: "bg-cyan-500/20 text-cyan-300 border-cyan-500/30",
+      btn: "bg-cyan-600 hover:bg-cyan-500",
+    },
+    pink: {
+      ring: "ring-pink-500/30",
+      bar: "bg-pink-500",
+      badge: "bg-pink-500/20 text-pink-300 border-pink-500/30",
+      btn: "bg-pink-600 hover:bg-pink-500",
+    },
+  };
+
+  if (loading) {
+    return <div className="text-center py-20 text-gray-500 text-sm">Loading…</div>;
+  }
+
+  const allMet = (Object.keys(M_ACTIVITIES) as MActivity[]).every(
+    (a) => countThisWeek(a) >= M_ACTIVITIES[a].weeklyGoal
+  );
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-8">
+      {/* Header */}
+      <div>
+        <h2 className="text-2xl font-bold text-white mb-1">Mikenzie's Weekly Needs</h2>
+        <p className="text-gray-500 text-sm">{weekLabel(thisWeek)}</p>
+        {allMet && (
+          <div className="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-green-500/10 border border-green-500/20 text-green-400 text-sm font-medium">
+            ✓ All this week's goals are met — great job!
+          </div>
+        )}
+      </div>
+
+      {/* This week's goal cards */}
+      <div className="grid gap-4">
+        {(Object.keys(M_ACTIVITIES) as MActivity[]).map((act) => {
+          const def = M_ACTIVITIES[act];
+          const done = countThisWeek(act);
+          const pct = Math.min(100, Math.round((done / def.weeklyGoal) * 100));
+          const met = done >= def.weeklyGoal;
+          const c = colorMap[def.color];
+          const todayEntries = thisWeekEntries.filter((e) => e.eventType === act);
+
+          return (
+            <div
+              key={act}
+              className={`bg-[#13182a] border border-white/8 rounded-2xl p-5 ring-1 ${met ? c.ring : "ring-transparent"} transition-all`}
+            >
+              <div className="flex items-start justify-between gap-4 mb-3">
+                <div>
+                  <div className="flex items-center gap-2 mb-0.5">
+                    <span className="text-lg">{def.icon}</span>
+                    <span className="font-semibold text-white">{def.label}</span>
+                    {met && (
+                      <span className={`text-xs px-2 py-0.5 rounded-full border ${c.badge}`}>
+                        ✓ Done
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-gray-500">{def.sub}</p>
+                </div>
+                <div className="text-right shrink-0">
+                  <span className="text-2xl font-bold text-white">{done}</span>
+                  <span className="text-gray-500 text-sm">/{def.weeklyGoal}</span>
+                  <div className="text-xs text-gray-600 mt-0.5">this week</div>
+                </div>
+              </div>
+
+              {/* Progress bar */}
+              <div className="h-1.5 bg-white/5 rounded-full mb-4 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${c.bar}`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-3">
+                {/* Log button */}
+                <button
+                  onClick={() => logActivity(act)}
+                  disabled={logging === act}
+                  className={`px-4 py-2 rounded-xl text-sm font-medium text-white transition-all ${c.btn} disabled:opacity-50`}
+                >
+                  {logging === act ? "Logging…" : `+ Log ${def.icon}`}
+                </button>
+
+                {/* Recent logs — deletable */}
+                {todayEntries.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {todayEntries.map((e) => (
+                      <button
+                        key={e.id}
+                        onClick={() => deleteEntry(e.id)}
+                        title="Remove"
+                        className="text-xs px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-gray-400 hover:text-red-400 hover:border-red-500/30 transition-all"
+                      >
+                        {e.date} ✕
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Past weeks history */}
+      {pastWeeks.length > 0 && (
+        <div>
+          <h3 className="text-sm font-medium text-gray-400 mb-3">Past Weeks</h3>
+          <div className="space-y-2">
+            {pastWeeks.map((wk) => {
+              const wkEntries = byWeek[wk] ?? [];
+              return (
+                <div
+                  key={wk}
+                  className="bg-[#13182a] border border-white/8 rounded-xl px-4 py-3 flex items-center justify-between gap-4"
+                >
+                  <span className="text-xs text-gray-500">{weekLabel(wk)}</span>
+                  <div className="flex gap-3">
+                    {(Object.keys(M_ACTIVITIES) as MActivity[]).map((act) => {
+                      const def = M_ACTIVITIES[act];
+                      const done = wkEntries.filter((e) => e.eventType === act).length;
+                      const met = done >= def.weeklyGoal;
+                      return (
+                        <span
+                          key={act}
+                          title={def.label}
+                          className={`text-xs px-2 py-0.5 rounded-full border ${
+                            met ? colorMap[def.color].badge : "bg-white/5 border-white/10 text-gray-600"
+                          }`}
+                        >
+                          {def.icon} {done}/{def.weeklyGoal}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── Share link helpers ────────────────────────────────────────────────────────
 
 type AppTab = "tracker" | "mtracker" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos";
@@ -4100,8 +4373,11 @@ export default function Home() {
           </div>
         </div>
 
-        {/* ── TRACKER TAB (Tim + Mikenzie) ── */}
-        {(tab === "tracker" || tab === "mtracker") && (
+        {/* ── MIKENZIE'S TRACKER ── */}
+        {tab === "mtracker" && <MikenzieTracker />}
+
+        {/* ── TIM'S TRACKER ── */}
+        {tab === "tracker" && (
           dataLoading ? (
             <div className="text-center py-20 text-gray-500 text-sm">Loading your data…</div>
           ) : (
