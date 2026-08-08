@@ -7,17 +7,19 @@ const router: IRouter = Router();
 router.get("/entries", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
-  const entries = await db.select().from(entriesTable).where(eq(entriesTable.userId, userId));
+  const owner = (req.query.owner as string) || "tim";
+  const entries = await db.select().from(entriesTable).where(and(eq(entriesTable.userId, userId), eq(entriesTable.owner, owner)));
   res.json({ entries });
 });
 
 router.post("/entries", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
-  const { id, date, eventType, label, value, note, ideaId } = req.body;
+  const { id, date, eventType, label, value, note, ideaId, owner } = req.body;
+  const ownerVal = owner || "tim";
   const [entry] = await db
     .insert(entriesTable)
-    .values({ id, userId, date, eventType, label, value, note: note ?? null, ideaId: ideaId ?? null })
+    .values({ id, userId, owner: ownerVal, date, eventType, label, value, note: note ?? null, ideaId: ideaId ?? null })
     .returning();
   if (ideaId) {
     const usedAt = new Date(date + "T12:00:00").getTime();

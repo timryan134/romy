@@ -3,6 +3,7 @@ import { pgTable, text, integer, bigint } from "drizzle-orm/pg-core";
 export const entriesTable = pgTable("entries", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
+  owner: text("owner").notNull().default("tim"),
   date: text("date").notNull(),
   eventType: text("event_type").notNull(),
   label: text("label").notNull(),
@@ -17,6 +18,7 @@ export type InsertEntry = typeof entriesTable.$inferInsert;
 export const categoriesTable = pgTable("categories", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull(),
+  owner: text("owner").notNull().default("tim"),
   name: text("name").notNull(),
   createdAt: bigint("created_at", { mode: "number" }).notNull(),
 });

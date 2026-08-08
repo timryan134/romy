@@ -37,18 +37,18 @@ import {
 // ─── API helpers ─────────────────────────────────────────────────────────────
 
 const api = {
-  async getEntries(): Promise<LogEntry[]> {
-    const res = await fetch("/api/entries", { credentials: "include" });
+  async getEntries(owner = "tim"): Promise<LogEntry[]> {
+    const res = await fetch(`/api/entries?owner=${owner}`, { credentials: "include" });
     if (!res.ok) throw new Error("Failed to load entries");
     const data = await res.json();
     return data.entries;
   },
-  async createEntry(entry: LogEntry): Promise<LogEntry> {
+  async createEntry(entry: LogEntry, owner = "tim"): Promise<LogEntry> {
     const res = await fetch("/api/entries", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
-      body: JSON.stringify(entry),
+      body: JSON.stringify({ ...entry, owner }),
     });
     if (!res.ok) throw new Error("Failed to create entry");
     return res.json();
@@ -3781,8 +3781,8 @@ function PhotosTab({ initialItemId }: { initialItemId?: string }) {
 
 // ─── Share link helpers ────────────────────────────────────────────────────────
 
-type AppTab = "tracker" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos";
-const VALID_TABS: AppTab[] = ["tracker","ideas","stories","videos","experiences","hotthoughts","photos"];
+type AppTab = "tracker" | "mtracker" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos";
+const VALID_TABS: AppTab[] = ["tracker","mtracker","ideas","stories","videos","experiences","hotthoughts","photos"];
 
 function buildShareUrl(tab: AppTab, itemId: string): string {
   const url = new URL(window.location.href);
@@ -3822,6 +3822,9 @@ export default function Home() {
   const [deepLinkItemId] = useState<string | undefined>(getInitialItemId);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  // Derive owner from active tab
+  const trackerOwner = tab === "mtracker" ? "mikenzie" : "tim";
+
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [categories, setCategories] = useState<IdeaCategory[]>([]);
@@ -3838,10 +3841,11 @@ export default function Home() {
 
   const BASE_URL = import.meta.env.BASE_URL;
 
+  // Initial load — Tim's entries + shared data
   useEffect(() => {
     if (!isAuthenticated) return;
     Promise.all([
-      api.getEntries(),
+      api.getEntries("tim"),
       api.getIdeas(),
       api.getCategories(),
       fetch(`${BASE_URL}api/period-logs`, { credentials: "include" }).then((r) => r.ok ? r.json() : { logs: [] }),
@@ -3856,8 +3860,24 @@ export default function Home() {
       .finally(() => setDataLoading(false));
   }, [isAuthenticated, BASE_URL]);
 
+  // Reload entries when switching between Tim's and Mikenzie's tracker
+  const trackerOwnerRef = useRef(trackerOwner);
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    if (tab !== "tracker" && tab !== "mtracker") return;
+    if (trackerOwnerRef.current === trackerOwner) return;
+    trackerOwnerRef.current = trackerOwner;
+    setDataLoading(true);
+    api.getEntries(trackerOwner)
+      .then((loaded) => {
+        setEntries(loaded);
+        setHistory(calculateHistory(loaded));
+      })
+      .finally(() => setDataLoading(false));
+  }, [tab, trackerOwner, isAuthenticated]);
+
   const refreshIdeas = useCallback(async () => {
-    if (tab === "tracker") {
+    if (tab === "tracker" || tab === "mtracker") {
       const [loadedIdeas, loadedCats] = await Promise.all([api.getIdeas(), api.getCategories()]);
       setIdeas(loadedIdeas);
       setCategories(loadedCats);
@@ -3865,7 +3885,7 @@ export default function Home() {
   }, [tab]);
 
   useEffect(() => {
-    if (tab === "tracker" && isAuthenticated) refreshIdeas();
+    if ((tab === "tracker" || tab === "mtracker") && isAuthenticated) refreshIdeas();
   }, [tab, isAuthenticated, refreshIdeas]);
 
   const addEntry = async (type: EventType) => {
@@ -3879,7 +3899,7 @@ export default function Home() {
       note: noteInput.trim() || undefined,
       ideaId: pickedIdea?.id ?? null,
     };
-    const saved = await api.createEntry(entry);
+    const saved = await api.createEntry(entry, trackerOwner);
     const next = [...entries, saved];
     setEntries(next);
     setHistory(calculateHistory(next));
@@ -4012,7 +4032,7 @@ export default function Home() {
 
         {/* Nav */}
         <div className="flex items-center gap-2 mb-8">
-          {/* Tracker tab */}
+          {/* Tracker buttons */}
           <div className="flex gap-1 bg-white/5 border border-white/8 rounded-2xl p-1">
             <button
               onClick={() => setTab("tracker")}
@@ -4022,6 +4042,14 @@ export default function Home() {
             >
               📊 Tim's Tracker
             </button>
+            <button
+              onClick={() => setTab("mtracker")}
+              className={`px-5 py-2 rounded-xl text-sm font-medium transition-all ${
+                tab === "mtracker" ? "bg-pink-600 text-white shadow-sm" : "text-gray-400 hover:text-white"
+              }`}
+            >
+              📊 Mikenzie's Tracker
+            </button>
           </div>
 
           {/* More dropdown */}
@@ -4029,7 +4057,7 @@ export default function Home() {
             <button
               onClick={() => setMenuOpen((o) => !o)}
               className={`flex items-center gap-1.5 px-5 py-2 rounded-xl text-sm font-medium transition-all border ${
-                tab !== "tracker"
+                tab !== "tracker" && tab !== "mtracker"
                   ? "bg-purple-600 text-white border-purple-500 shadow-sm"
                   : "bg-white/5 border-white/8 text-gray-400 hover:text-white"
               }`}
@@ -4072,8 +4100,8 @@ export default function Home() {
           </div>
         </div>
 
-        {/* ── TRACKER TAB ── */}
-        {tab === "tracker" && (
+        {/* ── TRACKER TAB (Tim + Mikenzie) ── */}
+        {(tab === "tracker" || tab === "mtracker") && (
           dataLoading ? (
             <div className="text-center py-20 text-gray-500 text-sm">Loading your data…</div>
           ) : (

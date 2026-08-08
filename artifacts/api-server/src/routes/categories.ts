@@ -7,15 +7,17 @@ const router: IRouter = Router();
 router.get("/categories", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
-  const categories = await db.select().from(categoriesTable).where(eq(categoriesTable.userId, userId));
+  const owner = (req.query.owner as string) || "tim";
+  const categories = await db.select().from(categoriesTable).where(and(eq(categoriesTable.userId, userId), eq(categoriesTable.owner, owner)));
   res.json({ categories });
 });
 
 router.post("/categories", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
-  const { id, name, createdAt } = req.body;
-  const [category] = await db.insert(categoriesTable).values({ id, userId, name, createdAt }).returning();
+  const { id, name, createdAt, owner } = req.body;
+  const ownerVal = owner || "tim";
+  const [category] = await db.insert(categoriesTable).values({ id, userId, owner: ownerVal, name, createdAt }).returning();
   res.status(201).json(category);
 });
 
@@ -37,7 +39,6 @@ router.delete("/categories/:id", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id } = req.params;
-  // Uncategorize all ideas in this category
   await db
     .update(ideasTable)
     .set({ categoryId: null })
