@@ -3835,6 +3835,12 @@ function MikenzieTracker() {
   const [loading, setLoading] = useState(true);
   const [logging, setLogging] = useState<MActivity | null>(null);
 
+  // Edit state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDate, setEditDate] = useState("");
+  const [editType, setEditType] = useState<MActivity>("alone_time");
+  const [editSaving, setEditSaving] = useState(false);
+
   const load = useCallback(async () => {
     const res = await fetch(`${BASE}api/entries?owner=mikenzie`, { credentials: "include" });
     if (res.ok) {
@@ -3887,6 +3893,42 @@ function MikenzieTracker() {
   async function deleteEntry(id: string) {
     await fetch(`${BASE}api/entries/${id}`, { method: "DELETE", credentials: "include" });
     setEntries((prev) => prev.filter((e) => e.id !== id));
+    if (editingId === id) setEditingId(null);
+  }
+
+  function startEdit(e: MEntry) {
+    setEditingId(e.id);
+    setEditDate(e.date);
+    setEditType(e.eventType as MActivity);
+  }
+
+  function cancelEdit() { setEditingId(null); }
+
+  async function saveEdit() {
+    if (!editingId) return;
+    setEditSaving(true);
+    const entry = entries.find((e) => e.id === editingId);
+    if (!entry) { setEditSaving(false); return; }
+    const def = M_ACTIVITIES[editType];
+    const body = {
+      ...entry,
+      date: editDate,
+      eventType: editType,
+      label: def.label,
+      owner: "mikenzie",
+    };
+    const res = await fetch(`${BASE}api/entries/${editingId}`, {
+      method: "PUT", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res.ok) {
+      setEntries((prev) => prev.map((e) =>
+        e.id === editingId ? { ...e, date: editDate, eventType: editType } : e
+      ));
+      setEditingId(null);
+    }
+    setEditSaving(false);
   }
 
   // Past weeks (most recent first, excluding current)
@@ -4062,18 +4104,80 @@ function MikenzieTracker() {
                   {logging === act ? "Logging…" : `+ Log ${def.icon}`}
                 </button>
 
-                {/* Recent logs — deletable */}
+                {/* This week's logs — editable */}
                 {todayEntries.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-1.5 items-start">
                     {todayEntries.map((e) => (
-                      <button
-                        key={e.id}
-                        onClick={() => deleteEntry(e.id)}
-                        title="Remove"
-                        className="text-xs px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-gray-400 hover:text-red-400 hover:border-red-500/30 transition-all"
-                      >
-                        {e.date} ✕
-                      </button>
+                      editingId === e.id ? (
+                        /* ── Inline edit form ── */
+                        <div key={e.id} className="w-full mt-2 border-t border-white/8 pt-3 space-y-3">
+                          <div>
+                            <p className="text-xs text-gray-500 mb-1.5">Date</p>
+                            <input
+                              type="date"
+                              value={editDate}
+                              onChange={(ev) => setEditDate(ev.target.value)}
+                              className="bg-black/30 border border-white/10 rounded-xl px-3 py-1.5 text-sm text-white focus:outline-none focus:border-pink-500/40"
+                            />
+                          </div>
+                          <div>
+                            <p className="text-xs text-gray-500 mb-1.5">Activity</p>
+                            <div className="flex gap-2 flex-wrap">
+                              {(Object.keys(M_ACTIVITIES) as MActivity[]).map((a) => {
+                                const d = M_ACTIVITIES[a];
+                                const cc = colorMap[d.color];
+                                return (
+                                  <button
+                                    key={a}
+                                    onClick={() => setEditType(a)}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                                      editType === a ? cc.badge : "bg-white/5 border-white/10 text-gray-500 hover:text-white"
+                                    }`}
+                                  >
+                                    {d.icon} {d.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                          <div className="flex gap-2">
+                            <button
+                              onClick={saveEdit}
+                              disabled={editSaving}
+                              className="px-4 py-1.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white text-xs font-medium transition-all disabled:opacity-40"
+                            >
+                              {editSaving ? "Saving…" : "Save"}
+                            </button>
+                            <button
+                              onClick={cancelEdit}
+                              className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-400 text-xs transition-all"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              onClick={() => deleteEntry(e.id)}
+                              className="ml-auto px-3 py-1.5 rounded-xl text-xs text-red-400 hover:bg-red-500/10 border border-red-500/20 transition-all"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        /* ── Read chip ── */
+                        <div key={e.id} className="group flex items-center gap-1 text-xs px-2 py-1 rounded-lg bg-white/5 border border-white/10 text-gray-400">
+                          <span>{e.date}</span>
+                          <button
+                            onClick={() => startEdit(e)}
+                            className="opacity-0 group-hover:opacity-100 hover:text-amber-400 transition-all px-0.5"
+                            title="Edit"
+                          >✎</button>
+                          <button
+                            onClick={() => deleteEntry(e.id)}
+                            className="opacity-0 group-hover:opacity-100 hover:text-red-400 transition-all px-0.5"
+                            title="Remove"
+                          >✕</button>
+                        </div>
+                      )
                     ))}
                   </div>
                 )}
