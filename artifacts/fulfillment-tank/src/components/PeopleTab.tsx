@@ -114,7 +114,7 @@ export type { ContactTab };
 type Todo = { id: number; contactId: number; title: string; done: boolean; priority: string; dueDate?: string; createdAt: string };
 type Project = { id: number; contactId: number; name: string; description?: string; status: string; dueDate?: string; createdAt: string; updatedAt: string };
 type Goal = { id: number; contactId: number; title: string; description?: string; targetDate?: string; status: string; createdAt: string; updatedAt: string };
-type ScheduleItem = { id: number; contactId: number; title: string; dayOfWeek: number; startTime?: string; endTime?: string; color: string; recurring: boolean; weekOf?: string; notes?: string; done: boolean; createdAt: string };
+type ScheduleItem = { id: number; contactId: number; title: string; dayOfWeek: number; startTime?: string; endTime?: string; color: string; recurring: boolean; weekOf?: string; notes?: string; done: boolean; priority?: string | null; createdAt: string };
 type Message = { id: number; recipient: string; content: string; sentAt: string; direction?: string };
 type Reminder = { id: number; owner: string; description: string; frequency?: string; intervalMinutes?: number; dayOfWeek?: number; dayOfMonth?: number; daysBefore: number; active: boolean; reminderTime?: string; isOneTime?: boolean; dueAt?: string; deliveryChannel?: string };
 
@@ -423,7 +423,6 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const [form, setForm] = useState({ title: "", startTime: "", endTime: "" });
   const [saving, setSaving] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
-  const reorderTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const togglingIds = useRef<Set<number>>(new Set());
   // Drag state
   const dragId = useRef<number | null>(null);
@@ -466,37 +465,46 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
     setItems(i => i.filter(x => x.id !== id));
   }
 
+  const PRIORITY_CYCLE: (string | null)[] = [null, "low", "medium", "high"];
+  const PRIORITY_META: Record<string, { label: string; color: string; bg: string }> = {
+    low:    { label: "Low",    color: "#3b82f6", bg: "rgba(59,130,246,0.15)" },
+    medium: { label: "Medium", color: "#f59e0b", bg: "rgba(245,158,11,0.15)" },
+    high:   { label: "High",   color: "#ef4444", bg: "rgba(239,68,68,0.15)"  },
+  };
+
+  async function cyclePriority(item: ScheduleItem) {
+    const cur = PRIORITY_CYCLE.indexOf(item.priority ?? null);
+    const next = PRIORITY_CYCLE[(cur + 1) % PRIORITY_CYCLE.length];
+    setItems(prev => prev.map(x => x.id === item.id ? { ...x, priority: next } : x));
+    await fetch(`${BASE}api/contacts/${contactId}/schedule/${item.id}`, {
+      method: "PATCH", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ priority: next }),
+    });
+  }
+
   async function toggleDone(item: ScheduleItem) {
-    // Only block if this exact item is mid-flight to the server
+    // Block only if this exact item is already mid-flight to the server
     if (togglingIds.current.has(item.id)) return;
     togglingIds.current.add(item.id);
 
-    // Read the real current done value from state, not the stale prop
+    // Toggle in-place — no positional reorder while the user is interacting.
+    // Items are sorted correctly on load; they'll be in the right order next visit.
     let newDone = !item.done;
     setItems(prev => {
       const current = prev.find(x => x.id === item.id);
       if (!current) return prev;
       newDone = !current.done;
-      return prev.map(x => x.id === item.id ? { ...x, done: newDone } : x);
-    });
-
-    // Debounce the reorder: reset timer on every click so it only fires
-    // once the user has stopped clicking (600 ms of silence).
-    if (reorderTimer.current) clearTimeout(reorderTimer.current);
-    reorderTimer.current = setTimeout(() => {
-      setItems(prev => {
-        const days = [1, 2, 3, 4, 5, 6, 7];
-        const result: ScheduleItem[] = [];
-        let celebrate = false;
-        for (const day of days) {
-          const di = prev.filter(x => x.dayOfWeek === day);
-          if (di.length > 0 && di.every(x => x.done)) celebrate = true;
-          result.push(...di.filter(x => !x.done), ...di.filter(x => x.done));
+      const updated = prev.map(x => x.id === item.id ? { ...x, done: newDone } : x);
+      // Fire celebration if this day just became fully done
+      if (newDone) {
+        const dayItems = updated.filter(x => x.dayOfWeek === current.dayOfWeek);
+        if (dayItems.length > 0 && dayItems.every(x => x.done)) {
+          setTimeout(() => { playCelebrationSound(); setCelebrating(true); }, 0);
         }
-        if (celebrate) { playCelebrationSound(); setCelebrating(true); }
-        return result;
-      });
-    }, 600);
+      }
+      return updated;
+    });
 
     try {
       await fetch(`${BASE}api/contacts/${contactId}/schedule/${item.id}`, {
@@ -627,8 +635,24 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
                   onDragStart={() => onDragStart(item.id)}
                   onDragOver={e => onDragOver(e, item.id)}
                   onDragEnd={cleanup}
-                  style={{ borderLeft: "2px solid #7c3aed" }}
-                  className="flex items-center gap-3 bg-white/4 hover:bg-white/6 rounded-r-lg pl-3 pr-3 py-2 group transition-colors cursor-grab active:cursor-grabbing">
+                  style={{ borderLeft: `2px solid ${item.priority ? PRIORITY_META[item.priority].color : "#7c3aed"}` }}
+                  className="flex items-center gap-2 bg-white/4 hover:bg-white/6 rounded-r-lg pl-2 pr-3 py-2 group transition-colors cursor-grab active:cursor-grabbing">
+                  {/* Drag handle — visible on hover */}
+                  <svg viewBox="0 0 8 14" className="w-2.5 h-3.5 shrink-0 text-gray-700 opacity-0 group-hover:opacity-100 transition-opacity" fill="currentColor">
+                    <circle cx="2" cy="2" r="1.1"/><circle cx="6" cy="2" r="1.1"/>
+                    <circle cx="2" cy="7" r="1.1"/><circle cx="6" cy="7" r="1.1"/>
+                    <circle cx="2" cy="12" r="1.1"/><circle cx="6" cy="12" r="1.1"/>
+                  </svg>
+                  {/* Priority flag — click to cycle */}
+                  <button
+                    onClick={() => cyclePriority(item)}
+                    title={item.priority ? `Priority: ${PRIORITY_META[item.priority].label} — click to change` : "Set priority"}
+                    className="shrink-0 w-4 h-4 flex items-center justify-center rounded-sm transition-all hover:scale-110"
+                    style={item.priority ? { color: PRIORITY_META[item.priority].color } : { color: "rgba(255,255,255,0.15)" }}>
+                    <svg viewBox="0 0 16 16" fill="currentColor" className="w-3 h-3">
+                      <path d="M2 2h10l-3 4 3 4H2V2z"/>
+                    </svg>
+                  </button>
                   <div className="flex-1 min-w-0">
                     <p className={`text-sm truncate transition-colors ${item.done ? "line-through text-gray-500" : "text-gray-200"}`}>
                       {item.title}

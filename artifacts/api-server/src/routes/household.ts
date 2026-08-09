@@ -288,13 +288,14 @@ router.post("/contacts/:id/schedule", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
   const contactId = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
-  const { title, dayOfWeek, startTime, endTime, color, recurring, weekOf, notes } = req.body ?? {};
+  const { title, dayOfWeek, startTime, endTime, color, recurring, weekOf, notes, priority } = req.body ?? {};
   if (!title?.trim()) { res.status(400).json({ error: "title required" }); return; }
   if (dayOfWeek == null) { res.status(400).json({ error: "dayOfWeek required" }); return; }
   const [item] = await db.insert(contactScheduleItemsTable)
     .values({
       contactId, title: title.trim(), dayOfWeek, startTime, endTime,
       color: color ?? "#7c3aed", recurring: recurring ?? true, weekOf, notes,
+      priority: priority ?? null,
     })
     .returning();
   res.json({ item });
@@ -305,7 +306,7 @@ router.patch("/contacts/:contactId/schedule/:id", async (req: Request, res: Resp
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
-  const { title, dayOfWeek, startTime, endTime, color, recurring, weekOf, notes, done } = req.body ?? {};
+  const { title, dayOfWeek, startTime, endTime, color, recurring, weekOf, notes, done, priority } = req.body ?? {};
   const [item] = await db.update(contactScheduleItemsTable)
     .set({
       ...(title !== undefined ? { title } : {}),
@@ -317,6 +318,7 @@ router.patch("/contacts/:contactId/schedule/:id", async (req: Request, res: Resp
       ...(weekOf !== undefined ? { weekOf } : {}),
       ...(notes !== undefined ? { notes } : {}),
       ...(done !== undefined ? { done } : {}),
+      ...(priority !== undefined ? { priority } : {}),
     })
     .where(and(eq(contactScheduleItemsTable.id, id), eq(contactScheduleItemsTable.contactId, contactId)))
     .returning();

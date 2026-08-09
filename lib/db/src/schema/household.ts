@@ -97,6 +97,7 @@ export const contactScheduleItemsTable = pgTable("contact_schedule_items", {
   weekOf: varchar("week_of", { length: 20 }), // ISO date of Mon for one-off items
   notes: text("notes"),
   done: boolean("done").notNull().default(false),
+  priority: varchar("priority", { length: 10 }), // null | "low" | "medium" | "high"
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
