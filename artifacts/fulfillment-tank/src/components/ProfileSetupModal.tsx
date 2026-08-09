@@ -1,13 +1,15 @@
 import { useState } from "react";
+import { BirthdayInput } from "./BirthdayInput";
 
 interface Props {
   email: string;
   onComplete: () => void;
+  onCancel: () => void;
 }
 
 type Step = "info" | "phone" | "phone-verify" | "details";
 
-export function ProfileSetupModal({ email, onComplete }: Props) {
+export function ProfileSetupModal({ email, onComplete, onCancel }: Props) {
   const [step, setStep] = useState<Step>("info");
 
   // Step 1: basic info
@@ -119,7 +121,8 @@ export function ProfileSetupModal({ email, onComplete }: Props) {
 
         <div className="p-8">
           {/* Header */}
-          <div className="mb-6">
+          <div className="flex items-start justify-between mb-6">
+          <div>
             <h2 className="text-white text-xl font-semibold">
               {step === "info" && "Welcome to Romy 👋"}
               {(step === "phone" || step === "phone-verify") && "Verify your phone"}
@@ -131,6 +134,15 @@ export function ProfileSetupModal({ email, onComplete }: Props) {
               {step === "phone-verify" && `Code sent to ${phone}. Check your messages.`}
               {step === "details" && "Optional info — you can update this later in your profile."}
             </p>
+          </div>
+            <button
+              type="button"
+              onClick={onCancel}
+              className="text-gray-600 hover:text-gray-300 transition-colors text-sm ml-4 mt-0.5 shrink-0"
+              title="Cancel and go back"
+            >
+              ✕
+            </button>
           </div>
 
           {/* ── Step 1: Name ── */}
@@ -271,34 +283,27 @@ export function ProfileSetupModal({ email, onComplete }: Props) {
                   className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
                 />
               </div>
-              <div className="flex gap-3">
-                <div className="flex-1">
-                  <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Birthday</label>
-                  <input
-                    type="date"
-                    value={birthday}
-                    onChange={e => setBirthday(e.target.value)}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-purple-500 transition-colors [color-scheme:dark]"
-                  />
-                </div>
-                <div className="flex-1">
-                  <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Sex</label>
-                  <div className="flex gap-2 mt-1">
-                    {(["male", "female"] as const).map(s => (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => setSex(s)}
-                        className={`flex-1 py-2 rounded-xl text-sm font-medium border transition-colors ${
-                          sex === s
-                            ? "bg-purple-600 border-purple-500 text-white"
-                            : "bg-white/5 border-white/10 text-gray-400 hover:border-purple-500/50"
-                        }`}
-                      >
-                        {s.charAt(0).toUpperCase() + s.slice(1)}
-                      </button>
-                    ))}
-                  </div>
+              <div>
+                <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Birthday</label>
+                <BirthdayInput value={birthday} onChange={setBirthday} />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Sex</label>
+                <div className="flex gap-2">
+                  {(["male", "female"] as const).map(s => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setSex(s)}
+                      className={`flex-1 py-2 rounded-xl text-sm font-medium border transition-colors ${
+                        sex === s
+                          ? "bg-purple-600 border-purple-500 text-white"
+                          : "bg-white/5 border-white/10 text-gray-400 hover:border-purple-500/50"
+                      }`}
+                    >
+                      {s.charAt(0).toUpperCase() + s.slice(1)}
+                    </button>
+                  ))}
                 </div>
               </div>
               {error && <p className="text-red-400 text-xs">{error}</p>}

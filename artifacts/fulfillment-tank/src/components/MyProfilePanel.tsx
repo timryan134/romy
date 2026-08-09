@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { BirthdayInput } from "./BirthdayInput";
 
 interface Profile {
   firstName: string;
@@ -226,33 +227,29 @@ export function MyProfilePanel({ onClose }: Props) {
           {field("Home address", input(profile.address, v => setProfile(p => p ? { ...p, address: v } : p), { placeholder: "123 Main St, Springfield, IL" }))}
 
           {/* Birthday + Sex */}
-          <div className="flex gap-3">
-            <div className="flex-1">
-              {field("Birthday", (
-                <input type="date" value={profile.birthday}
-                  onChange={e => setProfile(p => p ? { ...p, birthday: e.target.value } : p)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-purple-500 transition-colors [color-scheme:dark]" />
+          {field("Birthday", (
+            <BirthdayInput
+              value={profile.birthday}
+              onChange={v => setProfile(p => p ? { ...p, birthday: v } : p)}
+            />
+          ))}
+
+          {field("Sex", (
+            <div className="flex gap-2 mt-1">
+              {(["male", "female"] as const).map(s => (
+                <button key={s} type="button"
+                  onClick={() => setProfile(p => p ? { ...p, sex: s } : p)}
+                  className={`flex-1 py-2.5 rounded-xl text-sm font-medium border transition-colors ${
+                    profile.sex === s
+                      ? "bg-purple-600 border-purple-500 text-white"
+                      : "bg-white/5 border-white/10 text-gray-400 hover:border-purple-500/50"
+                  }`}
+                >
+                  {s.charAt(0).toUpperCase() + s.slice(1)}
+                </button>
               ))}
             </div>
-            <div className="flex-1">
-              {field("Sex", (
-                <div className="flex gap-2 mt-1">
-                  {(["male", "female"] as const).map(s => (
-                    <button key={s} type="button"
-                      onClick={() => setProfile(p => p ? { ...p, sex: s } : p)}
-                      className={`flex-1 py-2.5 rounded-xl text-sm font-medium border transition-colors ${
-                        profile.sex === s
-                          ? "bg-purple-600 border-purple-500 text-white"
-                          : "bg-white/5 border-white/10 text-gray-400 hover:border-purple-500/50"
-                      }`}
-                    >
-                      {s.charAt(0).toUpperCase() + s.slice(1)}
-                    </button>
-                  ))}
-                </div>
-              ))}
-            </div>
-          </div>
+          ))}
 
           {error && <p className="text-red-400 text-sm">{error}</p>}
 

@@ -5005,6 +5005,7 @@ export default function Home() {
       <ProfileSetupModal
         email={loginEmail}
         onComplete={async () => { await refreshProfile(); }}
+        onCancel={async () => { await logout(); }}
       />
     );
   }
