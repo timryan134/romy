@@ -4871,7 +4871,7 @@ export default function Home() {
 
   // ── My own sections nav ──────────────────────────────────────────────────────
   // "me" = viewing my own ContactProfile sub-tab; "fulfillment" = FulfillmentTab; null = other (settings etc)
-  const [sideSection, setSideSection] = useState<"me" | "fulfillment" | null>("me");
+  const [sideSection, setSideSection] = useState<"me" | "fulfillment" | "manage" | null>("me");
   const [meTab, setMeTab] = useState<ContactTab>("overview");
   const [selectedMember, setSelectedMember] = useState<Contact | null>(null);
   const [sidebarContacts, setSidebarContacts] = useState<Contact[]>([]);
@@ -5114,7 +5114,7 @@ export default function Home() {
                 );
               })}
               <button
-                onClick={() => { setSelectedMember(null); setTab("people"); setMeTab("overview"); }}
+                onClick={() => { setSelectedMember(null); setTab("people"); setSideSection("manage"); }}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-gray-600 hover:text-gray-400 hover:bg-white/5 transition-all text-left border border-transparent"
               >
                 <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
@@ -5550,7 +5550,7 @@ export default function Home() {
         {tab === "experiences" && <ExperiencesTab />}
         {tab === "hotthoughts" && <HotThoughtsTab />}
         {tab === "photos" && <PhotosTab initialItemId={deepLinkItemId} />}
-        {tab === "people" && (() => {
+        {tab === "people" && sideSection !== "fulfillment" && (() => {
           const BASE = import.meta.env.BASE_URL;
           // Viewing a specific household member
           if (selectedMember) {
@@ -5576,12 +5576,12 @@ export default function Home() {
               </div>
             );
           }
-          // Manage all members view (no specific meTab selected — shows full PeopleTab)
-          if (!meTab || meTab === "overview" && selfContact === null) {
+          // Manage all members view
+          if (sideSection === "manage" || (!sideSection && !selectedMember)) {
             return <PeopleTab />;
           }
           // My own sections — show self contact if found, otherwise show manage view
-          if (selfContact) {
+          if (sideSection === "me" && selfContact) {
             return (
               <div className="max-w-5xl mx-auto">
                 <ContactProfile
