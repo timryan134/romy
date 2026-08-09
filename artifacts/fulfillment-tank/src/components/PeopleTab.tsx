@@ -371,40 +371,29 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const inp = "bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors";
 
   return (
-    <div className="divide-y divide-white/6">
+    <div className="space-y-0">
       {[1,2,3,4,5,6,7].map(day => (
-        <div key={day} className="py-3">
-          {/* Day header row */}
-          <div className="flex items-center gap-3">
-            <p className="text-xs font-semibold text-gray-400 w-10 shrink-0">{DOW_LABELS[day]}</p>
+        <div key={day}>
+          {/* Day label row */}
+          <div className="flex items-center justify-between py-2">
+            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{DOW_LABELS[day]}</p>
             {addingDay !== day && (
               <button onClick={() => openForm(day)}
-                className="w-5 h-5 flex items-center justify-center rounded-full text-gray-600 hover:text-violet-400 hover:bg-violet-500/10 transition-all text-sm ml-auto">
+                className="w-6 h-6 flex items-center justify-center rounded-full text-gray-600 hover:text-violet-400 hover:bg-violet-500/10 transition-all text-lg leading-none">
                 +
               </button>
             )}
           </div>
 
-          {/* Nested items */}
-          <div className="ml-10 mt-1.5 space-y-1">
+          {/* Items — no indentation, directly under the day label */}
+          <div className="space-y-1 mb-1">
             {(byDay[day] ?? []).map(item => (
               <div key={item.id}
-                className="flex items-center gap-2.5 group rounded-lg px-2 py-1.5 hover:bg-white/3 transition-colors">
-                {/* Checkbox */}
-                <button onClick={() => toggleDone(item)}
-                  className={`w-4 h-4 rounded border shrink-0 flex items-center justify-center transition-all ${
-                    item.done
-                      ? "bg-violet-600 border-violet-600"
-                      : "border-white/20 hover:border-violet-400"
-                  }`}>
-                  {item.done && (
-                    <svg className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                    </svg>
-                  )}
-                </button>
+                style={{ borderLeft: `2px solid #7c3aed` }}
+                className="flex items-center gap-3 bg-white/4 hover:bg-white/6 rounded-r-lg pl-3 pr-3 py-2 group transition-colors">
+                {/* Title + time */}
                 <div className="flex-1 min-w-0">
-                  <p className={`text-sm truncate transition-colors ${item.done ? "line-through text-gray-600" : "text-gray-200"}`}>
+                  <p className={`text-sm truncate transition-colors ${item.done ? "line-through text-gray-500" : "text-gray-200"}`}>
                     {item.title}
                   </p>
                   {(item.startTime || item.endTime) && (
@@ -413,13 +402,28 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
                     </p>
                   )}
                 </div>
+                {/* Delete (hover) */}
                 <button onClick={() => del(item.id)}
                   className="text-gray-700 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all text-xs shrink-0">✕</button>
+                {/* Complete toggle — far right */}
+                <button onClick={() => toggleDone(item)}
+                  title={item.done ? "Mark incomplete" : "Mark complete"}
+                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
+                    item.done
+                      ? "bg-violet-600 border-violet-600"
+                      : "border-white/25 hover:border-violet-400"
+                  }`}>
+                  {item.done && (
+                    <svg className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                    </svg>
+                  )}
+                </button>
               </div>
             ))}
 
             {addingDay === day && (
-              <form onSubmit={save} className="flex flex-wrap gap-2 items-center pt-1 pl-1">
+              <form onSubmit={save} className="flex flex-wrap gap-2 items-center py-1">
                 <input autoFocus value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
                   placeholder="Event name" className={`${inp} flex-1 min-w-32`} />
                 <input type="time" value={form.startTime} onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))}
