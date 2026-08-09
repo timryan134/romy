@@ -887,10 +887,11 @@ function RemindersSubTab({ contactId, contact, BASE }: { contactId: number; cont
 }
 
 // ── Contact Profile ────────────────────────────────────────────────────────────
-export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab, onTabChange }: {
+export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab, onTabChange, hideTabs }: {
   contact: Contact; BASE: string;
   onUpdated: (c: Contact) => void; onDeleted: () => void;
   activeTab?: ContactTab; onTabChange?: (t: ContactTab) => void;
+  hideTabs?: boolean;
 }) {
   const [subTabInternal, setSubTabInternal] = useState<ContactTab>(activeTab ?? "overview");
   const subTab = activeTab ?? subTabInternal;
@@ -908,17 +909,19 @@ export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab,
 
   return (
     <div>
-      {/* Sub-tab nav */}
-      <div className="flex items-center gap-1 mb-6 flex-wrap">
-        {SUB_TABS.map(t => (
-          <button key={t.id} onClick={() => setSubTab(t.id)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${
-              subTab === t.id ? "bg-violet-600/30 text-violet-300 border border-violet-500/20" : "text-gray-500 hover:text-gray-200 hover:bg-white/5"
-            }`}>
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {/* Sub-tab nav — hidden for self contact (sidebar drives navigation instead) */}
+      {!hideTabs && (
+        <div className="flex items-center gap-1 mb-6 flex-wrap">
+          {SUB_TABS.map(t => (
+            <button key={t.id} onClick={() => setSubTab(t.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${
+                subTab === t.id ? "bg-violet-600/30 text-violet-300 border border-violet-500/20" : "text-gray-500 hover:text-gray-200 hover:bg-white/5"
+              }`}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Sub-tab content */}
       <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">

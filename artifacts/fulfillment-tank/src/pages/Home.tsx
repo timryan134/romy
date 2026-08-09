@@ -5573,6 +5573,7 @@ export default function Home() {
                   BASE={BASE}
                   activeTab={meTab}
                   onTabChange={setMeTab}
+                  hideTabs
                   onUpdated={c => setSidebarContacts(prev => prev.map(x => x.id === c.id ? c : x))}
                   onDeleted={() => setSidebarContacts(prev => prev.filter(x => x.id !== selfContact.id))}
                 />
