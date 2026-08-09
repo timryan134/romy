@@ -379,7 +379,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
             <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{DOW_LABELS[day]}</p>
             {addingDay !== day && (
               <button onClick={() => openForm(day)}
-                className="w-6 h-6 flex items-center justify-center rounded-full text-gray-600 hover:text-violet-400 hover:bg-violet-500/10 transition-all text-lg leading-none">
+                className="w-5 h-5 mr-3 flex items-center justify-center rounded-full text-gray-600 hover:text-violet-400 hover:bg-violet-500/10 transition-all text-base leading-none">
                 +
               </button>
             )}
