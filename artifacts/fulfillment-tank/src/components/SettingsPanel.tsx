@@ -12,14 +12,7 @@ const MODEL_OPTIONS = [
 const DEFAULT_MODEL = "gpt-5.6-terra";
 
 const ROMY_FIELDS = [
-  { key: "tim_name", label: "Tim's name", placeholder: "Tim" },
-  { key: "mikenzie_name", label: "Mikenzie's name", placeholder: "Mikenzie" },
-  { key: "tim_phone", label: "Tim's phone", placeholder: "+1..." },
-  { key: "mikenzie_phone", label: "Mikenzie's phone", placeholder: "+1..." },
-  { key: "relationship_start", label: "Relationship start date", placeholder: "e.g. 2019-06-15" },
   { key: "household_context", label: "Household context", placeholder: "Kids, location, lifestyle notes…", multiline: true },
-  { key: "tim_context", label: "Tim context", placeholder: "Tim's work, interests, current focus…", multiline: true },
-  { key: "mikenzie_context", label: "Mikenzie context", placeholder: "Mikenzie's work, interests, current focus…", multiline: true },
   { key: "special_instructions", label: "Special instructions for Romy", placeholder: "Tone, topics to avoid, what she should know…", multiline: true },
 ];
 
