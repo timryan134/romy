@@ -11,10 +11,6 @@ const MODEL_OPTIONS = [
 ];
 const DEFAULT_MODEL = "gpt-5.6-terra";
 
-const ROMY_FIELDS = [
-  { key: "household_context", label: "Household context", placeholder: "Kids, location, lifestyle notes…", multiline: true },
-  { key: "special_instructions", label: "Special instructions for Romy", placeholder: "Tone, topics to avoid, what she should know…", multiline: true },
-];
 
 const LEGACY_ITEMS: { id: AppTab; label: string; icon: string; desc: string }[] = [
   { id: "tracker", label: "Tim's Tracker", icon: "📊", desc: "Fulfillment & intimacy tracker" },
@@ -61,64 +57,29 @@ export function SettingsPanel({ setTab, onLogout }: { setTab: (t: AppTab) => voi
   return (
     <div className="max-w-2xl mx-auto space-y-6">
 
-      {/* Romy Settings */}
-      <div className="bg-[#13182a] border border-white/8 rounded-2xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-white/8">
-          <p className="text-sm font-semibold text-white">Romy Settings</p>
-          <p className="text-xs text-gray-500 mt-0.5">Context injected into every Romy conversation</p>
+      {/* AI Model */}
+      <div className="bg-[#13182a] border border-white/8 rounded-2xl px-6 py-4 flex items-center justify-between gap-4">
+        <div className="shrink-0">
+          <p className="text-sm font-semibold text-white">AI Model</p>
+          <p className="text-xs text-gray-500 mt-0.5">Used for all Romy AI calls</p>
         </div>
-        <div className="p-6 space-y-4">
-          {loading ? (
-            <p className="text-sm text-gray-600 text-center py-4">Loading…</p>
-          ) : (
-            <>
-              {ROMY_FIELDS.map(f => (
-                <div key={f.key}>
-                  <label className="block text-xs text-gray-500 mb-1.5">{f.label}</label>
-                  {f.multiline ? (
-                    <textarea
-                      rows={3}
-                      value={settings[f.key] ?? ""}
-                      onChange={e => setSettings(prev => ({ ...prev, [f.key]: e.target.value }))}
-                      placeholder={f.placeholder}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 resize-none transition-colors"
-                    />
-                  ) : (
-                    <input
-                      value={settings[f.key] ?? ""}
-                      onChange={e => setSettings(prev => ({ ...prev, [f.key]: e.target.value }))}
-                      placeholder={f.placeholder}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors"
-                    />
-                  )}
-                </div>
-              ))}
-              {/* Model selector */}
-              <div>
-                <label className="block text-xs text-gray-500 mb-1.5">ChatGPT model</label>
-                <select
-                  value={settings.romy_model ?? DEFAULT_MODEL}
-                  onChange={e => setSettings(prev => ({ ...prev, romy_model: e.target.value }))}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors"
-                >
-                  {MODEL_OPTIONS.map(o => (
-                    <option key={o.value} value={o.value} className="bg-[#13182a]">{o.label}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex items-center gap-3 pt-1">
-                <button
-                  onClick={save}
-                  disabled={saving}
-                  className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40"
-                >
-                  {saving ? "Saving…" : "Save Settings"}
-                </button>
-                {saved && <span className="text-xs text-green-400">✓ Saved</span>}
-              </div>
-            </>
-          )}
+        <div className="flex items-center gap-3 flex-1 justify-end">
+          <select
+            value={settings.romy_model ?? DEFAULT_MODEL}
+            onChange={e => setSettings(prev => ({ ...prev, romy_model: e.target.value }))}
+            className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors"
+          >
+            {MODEL_OPTIONS.map(o => (
+              <option key={o.value} value={o.value} className="bg-[#13182a]">{o.label}</option>
+            ))}
+          </select>
+          <button
+            onClick={save}
+            disabled={saving || loading}
+            className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40 shrink-0"
+          >
+            {saving ? "Saving…" : saved ? "✓ Saved" : "Save"}
+          </button>
         </div>
       </div>
 
