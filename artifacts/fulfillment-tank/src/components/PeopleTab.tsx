@@ -316,26 +316,36 @@ function TodosTab({ contactId, BASE }: { contactId: number; BASE: string }) {
 function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const [items, setItems] = useState<ScheduleItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({ title: "", dayOfWeek: 1, startTime: "", endTime: "", color: "#7c3aed" });
-  const [adding, setAdding] = useState(false);
+  // Which day has the inline add form open (1–7, or null)
+  const [addingDay, setAddingDay] = useState<number | null>(null);
+  const [form, setForm] = useState({ title: "", startTime: "", endTime: "" });
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     fetch(`${BASE}api/contacts/${contactId}/schedule`, { credentials: "include" })
       .then(r => r.json()).then(d => setItems(d.items ?? [])).finally(() => setLoading(false));
   }, [contactId, BASE]);
 
-  async function add(e: React.FormEvent) {
+  function openForm(day: number) {
+    setAddingDay(day);
+    setForm({ title: "", startTime: "", endTime: "" });
+  }
+
+  async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.title.trim()) return;
-    setAdding(true);
+    if (!form.title.trim() || addingDay === null) return;
+    setSaving(true);
     const res = await fetch(`${BASE}api/contacts/${contactId}/schedule`, {
       method: "POST", credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
+      body: JSON.stringify({ title: form.title, dayOfWeek: addingDay, startTime: form.startTime || undefined, endTime: form.endTime || undefined, color: "#7c3aed" }),
     });
     const data = await res.json();
-    if (data.item) { setItems(i => [...i, data.item].sort((a, b) => a.dayOfWeek - b.dayOfWeek || (a.startTime ?? "").localeCompare(b.startTime ?? ""))); setForm({ title: "", dayOfWeek: 1, startTime: "", endTime: "", color: "#7c3aed" }); }
-    setAdding(false);
+    if (data.item) {
+      setItems(prev => [...prev, data.item].sort((a, b) => a.dayOfWeek - b.dayOfWeek || (a.startTime ?? "").localeCompare(b.startTime ?? "")));
+      setAddingDay(null);
+    }
+    setSaving(false);
   }
 
   async function del(id: number) {
@@ -345,41 +355,67 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
 
   if (loading) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
 
-  // Group by day
   const byDay: Record<number, ScheduleItem[]> = {};
   for (const item of items) { (byDay[item.dayOfWeek] ??= []).push(item); }
 
+  const inp = "bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors";
+
   return (
-    <div className="space-y-5">
-      <form onSubmit={add} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Event *" required
-          className="col-span-2 sm:col-span-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
-        <select value={form.dayOfWeek} onChange={e => setForm(f => ({ ...f, dayOfWeek: +e.target.value }))}
-          className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors [color-scheme:dark]">
-          {[1,2,3,4,5,6,7].map(d => <option key={d} value={d}>{DOW_LABELS[d]}</option>)}
-        </select>
-        <input type="time" value={form.startTime} onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))}
-          className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors [color-scheme:dark]" />
-        <button type="submit" disabled={adding || !form.title.trim()} className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">Add</button>
-      </form>
-      {items.length === 0 && <p className="text-sm text-gray-600 text-center py-6">No schedule items yet.</p>}
-      <div className="grid grid-cols-7 gap-1">
-        {[1,2,3,4,5,6,7].map(day => (
-          <div key={day} className="min-w-0">
-            <p className="text-xs text-gray-500 text-center mb-2 font-medium">{DOW_LABELS[day]}</p>
-            <div className="space-y-1">
-              {(byDay[day] ?? []).map(item => (
-                <div key={item.id} style={{ borderLeft: `2px solid ${item.color}` }}
-                  className="bg-white/3 rounded-lg px-1.5 py-1 group">
-                  <p className="text-xs text-gray-200 truncate leading-tight">{item.title}</p>
-                  {item.startTime && <p className="text-xs text-gray-500">{item.startTime}</p>}
-                  <button onClick={() => del(item.id)} className="text-xs text-gray-600 hover:text-red-400 hidden group-hover:block transition-all">✕</button>
-                </div>
-              ))}
-            </div>
+    <div className="divide-y divide-white/6">
+      {[1,2,3,4,5,6,7].map(day => (
+        <div key={day} className="flex gap-4 py-3 items-start">
+          {/* Day label */}
+          <div className="w-10 shrink-0 pt-0.5">
+            <p className="text-xs font-semibold text-gray-400">{DOW_LABELS[day]}</p>
           </div>
-        ))}
-      </div>
+
+          {/* Events + form */}
+          <div className="flex-1 min-w-0 space-y-1.5">
+            {(byDay[day] ?? []).map(item => (
+              <div key={item.id} style={{ borderLeft: `2px solid ${item.color}` }}
+                className="flex items-center gap-2 bg-white/4 rounded-lg px-3 py-1.5 group">
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm text-gray-200 truncate">{item.title}</p>
+                  {(item.startTime || item.endTime) && (
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      {[item.startTime, item.endTime].filter(Boolean).join(" – ")}
+                    </p>
+                  )}
+                </div>
+                <button onClick={() => del(item.id)}
+                  className="text-gray-600 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all text-xs shrink-0">✕</button>
+              </div>
+            ))}
+
+            {addingDay === day ? (
+              <form onSubmit={save} className="flex flex-wrap gap-2 items-center pt-1">
+                <input autoFocus value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
+                  placeholder="Event name" className={`${inp} flex-1 min-w-32`} />
+                <input type="time" value={form.startTime} onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))}
+                  className={`${inp} [color-scheme:dark]`} />
+                <input type="time" value={form.endTime} onChange={e => setForm(f => ({ ...f, endTime: e.target.value }))}
+                  className={`${inp} [color-scheme:dark]`} />
+                <div className="flex gap-1.5">
+                  <button type="button" onClick={() => setAddingDay(null)}
+                    className="px-3 py-1.5 rounded-lg text-xs text-gray-500 hover:text-white bg-white/5 hover:bg-white/10 transition-colors">Cancel</button>
+                  <button type="submit" disabled={saving || !form.title.trim()}
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium text-white bg-violet-600 hover:bg-violet-500 disabled:opacity-40 transition-colors">
+                    {saving ? "…" : "Add"}
+                  </button>
+                </div>
+              </form>
+            ) : null}
+          </div>
+
+          {/* + button */}
+          {addingDay !== day && (
+            <button onClick={() => openForm(day)}
+              className="shrink-0 w-6 h-6 flex items-center justify-center rounded-full text-gray-600 hover:text-violet-400 hover:bg-violet-500/10 transition-all text-base mt-0.5">
+              +
+            </button>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
