@@ -1,0 +1,705 @@
+import { useState, useEffect, useRef } from "react";
+
+// ── Types ──────────────────────────────────────────────────────────────────────
+type Contact = {
+  id: number; name: string; phone?: string; email?: string; address?: string;
+  birthday?: string; relationship?: string; notes?: string; avatarColor: string;
+  createdAt: string; updatedAt: string;
+};
+type Todo = { id: number; contactId: number; title: string; done: boolean; priority: string; dueDate?: string; createdAt: string };
+type Project = { id: number; contactId: number; name: string; description?: string; status: string; dueDate?: string; createdAt: string; updatedAt: string };
+type Goal = { id: number; contactId: number; title: string; description?: string; targetDate?: string; status: string; createdAt: string; updatedAt: string };
+type ScheduleItem = { id: number; contactId: number; title: string; dayOfWeek: number; startTime?: string; endTime?: string; color: string; recurring: boolean; weekOf?: string; notes?: string; createdAt: string };
+type Message = { id: number; recipient: string; content: string; sentAt: string; direction?: string };
+type Reminder = { id: number; owner: string; description: string; frequency?: string; intervalMinutes?: number; dayOfWeek?: number; daysBefore: number; active: boolean; reminderTime?: string; isOneTime?: boolean; dueAt?: string };
+
+type ContactTab = "overview" | "messages" | "todos" | "schedule" | "projects" | "goals" | "reminders";
+
+const AVATAR_COLORS = ["#7c3aed","#2563eb","#059669","#d97706","#dc2626","#db2777","#0891b2","#65a30d"];
+const DOW_LABELS = ["", "Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+
+// ── Avatar ─────────────────────────────────────────────────────────────────────
+function Avatar({ name, color, size = 40 }: { name: string; color: string; size?: number }) {
+  return (
+    <div
+      style={{ width: size, height: size, background: color, borderRadius: "50%", flexShrink: 0 }}
+      className="flex items-center justify-center text-white font-bold text-sm"
+    >
+      {name.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2)}
+    </div>
+  );
+}
+
+// ── Add Contact Form ───────────────────────────────────────────────────────────
+function AddContactForm({ BASE, onAdded }: { BASE: string; onAdded: (c: Contact) => void }) {
+  const [form, setForm] = useState({ name: "", phone: "", email: "", relationship: "", avatarColor: AVATAR_COLORS[0] });
+  const [saving, setSaving] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.name.trim()) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`${BASE}api/contacts`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const data = await res.json();
+      if (data.contact) {
+        onAdded(data.contact);
+        setForm({ name: "", phone: "", email: "", relationship: "", avatarColor: AVATAR_COLORS[0] });
+      }
+    } catch {}
+    setSaving(false);
+  }
+
+  return (
+    <form onSubmit={submit} className="bg-[#13182a] border border-white/8 rounded-2xl p-5 mb-6">
+      <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">Add Contact</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+        <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Name *" required
+          className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+        <input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="Phone"
+          className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+        <input value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="Email"
+          className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+        <input value={form.relationship} onChange={e => setForm(f => ({ ...f, relationship: e.target.value }))} placeholder="Relationship (e.g. spouse, friend)"
+          className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+      </div>
+      <div className="flex items-center gap-3 mb-4">
+        <p className="text-xs text-gray-500">Color:</p>
+        {AVATAR_COLORS.map(c => (
+          <button key={c} type="button" onClick={() => setForm(f => ({ ...f, avatarColor: c }))}
+            style={{ background: c, width: 22, height: 22, borderRadius: "50%", border: form.avatarColor === c ? "2px solid white" : "2px solid transparent" }}
+            className="transition-all flex-shrink-0" />
+        ))}
+      </div>
+      <button type="submit" disabled={saving || !form.name.trim()}
+        className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">
+        {saving ? "Adding…" : "Add Contact"}
+      </button>
+    </form>
+  );
+}
+
+// ── Overview Sub-tab ───────────────────────────────────────────────────────────
+function OverviewTab({ contact, BASE, onUpdated, onDeleted }: { contact: Contact; BASE: string; onUpdated: (c: Contact) => void; onDeleted: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({ ...contact });
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  async function save() {
+    setSaving(true);
+    const res = await fetch(`${BASE}api/contacts/${contact.id}`, {
+      method: "PUT", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(form),
+    });
+    const data = await res.json();
+    if (data.contact) { onUpdated(data.contact); setEditing(false); }
+    setSaving(false);
+  }
+
+  async function del() {
+    setDeleting(true);
+    await fetch(`${BASE}api/contacts/${contact.id}`, { method: "DELETE", credentials: "include" });
+    onDeleted();
+  }
+
+  if (editing) return (
+    <div className="space-y-3">
+      {[
+        { key: "name", label: "Name", placeholder: "Name" },
+        { key: "phone", label: "Phone", placeholder: "Phone" },
+        { key: "email", label: "Email", placeholder: "Email" },
+        { key: "address", label: "Address", placeholder: "Address" },
+        { key: "birthday", label: "Birthday", placeholder: "YYYY-MM-DD" },
+        { key: "relationship", label: "Relationship", placeholder: "e.g. spouse, friend, parent" },
+      ].map(f => (
+        <div key={f.key}>
+          <label className="text-xs text-gray-500 block mb-1">{f.label}</label>
+          <input value={(form as Record<string, string>)[f.key] ?? ""} onChange={e => setForm(prev => ({ ...prev, [f.key]: e.target.value }))} placeholder={f.placeholder}
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+        </div>
+      ))}
+      <div>
+        <label className="text-xs text-gray-500 block mb-1">Notes</label>
+        <textarea value={form.notes ?? ""} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={3} placeholder="Anything important about this person…"
+          className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors resize-none" />
+      </div>
+      <div className="flex items-center gap-3">
+        {AVATAR_COLORS.map(c => (
+          <button key={c} type="button" onClick={() => setForm(f => ({ ...f, avatarColor: c }))}
+            style={{ background: c, width: 22, height: 22, borderRadius: "50%", border: form.avatarColor === c ? "2px solid white" : "2px solid transparent" }}
+            className="flex-shrink-0" />
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <button onClick={save} disabled={saving} className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">{saving ? "Saving…" : "Save"}</button>
+        <button onClick={() => { setEditing(false); setForm({ ...contact }); }} className="px-4 py-2 rounded-xl border border-white/10 hover:border-white/20 text-gray-400 text-sm transition-all">Cancel</button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start gap-4">
+        <Avatar name={contact.name} color={contact.avatarColor} size={56} />
+        <div className="flex-1 min-w-0">
+          <h3 className="text-xl font-bold text-white">{contact.name}</h3>
+          {contact.relationship && <p className="text-sm text-gray-400 mt-0.5">{contact.relationship}</p>}
+        </div>
+        <button onClick={() => setEditing(true)} className="text-xs text-gray-500 hover:text-violet-300 border border-white/10 hover:border-violet-500/30 px-3 py-1.5 rounded-lg transition-all">Edit</button>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {contact.phone && <div className="bg-white/3 border border-white/8 rounded-xl px-4 py-3"><p className="text-xs text-gray-500 mb-1">Phone</p><p className="text-sm text-white">{contact.phone}</p></div>}
+        {contact.email && <div className="bg-white/3 border border-white/8 rounded-xl px-4 py-3"><p className="text-xs text-gray-500 mb-1">Email</p><p className="text-sm text-white">{contact.email}</p></div>}
+        {contact.birthday && <div className="bg-white/3 border border-white/8 rounded-xl px-4 py-3"><p className="text-xs text-gray-500 mb-1">Birthday</p><p className="text-sm text-white">{contact.birthday}</p></div>}
+        {contact.address && <div className="bg-white/3 border border-white/8 rounded-xl px-4 py-3"><p className="text-xs text-gray-500 mb-1">Address</p><p className="text-sm text-white">{contact.address}</p></div>}
+      </div>
+      {contact.notes && (
+        <div className="bg-white/3 border border-white/8 rounded-xl px-4 py-3">
+          <p className="text-xs text-gray-500 mb-1">Notes</p>
+          <p className="text-sm text-gray-200 leading-relaxed whitespace-pre-wrap">{contact.notes}</p>
+        </div>
+      )}
+      <div className="pt-2">
+        {confirmDelete ? (
+          <div className="flex items-center gap-3">
+            <p className="text-sm text-red-400">Delete {contact.name}? This cannot be undone.</p>
+            <button onClick={del} disabled={deleting} className="text-xs px-3 py-1.5 bg-red-600/20 hover:bg-red-600/40 text-red-400 border border-red-500/30 rounded-lg transition-all">{deleting ? "Deleting…" : "Confirm"}</button>
+            <button onClick={() => setConfirmDelete(false)} className="text-xs text-gray-500 hover:text-white">Cancel</button>
+          </div>
+        ) : (
+          <button onClick={() => setConfirmDelete(true)} className="text-xs text-gray-600 hover:text-red-400 transition-all">Delete contact</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Todos Sub-tab ──────────────────────────────────────────────────────────────
+function TodosTab({ contactId, BASE }: { contactId: number; BASE: string }) {
+  const [todos, setTodos] = useState<Todo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [newTitle, setNewTitle] = useState("");
+  const [adding, setAdding] = useState(false);
+
+  useEffect(() => {
+    fetch(`${BASE}api/contacts/${contactId}/todos`, { credentials: "include" })
+      .then(r => r.json()).then(d => setTodos(d.todos ?? [])).finally(() => setLoading(false));
+  }, [contactId, BASE]);
+
+  async function addTodo(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newTitle.trim()) return;
+    setAdding(true);
+    const res = await fetch(`${BASE}api/contacts/${contactId}/todos`, {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: newTitle.trim() }),
+    });
+    const data = await res.json();
+    if (data.todo) { setTodos(t => [...t, data.todo]); setNewTitle(""); }
+    setAdding(false);
+  }
+
+  async function toggle(todo: Todo) {
+    const res = await fetch(`${BASE}api/contacts/${contactId}/todos/${todo.id}`, {
+      method: "PATCH", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ done: !todo.done }),
+    });
+    const data = await res.json();
+    if (data.todo) setTodos(t => t.map(x => x.id === data.todo.id ? data.todo : x));
+  }
+
+  async function deleteTodo(id: number) {
+    await fetch(`${BASE}api/contacts/${contactId}/todos/${id}`, { method: "DELETE", credentials: "include" });
+    setTodos(t => t.filter(x => x.id !== id));
+  }
+
+  if (loading) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
+
+  const pending = todos.filter(t => !t.done);
+  const done = todos.filter(t => t.done);
+
+  return (
+    <div className="space-y-4">
+      <form onSubmit={addTodo} className="flex gap-2">
+        <input value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="Add a to-do…"
+          className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+        <button type="submit" disabled={adding || !newTitle.trim()} className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">Add</button>
+      </form>
+      {pending.length === 0 && done.length === 0 && <p className="text-sm text-gray-600 text-center py-6">No to-dos yet.</p>}
+      {pending.map(t => (
+        <div key={t.id} className="flex items-center gap-3 bg-white/3 border border-white/8 rounded-xl px-4 py-3">
+          <button onClick={() => toggle(t)} className="w-5 h-5 rounded border-2 border-white/20 hover:border-violet-400 transition-all flex-shrink-0" />
+          <span className="flex-1 text-sm text-gray-200">{t.title}</span>
+          <button onClick={() => deleteTodo(t.id)} className="text-xs text-gray-600 hover:text-red-400 transition-all">✕</button>
+        </div>
+      ))}
+      {done.length > 0 && (
+        <details className="group">
+          <summary className="text-xs text-gray-500 cursor-pointer hover:text-gray-300 transition-all">Done ({done.length})</summary>
+          <div className="space-y-2 mt-2">
+            {done.map(t => (
+              <div key={t.id} className="flex items-center gap-3 bg-white/2 border border-white/5 rounded-xl px-4 py-3 opacity-50">
+                <button onClick={() => toggle(t)} className="w-5 h-5 rounded bg-violet-600/40 border-2 border-violet-500/40 flex-shrink-0 flex items-center justify-center">
+                  <span className="text-violet-300 text-xs">✓</span>
+                </button>
+                <span className="flex-1 text-sm text-gray-400 line-through">{t.title}</span>
+                <button onClick={() => deleteTodo(t.id)} className="text-xs text-gray-600 hover:text-red-400 transition-all">✕</button>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+// ── Schedule Sub-tab ───────────────────────────────────────────────────────────
+function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
+  const [items, setItems] = useState<ScheduleItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [form, setForm] = useState({ title: "", dayOfWeek: 1, startTime: "", endTime: "", color: "#7c3aed" });
+  const [adding, setAdding] = useState(false);
+
+  useEffect(() => {
+    fetch(`${BASE}api/contacts/${contactId}/schedule`, { credentials: "include" })
+      .then(r => r.json()).then(d => setItems(d.items ?? [])).finally(() => setLoading(false));
+  }, [contactId, BASE]);
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.title.trim()) return;
+    setAdding(true);
+    const res = await fetch(`${BASE}api/contacts/${contactId}/schedule`, {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(form),
+    });
+    const data = await res.json();
+    if (data.item) { setItems(i => [...i, data.item].sort((a, b) => a.dayOfWeek - b.dayOfWeek || (a.startTime ?? "").localeCompare(b.startTime ?? ""))); setForm({ title: "", dayOfWeek: 1, startTime: "", endTime: "", color: "#7c3aed" }); }
+    setAdding(false);
+  }
+
+  async function del(id: number) {
+    await fetch(`${BASE}api/contacts/${contactId}/schedule/${id}`, { method: "DELETE", credentials: "include" });
+    setItems(i => i.filter(x => x.id !== id));
+  }
+
+  if (loading) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
+
+  // Group by day
+  const byDay: Record<number, ScheduleItem[]> = {};
+  for (const item of items) { (byDay[item.dayOfWeek] ??= []).push(item); }
+
+  return (
+    <div className="space-y-5">
+      <form onSubmit={add} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Event *" required
+          className="col-span-2 sm:col-span-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+        <select value={form.dayOfWeek} onChange={e => setForm(f => ({ ...f, dayOfWeek: +e.target.value }))}
+          className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors [color-scheme:dark]">
+          {[1,2,3,4,5,6,7].map(d => <option key={d} value={d}>{DOW_LABELS[d]}</option>)}
+        </select>
+        <input type="time" value={form.startTime} onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))}
+          className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors [color-scheme:dark]" />
+        <button type="submit" disabled={adding || !form.title.trim()} className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">Add</button>
+      </form>
+      {items.length === 0 && <p className="text-sm text-gray-600 text-center py-6">No schedule items yet.</p>}
+      <div className="grid grid-cols-7 gap-1">
+        {[1,2,3,4,5,6,7].map(day => (
+          <div key={day} className="min-w-0">
+            <p className="text-xs text-gray-500 text-center mb-2 font-medium">{DOW_LABELS[day]}</p>
+            <div className="space-y-1">
+              {(byDay[day] ?? []).map(item => (
+                <div key={item.id} style={{ borderLeft: `2px solid ${item.color}` }}
+                  className="bg-white/3 rounded-lg px-1.5 py-1 group">
+                  <p className="text-xs text-gray-200 truncate leading-tight">{item.title}</p>
+                  {item.startTime && <p className="text-xs text-gray-500">{item.startTime}</p>}
+                  <button onClick={() => del(item.id)} className="text-xs text-gray-600 hover:text-red-400 hidden group-hover:block transition-all">✕</button>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Projects Sub-tab (Kanban) ──────────────────────────────────────────────────
+function ProjectsTab({ contactId, BASE }: { contactId: number; BASE: string }) {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [newName, setNewName] = useState("");
+  const [adding, setAdding] = useState(false);
+  const COLS: { id: Project["status"]; label: string }[] = [
+    { id: "todo", label: "To Do" }, { id: "in_progress", label: "In Progress" }, { id: "done", label: "Done" },
+  ];
+
+  useEffect(() => {
+    fetch(`${BASE}api/contacts/${contactId}/projects`, { credentials: "include" })
+      .then(r => r.json()).then(d => setProjects(d.projects ?? [])).finally(() => setLoading(false));
+  }, [contactId, BASE]);
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    setAdding(true);
+    const res = await fetch(`${BASE}api/contacts/${contactId}/projects`, {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: newName.trim() }),
+    });
+    const data = await res.json();
+    if (data.project) { setProjects(p => [...p, data.project]); setNewName(""); }
+    setAdding(false);
+  }
+
+  async function moveStatus(id: number, status: string) {
+    const res = await fetch(`${BASE}api/contacts/${contactId}/projects/${id}`, {
+      method: "PATCH", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    const data = await res.json();
+    if (data.project) setProjects(p => p.map(x => x.id === id ? data.project : x));
+  }
+
+  async function del(id: number) {
+    await fetch(`${BASE}api/contacts/${contactId}/projects/${id}`, { method: "DELETE", credentials: "include" });
+    setProjects(p => p.filter(x => x.id !== id));
+  }
+
+  if (loading) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
+
+  return (
+    <div className="space-y-4">
+      <form onSubmit={add} className="flex gap-2">
+        <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="New project…"
+          className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+        <button type="submit" disabled={adding || !newName.trim()} className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">Add</button>
+      </form>
+      <div className="grid grid-cols-3 gap-3">
+        {COLS.map(col => (
+          <div key={col.id} className="bg-white/2 border border-white/6 rounded-2xl p-3">
+            <p className="text-xs text-gray-500 uppercase tracking-widest mb-3 font-medium">{col.label}</p>
+            <div className="space-y-2">
+              {projects.filter(p => p.status === col.id).map(p => (
+                <div key={p.id} className="bg-[#13182a] border border-white/8 rounded-xl px-3 py-2.5 group">
+                  <p className="text-sm text-gray-200 mb-2 leading-snug">{p.name}</p>
+                  <div className="flex gap-1 flex-wrap">
+                    {COLS.filter(c => c.id !== col.id).map(c => (
+                      <button key={c.id} onClick={() => moveStatus(p.id, c.id)}
+                        className="text-xs px-2 py-0.5 rounded-lg border border-white/10 text-gray-500 hover:text-white hover:bg-white/5 transition-all">
+                        → {c.label}
+                      </button>
+                    ))}
+                    <button onClick={() => del(p.id)} className="text-xs text-gray-600 hover:text-red-400 ml-auto transition-all">✕</button>
+                  </div>
+                </div>
+              ))}
+              {projects.filter(p => p.status === col.id).length === 0 && (
+                <p className="text-xs text-gray-700 text-center py-4 italic">Empty</p>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Goals Sub-tab ──────────────────────────────────────────────────────────────
+function GoalsSubTab({ contactId, BASE }: { contactId: number; BASE: string }) {
+  const [goals, setGoals] = useState<Goal[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [newTitle, setNewTitle] = useState("");
+  const [adding, setAdding] = useState(false);
+
+  useEffect(() => {
+    fetch(`${BASE}api/contacts/${contactId}/goals`, { credentials: "include" })
+      .then(r => r.json()).then(d => setGoals(d.goals ?? [])).finally(() => setLoading(false));
+  }, [contactId, BASE]);
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newTitle.trim()) return;
+    setAdding(true);
+    const res = await fetch(`${BASE}api/contacts/${contactId}/goals`, {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: newTitle.trim() }),
+    });
+    const data = await res.json();
+    if (data.goal) { setGoals(g => [...g, data.goal]); setNewTitle(""); }
+    setAdding(false);
+  }
+
+  async function updateStatus(id: number, status: string) {
+    const res = await fetch(`${BASE}api/contacts/${contactId}/goals/${id}`, {
+      method: "PATCH", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    const data = await res.json();
+    if (data.goal) setGoals(g => g.map(x => x.id === id ? data.goal : x));
+  }
+
+  async function del(id: number) {
+    await fetch(`${BASE}api/contacts/${contactId}/goals/${id}`, { method: "DELETE", credentials: "include" });
+    setGoals(g => g.filter(x => x.id !== id));
+  }
+
+  if (loading) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
+
+  const STATUS_COLORS: Record<string, string> = {
+    active: "text-cyan-400 border-cyan-500/20 bg-cyan-500/8",
+    achieved: "text-green-400 border-green-500/20 bg-green-500/8",
+    dropped: "text-gray-500 border-white/10 bg-white/3",
+  };
+
+  return (
+    <div className="space-y-4">
+      <form onSubmit={add} className="flex gap-2">
+        <input value={newTitle} onChange={e => setNewTitle(e.target.value)} placeholder="New goal…"
+          className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+        <button type="submit" disabled={adding || !newTitle.trim()} className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">Add</button>
+      </form>
+      {goals.length === 0 && <p className="text-sm text-gray-600 text-center py-6">No goals yet.</p>}
+      {goals.map(g => (
+        <div key={g.id} className="bg-white/3 border border-white/8 rounded-xl px-4 py-3 flex items-start gap-3">
+          <div className="flex-1 min-w-0">
+            <p className="text-sm text-gray-200 mb-1.5">{g.title}</p>
+            {g.targetDate && <p className="text-xs text-gray-500">Target: {g.targetDate}</p>}
+            <div className="flex gap-1 mt-2">
+              {(["active","achieved","dropped"] as const).map(s => (
+                <button key={s} onClick={() => updateStatus(g.id, s)}
+                  className={`text-xs px-2 py-0.5 rounded-lg border transition-all ${g.status === s ? STATUS_COLORS[s] : "text-gray-600 border-white/8 hover:text-gray-300"}`}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button onClick={() => del(g.id)} className="text-xs text-gray-600 hover:text-red-400 transition-all mt-0.5">✕</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Messages Sub-tab ───────────────────────────────────────────────────────────
+function MessagesSubTab({ contactId, BASE }: { contactId: number; BASE: string }) {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [loading, setLoading] = useState(true);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    fetch(`${BASE}api/contacts/${contactId}/messages`, { credentials: "include" })
+      .then(r => r.json()).then(d => setMessages(d.messages ?? [])).finally(() => setLoading(false));
+  }, [contactId, BASE]);
+
+  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
+
+  if (loading) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
+  if (messages.length === 0) return <p className="text-sm text-gray-600 text-center py-8">No messages yet — send one via Romy.</p>;
+
+  return (
+    <div className="space-y-3" style={{ maxHeight: "520px", overflowY: "auto" }}>
+      {messages.map(m => {
+        const isInbound = m.direction === "inbound";
+        return (
+          <div key={m.id} className={`flex gap-2 ${isInbound ? "justify-start" : "justify-end"}`}>
+            <div className="max-w-[80%]">
+              <div className={`rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
+                isInbound ? "bg-white/8 border border-white/10 text-gray-200 rounded-tl-sm" : "bg-violet-600/30 border border-violet-500/20 text-violet-100 rounded-tr-sm"
+              }`}>{m.content}</div>
+              <p className={`text-xs text-gray-600 mt-1 ${isInbound ? "text-left" : "text-right"}`}>
+                {new Date(m.sentAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+              </p>
+            </div>
+          </div>
+        );
+      })}
+      <div ref={bottomRef} />
+    </div>
+  );
+}
+
+// ── Reminders Sub-tab (read-only) ─────────────────────────────────────────────
+// Reminders are set via SMS with Romy and have no contact FK — shown here
+// for reference only. Manage them by texting Romy.
+function RemindersSubTab({ contactId, BASE }: { contactId: number; BASE: string }) {
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch(`${BASE}api/contacts/${contactId}/reminders`, { credentials: "include" })
+      .then(r => r.json()).then(d => setReminders(d.reminders ?? [])).finally(() => setLoading(false));
+  }, [contactId, BASE]);
+
+  if (loading) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
+  if (reminders.length === 0) return (
+    <div className="text-center py-8">
+      <p className="text-sm text-gray-600 mb-1">No reminders for this person.</p>
+      <p className="text-xs text-gray-600">Text Romy to set one — e.g. "Remind me about [name] every Monday"</p>
+    </div>
+  );
+
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-gray-600 mb-3">Reminders are managed via Romy. Text Romy to add or remove them.</p>
+      {reminders.map(r => (
+        <div key={r.id} className="bg-white/3 border border-white/8 rounded-xl px-4 py-3">
+          <p className="text-sm text-gray-200">{r.description}</p>
+          <p className="text-xs text-gray-500 mt-0.5">{r.frequency ?? (r.isOneTime ? "one-time" : "")}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Contact Profile ────────────────────────────────────────────────────────────
+function ContactProfile({ contact, BASE, onUpdated, onDeleted }: { contact: Contact; BASE: string; onUpdated: (c: Contact) => void; onDeleted: () => void }) {
+  const [subTab, setSubTab] = useState<ContactTab>("overview");
+
+  const SUB_TABS: { id: ContactTab; label: string }[] = [
+    { id: "overview", label: "Overview" },
+    { id: "messages", label: "Messages" },
+    { id: "todos", label: "To-dos" },
+    { id: "schedule", label: "Schedule" },
+    { id: "projects", label: "Projects" },
+    { id: "goals", label: "Goals" },
+    { id: "reminders", label: "Reminders" },
+  ];
+
+  return (
+    <div>
+      {/* Sub-tab nav */}
+      <div className="flex items-center gap-1 mb-6 flex-wrap">
+        {SUB_TABS.map(t => (
+          <button key={t.id} onClick={() => setSubTab(t.id)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${
+              subTab === t.id ? "bg-violet-600/30 text-violet-300 border border-violet-500/20" : "text-gray-500 hover:text-gray-200 hover:bg-white/5"
+            }`}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Sub-tab content */}
+      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
+        {subTab === "overview" && <OverviewTab contact={contact} BASE={BASE} onUpdated={onUpdated} onDeleted={onDeleted} />}
+        {subTab === "messages" && <MessagesSubTab contactId={contact.id} BASE={BASE} />}
+        {subTab === "todos" && <TodosTab contactId={contact.id} BASE={BASE} />}
+        {subTab === "schedule" && <ScheduleTab contactId={contact.id} BASE={BASE} />}
+        {subTab === "projects" && <ProjectsTab contactId={contact.id} BASE={BASE} />}
+        {subTab === "goals" && <GoalsSubTab contactId={contact.id} BASE={BASE} />}
+        {subTab === "reminders" && <RemindersSubTab contactId={contact.id} BASE={BASE} />}
+      </div>
+    </div>
+  );
+}
+
+// ── Main PeopleTab ─────────────────────────────────────────────────────────────
+export function PeopleTab() {
+  const BASE = import.meta.env.BASE_URL;
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
+  const [showAdd, setShowAdd] = useState(false);
+
+  useEffect(() => {
+    fetch(`${BASE}api/contacts`, { credentials: "include" })
+      .then(r => r.json()).then(d => setContacts(d.contacts ?? [])).finally(() => setLoading(false));
+  }, [BASE]);
+
+  function handleAdded(c: Contact) {
+    setContacts(prev => [...prev, c].sort((a, b) => a.name.localeCompare(b.name)));
+    setSelectedContact(c);
+    setShowAdd(false);
+  }
+
+  function handleUpdated(c: Contact) {
+    setContacts(prev => prev.map(x => x.id === c.id ? c : x));
+    setSelectedContact(c);
+  }
+
+  function handleDeleted() {
+    if (selectedContact) setContacts(prev => prev.filter(x => x.id !== selectedContact.id));
+    setSelectedContact(null);
+  }
+
+  if (loading) return <div className="text-center py-20 text-gray-500 text-sm">Loading contacts…</div>;
+
+  return (
+    <div className="max-w-5xl mx-auto">
+      {selectedContact ? (
+        <div>
+          {/* Back + header */}
+          <div className="flex items-center gap-4 mb-6">
+            <button onClick={() => setSelectedContact(null)} className="text-sm text-gray-500 hover:text-white transition-all flex items-center gap-1.5">
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+              People
+            </button>
+            <div className="flex items-center gap-3">
+              <Avatar name={selectedContact.name} color={selectedContact.avatarColor} size={36} />
+              <h2 className="text-lg font-bold text-white">{selectedContact.name}</h2>
+              {selectedContact.relationship && <span className="text-xs text-gray-500">{selectedContact.relationship}</span>}
+            </div>
+          </div>
+          <ContactProfile
+            contact={selectedContact}
+            BASE={BASE}
+            onUpdated={handleUpdated}
+            onDeleted={handleDeleted}
+          />
+        </div>
+      ) : (
+        <div>
+          {/* Header */}
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <h2 className="text-xl font-bold text-white">People</h2>
+              <p className="text-xs text-gray-500 mt-0.5">{contacts.length} contact{contacts.length !== 1 ? "s" : ""}</p>
+            </div>
+            <button onClick={() => setShowAdd(s => !s)} className="px-4 py-2 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/20 text-violet-300 text-sm font-medium transition-all">
+              {showAdd ? "Cancel" : "+ Add Contact"}
+            </button>
+          </div>
+
+          {showAdd && <AddContactForm BASE={BASE} onAdded={handleAdded} />}
+
+          {contacts.length === 0 ? (
+            <div className="text-center py-20">
+              <p className="text-gray-500 text-sm mb-4">No contacts yet.</p>
+              {!showAdd && <button onClick={() => setShowAdd(true)} className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all">Add your first contact</button>}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+              {contacts.map(c => (
+                <button key={c.id} onClick={() => setSelectedContact(c)}
+                  className="bg-[#13182a] border border-white/8 hover:border-violet-500/30 rounded-2xl p-5 flex items-center gap-4 text-left transition-all hover:bg-white/3 group">
+                  <Avatar name={c.name} color={c.avatarColor} size={44} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-white group-hover:text-violet-200 transition-colors truncate">{c.name}</p>
+                    {c.relationship && <p className="text-xs text-gray-500 truncate mt-0.5">{c.relationship}</p>}
+                    {c.phone && <p className="text-xs text-gray-600 truncate mt-0.5">{c.phone}</p>}
+                  </div>
+                  <svg className="w-4 h-4 text-gray-600 group-hover:text-violet-400 flex-shrink-0 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

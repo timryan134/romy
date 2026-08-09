@@ -1,0 +1,81 @@
+import { pgTable, serial, text, varchar, boolean, integer, timestamp } from "drizzle-orm/pg-core";
+
+// ── Household Contacts ────────────────────────────────────────────────────────
+export const householdContactsTable = pgTable("household_contacts", {
+  id: serial("id").primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),
+  phone: varchar("phone", { length: 30 }),
+  email: varchar("email", { length: 200 }),
+  address: text("address"),
+  birthday: varchar("birthday", { length: 20 }), // ISO date string
+  relationship: varchar("relationship", { length: 100 }), // "spouse", "child", "parent", etc.
+  notes: text("notes"),
+  avatarColor: varchar("avatar_color", { length: 20 }).notNull().default("#7c3aed"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type HouseholdContact = typeof householdContactsTable.$inferSelect;
+export type InsertHouseholdContact = typeof householdContactsTable.$inferInsert;
+
+// ── Contact Todos ─────────────────────────────────────────────────────────────
+export const contactTodosTable = pgTable("contact_todos", {
+  id: serial("id").primaryKey(),
+  contactId: integer("contact_id").notNull(),
+  title: text("title").notNull(),
+  done: boolean("done").notNull().default(false),
+  priority: varchar("priority", { length: 10 }).notNull().default("normal"), // "high" | "normal" | "low"
+  dueDate: varchar("due_date", { length: 20 }), // ISO date string
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type ContactTodo = typeof contactTodosTable.$inferSelect;
+export type InsertContactTodo = typeof contactTodosTable.$inferInsert;
+
+// ── Contact Projects ──────────────────────────────────────────────────────────
+export const contactProjectsTable = pgTable("contact_projects", {
+  id: serial("id").primaryKey(),
+  contactId: integer("contact_id").notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  description: text("description"),
+  status: varchar("status", { length: 20 }).notNull().default("todo"), // "todo" | "in_progress" | "done"
+  dueDate: varchar("due_date", { length: 20 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type ContactProject = typeof contactProjectsTable.$inferSelect;
+export type InsertContactProject = typeof contactProjectsTable.$inferInsert;
+
+// ── Contact Goals ─────────────────────────────────────────────────────────────
+export const contactGoalsTable = pgTable("contact_goals", {
+  id: serial("id").primaryKey(),
+  contactId: integer("contact_id").notNull(),
+  title: varchar("title", { length: 200 }).notNull(),
+  description: text("description"),
+  targetDate: varchar("target_date", { length: 20 }),
+  status: varchar("status", { length: 20 }).notNull().default("active"), // "active" | "achieved" | "dropped"
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type ContactGoal = typeof contactGoalsTable.$inferSelect;
+export type InsertContactGoal = typeof contactGoalsTable.$inferInsert;
+
+// ── Contact Schedule Items ────────────────────────────────────────────────────
+export const contactScheduleItemsTable = pgTable("contact_schedule_items", {
+  id: serial("id").primaryKey(),
+  contactId: integer("contact_id").notNull(),
+  title: varchar("title", { length: 200 }).notNull(),
+  dayOfWeek: integer("day_of_week").notNull(), // 1=Mon … 7=Sun
+  startTime: varchar("start_time", { length: 10 }), // "HH:MM"
+  endTime: varchar("end_time", { length: 10 }),
+  color: varchar("color", { length: 20 }).notNull().default("#7c3aed"),
+  recurring: boolean("recurring").notNull().default(true), // true = every week, false = one-off
+  weekOf: varchar("week_of", { length: 20 }), // ISO date of Mon for one-off items
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type ContactScheduleItem = typeof contactScheduleItemsTable.$inferSelect;
+export type InsertContactScheduleItem = typeof contactScheduleItemsTable.$inferInsert;

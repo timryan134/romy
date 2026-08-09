@@ -1,0 +1,2 @@
+- [Household CRM nav structure](household-crm-nav.md) — People · Romy · Settings; Settings has Romy settings form + Legacy accordion for old trackers
+- [DB migration approach](db-migration.md) — drizzle-kit push is interactive; use executeSql CodeExecution callback for non-interactive migrations, then verify with `drizzle-kit push` (expect "No changes detected")

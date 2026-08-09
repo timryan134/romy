@@ -33,6 +33,8 @@ import {
   ReferenceLine,
   ResponsiveContainer,
 } from "recharts";
+import { PeopleTab } from "@/components/PeopleTab";
+import { SettingsPanel } from "@/components/SettingsPanel";
 
 // ─── API helpers ─────────────────────────────────────────────────────────────
 
@@ -4801,7 +4803,7 @@ const ALL_GOALS: Goal[] = [
 
 
 type RomyText = { id: number; recipient: string; content: string; sentAt: string; direction?: string };
-type RomyInnerTab = "tim" | "mikenzie" | "group" | "memory";
+type RomyInnerTab = "tim" | "mikenzie" | "group";
 
 function RomyTab() {
   const BASE = import.meta.env.BASE_URL;
@@ -4877,7 +4879,6 @@ function RomyTab() {
     { id: "tim", label: "Tim" },
     { id: "mikenzie", label: "Mikenzie" },
     { id: "group", label: "Group" },
-    { id: "memory", label: "Memory" },
   ];
 
   // Filter texts per tab
@@ -4910,7 +4911,6 @@ function RomyTab() {
       </div>
 
       {/* Messages tabs */}
-      {innerTab !== "memory" && (
         <div className="bg-[#13182a] border border-white/8 rounded-2xl overflow-hidden flex flex-col" style={{ minHeight: "460px" }}>
           {/* Send button bar */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-white/8">
@@ -4982,370 +4982,7 @@ function RomyTab() {
             <div ref={bottomRef} />
           </div>
         </div>
-      )}
 
-      {/* Memory tab */}
-      {innerTab === "memory" && <RomyMemory BASE={BASE} />}
-    </div>
-  );
-}
-
-// ── Romy Memory Panel ─────────────────────────────────────────────────────────
-
-type RomyReminderEntry = { id: number; owner: string; description: string; frequency: string | null; intervalMinutes: number | null; dayOfWeek: number | null; daysBefore: number; active: boolean; reminderTime?: string | null; isOneTime?: boolean; dueAt?: string | null };
-
-const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-function RomyMemory({ BASE }: { BASE: string }) {
-  const [reminders, setReminders] = useState<RomyReminderEntry[]>([]);
-  const [tab, setTab] = useState<"reminders" | "settings" | "brain">("brain");
-  const [settingsValues, setSettingsValues] = useState<Record<string, string>>({});
-  const [settingsSaving, setSettingsSaving] = useState(false);
-  const [settingsSaved, setSettingsSaved] = useState(false);
-
-  // Brain tab
-  type BrainData = {
-    memories: { id: number; memoryType: string; category: string | null; subject: string | null; predicate: string | null; value: string | null; visibility: string; confidence: number; lifespan: string; source: string | null; patternStatus: string | null; updatedAt: string }[];
-    people: { id: number; name: string; nickname: string | null; relationshipToHousehold: string | null; phone: string | null; notes: string | null; confidence: number; source: string | null; visibility: string; updatedAt: string }[];
-    commitments: { id: number; description: string; owner: string | null; requestedBy: string | null; dueDate: string | null; dueTime: string | null; status: string; visibility: string; createdAt: string }[];
-    routines: { id: number; routineName: string; participants: string | null; recurrence: string | null; expectedTime: string | null; confidence: number; confirmationStatus: string; updatedAt: string }[];
-    audit: { id: number; action: string; memoryTable: string; memoryId: string; reason: string | null; source: string | null; createdAt: string }[];
-  };
-  const [brainData, setBrainData] = useState<BrainData | null>(null);
-  const [brainLoading, setBrainLoading] = useState(false);
-  const [brainSection, setBrainSection] = useState<"memories" | "people" | "commitments" | "routines" | "audit">("memories");
-
-  async function loadReminders() {
-    try {
-      const d = await fetch(`${BASE}api/romy/reminders`, { credentials: "include" }).then(r => r.json());
-      setReminders(d.reminders ?? []);
-    } catch {}
-  }
-
-  async function loadSettings() {
-    try {
-      const d = await fetch(`${BASE}api/romy/settings`, { credentials: "include" }).then(r => r.json());
-      setSettingsValues(d.settings ?? {});
-    } catch {}
-  }
-
-  async function loadBrainData() {
-    setBrainLoading(true);
-    try {
-      const d = await fetch(`${BASE}api/romy/memory/all`, { credentials: "include" }).then(r => r.json());
-      setBrainData(d);
-    } catch {}
-    setBrainLoading(false);
-  }
-
-  async function deleteMemory(id: number) {
-    await fetch(`${BASE}api/romy/memory/${id}`, { method: "DELETE", credentials: "include" });
-    setBrainData(prev => prev ? { ...prev, memories: prev.memories.filter(m => m.id !== id) } : prev);
-  }
-  async function deletePerson(id: number) {
-    await fetch(`${BASE}api/romy/people/${id}`, { method: "DELETE", credentials: "include" });
-    setBrainData(prev => prev ? { ...prev, people: prev.people.filter(p => p.id !== id) } : prev);
-  }
-  async function updateCommitment(id: number, status: string) {
-    await fetch(`${BASE}api/romy/commitments/${id}`, {
-      method: "PATCH", credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    setBrainData(prev => prev ? { ...prev, commitments: prev.commitments.map(c => c.id === id ? { ...c, status } : c) } : prev);
-  }
-
-  useEffect(() => { loadReminders(); loadSettings(); }, [BASE]);
-  useEffect(() => { if (tab === "brain" && !brainData) loadBrainData(); }, [tab]);
-
-  async function deleteReminder(id: number) {
-    try {
-      await fetch(`${BASE}api/romy/reminders/${id}`, { method: "DELETE", credentials: "include" });
-      setReminders(prev => prev.filter(r => r.id !== id));
-    } catch {}
-  }
-
-  return (
-    <div className="bg-[#13182a] border border-white/8 rounded-2xl overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center justify-between px-5 py-4 border-b border-white/8">
-        <p className="text-xs text-gray-500 font-medium uppercase tracking-wider">Romy's Memory</p>
-        <div className="flex gap-1">
-          {(["brain", "reminders", "settings"] as const).map(t => (
-            <button key={t} onClick={() => setTab(t)}
-              className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${tab === t ? "bg-violet-600/30 text-violet-300" : "text-gray-500 hover:text-gray-300"}`}>
-              {t === "brain" ? "🧠 Brain" : t === "reminders" ? "Reminders" : "Settings"}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {tab === "reminders" && (
-        <div className="p-5">
-          {reminders.length === 0 ? (
-            <p className="text-gray-600 text-sm text-center py-6">No reminders yet. Text Romy to set one.</p>
-          ) : (
-            <div className="space-y-2">
-              {reminders.map(r => {
-                // Build schedule label
-                let schedLabel = "";
-                if (r.intervalMinutes && r.intervalMinutes > 0) {
-                  if (r.intervalMinutes < 60) {
-                    schedLabel = `Every ${r.intervalMinutes} min`;
-                  } else if (r.intervalMinutes % 60 === 0) {
-                    const hrs = r.intervalMinutes / 60;
-                    schedLabel = `Every ${hrs} hour${hrs > 1 ? "s" : ""}`;
-                  } else {
-                    schedLabel = `Every ${r.intervalMinutes} min`;
-                  }
-                } else if (r.isOneTime) {
-                  schedLabel = r.dueAt
-                    ? `One-time · ${new Date(r.dueAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
-                    : "One-time";
-                } else if (r.frequency === "weekly" && r.dayOfWeek != null) {
-                  const timing = r.daysBefore === 1 ? "night before" : r.daysBefore === 0 ? "morning of" : `${r.daysBefore}d before`;
-                  schedLabel = `Every ${DOW[r.dayOfWeek]} · ${timing}`;
-                } else if (r.frequency === "daily") {
-                  schedLabel = "Every day";
-                } else if (r.frequency === "monthly") {
-                  schedLabel = "Monthly";
-                } else {
-                  schedLabel = "Recurring";
-                }
-                if (r.reminderTime && !r.intervalMinutes) {
-                  const [h, m] = r.reminderTime.split(":").map(Number);
-                  const ampm = h >= 12 ? "pm" : "am";
-                  const h12 = h % 12 === 0 ? 12 : h % 12;
-                  schedLabel += ` at ${h12}:${String(m ?? 0).padStart(2, "0")}${ampm}`;
-                }
-                return (
-                  <div key={r.id} className="flex items-center justify-between bg-white/3 border border-white/8 rounded-xl px-4 py-3">
-                    <div>
-                      <p className="text-sm text-gray-200">{r.description}</p>
-                      <p className="text-xs text-gray-500 mt-0.5">
-                        {schedLabel}{" · "}<span className="capitalize">{r.owner}</span>
-                      </p>
-                    </div>
-                    <button onClick={() => deleteReminder(r.id)}
-                      className="text-xs text-gray-600 hover:text-red-400 transition-all ml-4 shrink-0">
-                      Remove
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {tab === "brain" && (
-        <div className="p-4 space-y-4">
-          {/* Sub-nav */}
-          <div className="flex gap-1 flex-wrap">
-            {(["memories", "people", "commitments", "routines", "audit"] as const).map(s => (
-              <button key={s} onClick={() => setBrainSection(s)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all capitalize ${brainSection === s ? "bg-violet-600/30 text-violet-300" : "text-gray-500 hover:text-gray-300"}`}>
-                {s === "memories" ? "🧠 Facts & Needs" : s === "people" ? "👤 People" : s === "commitments" ? "✅ Commitments" : s === "routines" ? "🔄 Routines" : "📋 Audit"}
-              </button>
-            ))}
-            <button onClick={loadBrainData} className="ml-auto text-xs text-gray-600 hover:text-gray-400 transition-all px-2">↻ Refresh</button>
-          </div>
-
-          {brainLoading && <p className="text-xs text-gray-600 text-center py-8">Loading…</p>}
-
-          {!brainLoading && brainData && brainSection === "memories" && (
-            <div className="space-y-2">
-              {brainData.memories.length === 0 && <p className="text-xs text-gray-600 text-center py-6">No memories yet. Romy learns from every text conversation.</p>}
-              {brainData.memories.map(m => {
-                const privacyColor = m.visibility === "shared" ? "text-gray-600" : m.visibility.includes("tim") ? "text-blue-500" : m.visibility.includes("kenzie") ? "text-pink-500" : "text-gray-600";
-                const typeColor: Record<string, string> = {
-                  household_fact: "text-amber-400", relationship_need: "text-rose-400", preference: "text-violet-400",
-                  pattern: "text-cyan-400", working_context: "text-green-400", event: "text-gray-400", relationship_playbook: "text-purple-400"
-                };
-                return (
-                  <div key={m.id} className="bg-white/3 border border-white/8 rounded-xl px-3 py-2.5 flex items-start gap-3">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-0.5">
-                        <span className={`text-xs font-medium ${typeColor[m.memoryType] ?? "text-gray-500"}`}>{m.memoryType.replace(/_/g, " ")}</span>
-                        {m.category && <span className="text-xs text-gray-600">· {m.category}</span>}
-                        <span className={`text-xs ml-auto ${privacyColor}`}>{m.visibility}</span>
-                      </div>
-                      <p className="text-xs text-gray-200 leading-relaxed">
-                        {m.subject ? <span className="text-gray-400">{m.subject} → </span> : null}
-                        {m.predicate ? <span className="text-gray-400">{m.predicate}: </span> : null}
-                        {m.value}
-                      </p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className="text-xs text-gray-600">{Math.round((m.confidence as unknown as number) * 100)}% confidence</span>
-                        {m.source && <span className="text-xs text-gray-600">· from {m.source}</span>}
-                        {m.patternStatus && <span className="text-xs text-cyan-600">· {m.patternStatus.replace(/_/g, " ")}</span>}
-                      </div>
-                    </div>
-                    <button onClick={() => deleteMemory(m.id)} className="text-xs text-gray-600 hover:text-red-400 transition-all shrink-0">✕</button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {!brainLoading && brainData && brainSection === "people" && (
-            <div className="space-y-2">
-              {brainData.people.length === 0 && <p className="text-xs text-gray-600 text-center py-6">No people yet. Romy learns about people mentioned in conversations.</p>}
-              {brainData.people.map(p => (
-                <div key={p.id} className="bg-white/3 border border-white/8 rounded-xl px-3 py-2.5 flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-violet-600/20 border border-violet-500/20 flex items-center justify-center text-sm font-bold text-violet-300 shrink-0">
-                    {p.name[0]?.toUpperCase()}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm text-white font-medium">{p.name}{p.nickname ? ` (${p.nickname})` : ""}</p>
-                    <div className="text-xs text-gray-400 space-y-0.5 mt-0.5">
-                      {p.relationshipToHousehold && <p>{p.relationshipToHousehold}</p>}
-                      {p.phone && <p>📞 {p.phone}</p>}
-                      {p.notes && <p className="text-gray-500">{p.notes}</p>}
-                    </div>
-                    <p className="text-xs text-gray-600 mt-1">{Math.round((p.confidence as unknown as number) * 100)}% confidence · {p.visibility}</p>
-                  </div>
-                  <button onClick={() => deletePerson(p.id)} className="text-xs text-gray-600 hover:text-red-400 transition-all shrink-0">✕</button>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {!brainLoading && brainData && brainSection === "commitments" && (
-            <div className="space-y-2">
-              {brainData.commitments.length === 0 && <p className="text-xs text-gray-600 text-center py-6">No commitments tracked yet.</p>}
-              {brainData.commitments.map(c => {
-                const statusColor: Record<string, string> = {
-                  open: "text-amber-400 bg-amber-400/10 border-amber-400/20",
-                  completed: "text-green-400 bg-green-400/10 border-green-400/20",
-                  cancelled: "text-gray-500 bg-white/5 border-white/10",
-                  missed: "text-red-400 bg-red-400/10 border-red-400/20",
-                  waiting: "text-blue-400 bg-blue-400/10 border-blue-400/20",
-                };
-                return (
-                  <div key={c.id} className="bg-white/3 border border-white/8 rounded-xl px-3 py-2.5">
-                    <div className="flex items-start gap-2">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs text-gray-200">{c.description}</p>
-                        <div className="flex items-center gap-2 mt-1 flex-wrap">
-                          {c.owner && <span className="text-xs text-gray-500">owner: {c.owner}</span>}
-                          {c.dueDate && <span className="text-xs text-gray-500">due {c.dueDate}{c.dueTime ? ` at ${c.dueTime}` : ""}</span>}
-                          <span className={`text-xs px-1.5 py-0.5 rounded border font-medium ${statusColor[c.status] ?? "text-gray-400"}`}>{c.status}</span>
-                        </div>
-                      </div>
-                      {c.status === "open" && (
-                        <div className="flex gap-1 shrink-0">
-                          <button onClick={() => updateCommitment(c.id, "completed")} className="text-xs px-2 py-0.5 rounded bg-green-600/20 text-green-400 hover:bg-green-600/40 border border-green-500/20 transition-all">Done</button>
-                          <button onClick={() => updateCommitment(c.id, "cancelled")} className="text-xs text-gray-600 hover:text-red-400 transition-all px-1">✕</button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {!brainLoading && brainData && brainSection === "routines" && (
-            <div className="space-y-2">
-              {brainData.routines.length === 0 && <p className="text-xs text-gray-600 text-center py-6">No routines detected yet.</p>}
-              {brainData.routines.map(r => (
-                <div key={r.id} className="bg-white/3 border border-white/8 rounded-xl px-3 py-2.5 flex items-start gap-3">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs text-gray-200 font-medium">{r.routineName}</p>
-                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                      {r.recurrence && <span className="text-xs text-gray-500">{r.recurrence}</span>}
-                      {r.expectedTime && <span className="text-xs text-gray-500">at {r.expectedTime}</span>}
-                      {r.participants && <span className="text-xs text-gray-500">· {r.participants}</span>}
-                      <span className={`text-xs ${r.confirmationStatus === "confirmed" ? "text-green-400" : "text-amber-400"}`}>
-                        {r.confirmationStatus}
-                      </span>
-                    </div>
-                    <p className="text-xs text-gray-600 mt-0.5">{Math.round((r.confidence as unknown as number) * 100)}% confidence</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {!brainLoading && brainData && brainSection === "audit" && (
-            <div className="space-y-1.5">
-              {brainData.audit.length === 0 && <p className="text-xs text-gray-600 text-center py-6">No audit entries yet.</p>}
-              {brainData.audit.map(a => (
-                <div key={a.id} className="bg-white/3 border border-white/8 rounded-lg px-3 py-2 flex items-center gap-3">
-                  <span className={`text-xs font-mono px-1.5 py-0.5 rounded border ${a.action === "create" ? "text-green-400 border-green-500/20 bg-green-400/10" : a.action === "update" ? "text-blue-400 border-blue-500/20 bg-blue-400/10" : "text-gray-400 border-white/10 bg-white/5"}`}>{a.action}</span>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs text-gray-400">{a.memoryTable} #{a.memoryId}{a.reason ? ` · ${a.reason}` : ""}</p>
-                    <p className="text-xs text-gray-600">{new Date(a.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} · {a.source}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {tab === "settings" && (() => {
-        const FIELDS: { key: string; label: string; placeholder: string; multiline?: boolean }[] = [
-          { key: "location", label: "Location", placeholder: "e.g. Austin, TX" },
-          { key: "timezone", label: "Time Zone", placeholder: "e.g. America/Chicago" },
-          { key: "anniversary", label: "Anniversary Date", placeholder: "e.g. June 14, 2019" },
-          { key: "household_members", label: "Household Members", placeholder: "e.g. Tim, Mikenzie, dog named Duke" },
-          { key: "tim_schedule", label: "Tim's Schedule", placeholder: "e.g. Works M–F 9–5 from home" },
-          { key: "mikenzie_schedule", label: "Mikenzie's Schedule", placeholder: "e.g. Stay-at-home, kids' activities Tue/Thu" },
-          { key: "custom_context", label: "Additional Context", placeholder: "Anything else Romy should know about your household…", multiline: true },
-        ];
-
-        return (
-          <div className="p-5 space-y-4">
-            <p className="text-xs text-gray-600">These are injected into every Romy conversation so she always has context about your household.</p>
-            {FIELDS.map(f => (
-              <div key={f.key}>
-                <label className="block text-xs text-gray-500 mb-1">{f.label}</label>
-                {f.multiline ? (
-                  <textarea
-                    rows={3}
-                    value={settingsValues[f.key] ?? ""}
-                    onChange={e => setSettingsValues(prev => ({ ...prev, [f.key]: e.target.value }))}
-                    placeholder={f.placeholder}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500/40 resize-none transition-colors"
-                  />
-                ) : (
-                  <input
-                    value={settingsValues[f.key] ?? ""}
-                    onChange={e => setSettingsValues(prev => ({ ...prev, [f.key]: e.target.value }))}
-                    placeholder={f.placeholder}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500/40 transition-colors"
-                  />
-                )}
-              </div>
-            ))}
-            <div className="flex items-center gap-3 pt-1">
-              <button
-                onClick={async () => {
-                  setSettingsSaving(true);
-                  try {
-                    await fetch(`${BASE}api/romy/settings`, {
-                      method: "PUT",
-                      credentials: "include",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ settings: settingsValues }),
-                    });
-                    setSettingsSaved(true);
-                    setTimeout(() => setSettingsSaved(false), 3000);
-                  } catch {}
-                  setSettingsSaving(false);
-                }}
-                disabled={settingsSaving}
-                className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40"
-              >
-                {settingsSaving ? "Saving…" : "Save Settings"}
-              </button>
-              {settingsSaved && <span className="text-xs text-green-400">✓ Saved — Romy will use these in all future conversations</span>}
-            </div>
-          </div>
-        );
-      })()}
     </div>
   );
 }
@@ -5485,8 +5122,8 @@ function GoalsTab() {
 
 // ─── Share link helpers ────────────────────────────────────────────────────────
 
-type AppTab = "tracker" | "mtracker" | "emotions" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos" | "goals" | "romy";
-const VALID_TABS: AppTab[] = ["tracker","mtracker","emotions","ideas","stories","videos","experiences","hotthoughts","photos","goals","romy"];
+type AppTab = "people" | "romy" | "settings" | "tracker" | "mtracker" | "emotions" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos" | "goals";
+const VALID_TABS: AppTab[] = ["people","romy","settings","tracker","mtracker","emotions","ideas","stories","videos","experiences","hotthoughts","photos","goals"];
 
 function buildShareUrl(tab: AppTab, itemId: string): string {
   const url = new URL(window.location.href);
@@ -5514,7 +5151,7 @@ function CopyLinkButton({ tab, itemId }: { tab: AppTab; itemId: string }) {
 
 function getInitialTab(): AppTab {
   const p = new URLSearchParams(window.location.search).get("tab");
-  return VALID_TABS.includes(p as AppTab) ? (p as AppTab) : "romy";
+  return VALID_TABS.includes(p as AppTab) ? (p as AppTab) : "people";
 }
 function getInitialItemId(): string | undefined {
   return new URLSearchParams(window.location.search).get("item") ?? undefined;
@@ -5524,10 +5161,6 @@ export default function Home() {
   const { isLoading: authLoading, isAuthenticated, sendOtp, verifyOtp, logout } = useAuth();
   const [tab, setTab] = useState<AppTab>(getInitialTab);
   const [deepLinkItemId] = useState<string | undefined>(getInitialItemId);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [trackerMenuOpen, setTrackerMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const trackerMenuRef = useRef<HTMLDivElement>(null);
   // Derive owner from active tab
   const trackerOwner = tab === "mtracker" ? "mikenzie" : "tim";
 
@@ -5692,7 +5325,7 @@ export default function Home() {
             <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent">
               Romy
             </h1>
-            <p className="text-gray-500 text-sm mt-1">Track your intimacy &amp; connection over time</p>
+            <p className="text-gray-500 text-sm mt-1">Household management</p>
           </div>
           <div className="flex items-center gap-3">
             {/* Period badge */}
@@ -5741,16 +5374,15 @@ export default function Home() {
         {/* Nav */}
         <div className="flex items-center gap-1 mb-8">
           {([
-            { id: "romy", label: "Romy" },
-            { id: "tracker", label: "Tim" },
-            { id: "mtracker", label: "Mikenzie" },
-            { id: "emotions", label: "Emotions" },
-          ] as const).map(({ id, label }) => (
+            { id: "people" as const, label: "People" },
+            { id: "romy" as const, label: "Romy" },
+            { id: "settings" as const, label: "Settings" },
+          ]).map(({ id, label }) => (
             <button
               key={id}
               onClick={() => setTab(id)}
               className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${
-                tab === id
+                tab === id || (id === "settings" && ["tracker","mtracker","emotions","ideas","stories","videos","experiences","hotthoughts","photos","goals"].includes(tab))
                   ? "bg-violet-600 text-white"
                   : "text-gray-500 hover:text-gray-200 hover:bg-white/5"
               }`}
@@ -5758,52 +5390,6 @@ export default function Home() {
               {label}
             </button>
           ))}
-
-          <div className="w-px h-5 bg-white/10 mx-1" />
-
-          {/* More dropdown */}
-          <div className="relative" ref={menuRef}>
-            <button
-              onClick={() => { setMenuOpen((o) => !o); }}
-              className={`flex items-center gap-1 px-4 py-2 rounded-xl text-sm font-medium transition-all ${
-                !["tracker","mtracker","emotions","romy"].includes(tab)
-                  ? "bg-violet-600 text-white"
-                  : "text-gray-500 hover:text-gray-200 hover:bg-white/5"
-              }`}
-            >
-              More
-              <svg className={`w-3.5 h-3.5 transition-transform ${menuOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-              </svg>
-            </button>
-
-            {menuOpen && (
-              <div
-                className="absolute left-0 top-full mt-1.5 w-44 bg-[#13182a] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden py-1"
-                onMouseLeave={() => setMenuOpen(false)}
-              >
-                {([
-                  { id: "goals", label: "Goals" },
-                  { id: "ideas", label: "Ideas" },
-                  { id: "stories", label: "Stories" },
-                  { id: "videos", label: "Videos" },
-                  { id: "experiences", label: "Experiences" },
-                  { id: "hotthoughts", label: "Hot Thoughts" },
-                  { id: "photos", label: "Photos" },
-                ] as const).map(({ id, label }) => (
-                  <button
-                    key={id}
-                    onClick={() => { setTab(id); setMenuOpen(false); }}
-                    className={`w-full text-left px-4 py-2.5 text-sm transition-all ${
-                      tab === id ? "text-violet-300 bg-violet-600/15" : "text-gray-400 hover:bg-white/5 hover:text-white"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
 
         {/* ── MIKENZIE'S TRACKER ── */}
@@ -6212,6 +5798,16 @@ export default function Home() {
         {tab === "hotthoughts" && <HotThoughtsTab />}
         {tab === "photos" && <PhotosTab initialItemId={deepLinkItemId} />}
         {tab === "romy" && <RomyTab />}
+        {tab === "people" && <PeopleTab />}
+        {tab === "settings" && <SettingsPanel setTab={setTab} />}
+        {(["tracker","mtracker","emotions","ideas","stories","videos","experiences","hotthoughts","photos","goals"] as AppTab[]).includes(tab) && (
+          <div className="mb-4">
+            <button onClick={() => setTab("settings")} className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-violet-300 transition-all">
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+              Back to Settings
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
