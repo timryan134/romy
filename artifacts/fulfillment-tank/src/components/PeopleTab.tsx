@@ -371,20 +371,26 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const inp = "bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors";
 
   return (
-    <div className="divide-y divide-white/6">
+    <div className="space-y-0">
       {[1,2,3,4,5,6,7].map(day => (
-        <div key={day} className="flex gap-3 py-3 items-start">
-          {/* Fixed-width day label — always on same line as first item / + */}
-          <p className="w-9 shrink-0 text-xs font-semibold text-gray-400 uppercase tracking-wider pt-1.5">
-            {DOW_LABELS[day]}
-          </p>
+        <div key={day}>
+          {/* Day label row */}
+          <div className="flex items-center justify-between py-2">
+            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{DOW_LABELS[day]}</p>
+            {addingDay !== day && (
+              <button onClick={() => openForm(day)}
+                className="w-6 h-6 flex items-center justify-center rounded-full text-gray-600 hover:text-violet-400 hover:bg-violet-500/10 transition-all text-lg leading-none">
+                +
+              </button>
+            )}
+          </div>
 
-          {/* Items column */}
-          <div className="flex-1 min-w-0 space-y-1">
+          {/* Items directly under the day label */}
+          <div className="space-y-1 mb-1">
             {(byDay[day] ?? []).map(item => (
               <div key={item.id}
                 style={{ borderLeft: "2px solid #7c3aed" }}
-                className="flex items-center gap-3 bg-white/4 hover:bg-white/6 rounded-r-lg pl-3 pr-2 py-2 group transition-colors">
+                className="flex items-center gap-3 bg-white/4 hover:bg-white/6 rounded-r-lg pl-3 pr-3 py-2 group transition-colors">
                 <div className="flex-1 min-w-0">
                   <p className={`text-sm truncate transition-colors ${item.done ? "line-through text-gray-500" : "text-gray-200"}`}>
                     {item.title}
@@ -412,7 +418,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
             ))}
 
             {addingDay === day && (
-              <form onSubmit={save} className="flex flex-wrap gap-2 items-center">
+              <form onSubmit={save} className="flex flex-wrap gap-2 items-center py-1">
                 <input autoFocus value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
                   placeholder="Event name" className={`${inp} flex-1 min-w-32`} />
                 <input type="time" value={form.startTime} onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))}
@@ -430,14 +436,6 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
               </form>
             )}
           </div>
-
-          {/* + button — always on the same line as the day label */}
-          {addingDay !== day && (
-            <button onClick={() => openForm(day)}
-              className="w-6 h-6 flex items-center justify-center rounded-full text-gray-600 hover:text-violet-400 hover:bg-violet-500/10 transition-all text-lg leading-none shrink-0 mt-0.5">
-              +
-            </button>
-          )}
         </div>
       ))}
     </div>
