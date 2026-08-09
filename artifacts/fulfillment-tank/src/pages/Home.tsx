@@ -164,10 +164,9 @@ function LiveClock() {
   const date = now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   const time = now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true });
   return (
-    <div className="text-right select-none">
-      <p className="text-xs text-gray-600 leading-tight">{date}</p>
-      <p className="text-sm tabular-nums text-gray-500 leading-tight">{time}</p>
-    </div>
+    <p className="text-xs tabular-nums text-gray-500 select-none whitespace-nowrap">
+      {date} <span className="text-gray-700 mx-1">·</span> {time}
+    </p>
   );
 }
 
@@ -5072,9 +5071,9 @@ export default function Home() {
       {/* ── Left Sidebar ── */}
       <aside className="w-56 shrink-0 bg-[#090d18] border-r border-white/8 flex flex-col">
         {/* Logo */}
-        <div className="px-5 py-5 border-b border-white/8">
-          <h1 className="text-base font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent tracking-tight">Romy</h1>
-          <p className="text-xs text-gray-600 mt-0.5">{householdName ?? "Household"}</p>
+        <div className="px-5 py-2 border-b border-white/8 flex flex-col justify-center" style={{minHeight: "37px"}}>
+          <h1 className="text-base font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent tracking-tight leading-tight">Romy</h1>
+          <p className="text-xs text-gray-600 leading-tight">{householdName ?? "Household"}</p>
         </div>
 
         {/* Nav */}

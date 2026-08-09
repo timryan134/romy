@@ -472,28 +472,34 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
 
     // Capture newDone from latest state inside the updater (not from stale item prop)
     let newDone = !item.done;
+    let shouldCelebrate = false;
+
+    // Step 1: mark done immediately — no reorder yet so the list doesn't jump mid-click
     setItems(prev => {
       const current = prev.find(x => x.id === item.id);
       if (!current) return prev;
       newDone = !current.done;
       const updated = prev.map(x => x.id === item.id ? { ...x, done: newDone } : x);
-      // Check if all items for this day are now done → celebrate
       if (newDone) {
         const dayItems = updated.filter(x => x.dayOfWeek === current.dayOfWeek);
-        if (dayItems.length > 0 && dayItems.every(x => x.done)) {
-          playCelebrationSound();
-          setCelebrating(true);
-        }
+        if (dayItems.length > 0 && dayItems.every(x => x.done)) shouldCelebrate = true;
       }
-      // Sink done items to the bottom within each day
-      const days = [1,2,3,4,5,6,7];
-      const result: ScheduleItem[] = [];
-      for (const day of days) {
-        const di = updated.filter(x => x.dayOfWeek === day);
-        result.push(...di.filter(x => !x.done), ...di.filter(x => x.done));
-      }
-      return result;
+      return updated;
     });
+
+    // Step 2: reorder after a short pause so the list doesn't shift while finger is still down
+    setTimeout(() => {
+      if (shouldCelebrate) { playCelebrationSound(); setCelebrating(true); }
+      setItems(prev => {
+        const days = [1,2,3,4,5,6,7];
+        const result: ScheduleItem[] = [];
+        for (const day of days) {
+          const di = prev.filter(x => x.dayOfWeek === day);
+          result.push(...di.filter(x => !x.done), ...di.filter(x => x.done));
+        }
+        return result;
+      });
+    }, 450);
 
     try {
       await fetch(`${BASE}api/contacts/${contactId}/schedule/${item.id}`, {
