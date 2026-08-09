@@ -305,7 +305,7 @@ router.patch("/contacts/:contactId/schedule/:id", async (req: Request, res: Resp
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
-  const { title, dayOfWeek, startTime, endTime, color, recurring, weekOf, notes } = req.body ?? {};
+  const { title, dayOfWeek, startTime, endTime, color, recurring, weekOf, notes, done } = req.body ?? {};
   const [item] = await db.update(contactScheduleItemsTable)
     .set({
       ...(title !== undefined ? { title } : {}),
@@ -316,6 +316,7 @@ router.patch("/contacts/:contactId/schedule/:id", async (req: Request, res: Resp
       ...(recurring !== undefined ? { recurring } : {}),
       ...(weekOf !== undefined ? { weekOf } : {}),
       ...(notes !== undefined ? { notes } : {}),
+      ...(done !== undefined ? { done } : {}),
     })
     .where(and(eq(contactScheduleItemsTable.id, id), eq(contactScheduleItemsTable.contactId, contactId)))
     .returning();

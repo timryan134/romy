@@ -11,7 +11,7 @@ export type { ContactTab };
 type Todo = { id: number; contactId: number; title: string; done: boolean; priority: string; dueDate?: string; createdAt: string };
 type Project = { id: number; contactId: number; name: string; description?: string; status: string; dueDate?: string; createdAt: string; updatedAt: string };
 type Goal = { id: number; contactId: number; title: string; description?: string; targetDate?: string; status: string; createdAt: string; updatedAt: string };
-type ScheduleItem = { id: number; contactId: number; title: string; dayOfWeek: number; startTime?: string; endTime?: string; color: string; recurring: boolean; weekOf?: string; notes?: string; createdAt: string };
+type ScheduleItem = { id: number; contactId: number; title: string; dayOfWeek: number; startTime?: string; endTime?: string; color: string; recurring: boolean; weekOf?: string; notes?: string; done: boolean; createdAt: string };
 type Message = { id: number; recipient: string; content: string; sentAt: string; direction?: string };
 type Reminder = { id: number; owner: string; description: string; frequency?: string; intervalMinutes?: number; dayOfWeek?: number; dayOfMonth?: number; daysBefore: number; active: boolean; reminderTime?: string; isOneTime?: boolean; dueAt?: string; deliveryChannel?: string };
 
@@ -353,6 +353,16 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
     setItems(i => i.filter(x => x.id !== id));
   }
 
+  async function toggleDone(item: ScheduleItem) {
+    const newDone = !item.done;
+    setItems(prev => prev.map(x => x.id === item.id ? { ...x, done: newDone } : x));
+    await fetch(`${BASE}api/contacts/${contactId}/schedule/${item.id}`, {
+      method: "PATCH", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ done: newDone }),
+    });
+  }
+
   if (loading) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
 
   const byDay: Record<number, ScheduleItem[]> = {};
@@ -363,32 +373,53 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   return (
     <div className="divide-y divide-white/6">
       {[1,2,3,4,5,6,7].map(day => (
-        <div key={day} className="flex gap-4 py-3 items-start">
-          {/* Day label */}
-          <div className="w-10 shrink-0 pt-0.5">
-            <p className="text-xs font-semibold text-gray-400">{DOW_LABELS[day]}</p>
+        <div key={day} className="py-3">
+          {/* Day header row */}
+          <div className="flex items-center gap-3">
+            <p className="text-xs font-semibold text-gray-400 w-10 shrink-0">{DOW_LABELS[day]}</p>
+            {addingDay !== day && (
+              <button onClick={() => openForm(day)}
+                className="w-5 h-5 flex items-center justify-center rounded-full text-gray-600 hover:text-violet-400 hover:bg-violet-500/10 transition-all text-sm ml-auto">
+                +
+              </button>
+            )}
           </div>
 
-          {/* Events + form */}
-          <div className="flex-1 min-w-0 space-y-1.5">
+          {/* Nested items */}
+          <div className="ml-10 mt-1.5 space-y-1">
             {(byDay[day] ?? []).map(item => (
-              <div key={item.id} style={{ borderLeft: `2px solid ${item.color}` }}
-                className="flex items-center gap-2 bg-white/4 rounded-lg px-3 py-1.5 group">
+              <div key={item.id}
+                className="flex items-center gap-2.5 group rounded-lg px-2 py-1.5 hover:bg-white/3 transition-colors">
+                {/* Checkbox */}
+                <button onClick={() => toggleDone(item)}
+                  className={`w-4 h-4 rounded border shrink-0 flex items-center justify-center transition-all ${
+                    item.done
+                      ? "bg-violet-600 border-violet-600"
+                      : "border-white/20 hover:border-violet-400"
+                  }`}>
+                  {item.done && (
+                    <svg className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                    </svg>
+                  )}
+                </button>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm text-gray-200 truncate">{item.title}</p>
+                  <p className={`text-sm truncate transition-colors ${item.done ? "line-through text-gray-600" : "text-gray-200"}`}>
+                    {item.title}
+                  </p>
                   {(item.startTime || item.endTime) && (
-                    <p className="text-xs text-gray-500 mt-0.5">
+                    <p className="text-xs text-gray-600 mt-0.5">
                       {[item.startTime, item.endTime].filter(Boolean).join(" – ")}
                     </p>
                   )}
                 </div>
                 <button onClick={() => del(item.id)}
-                  className="text-gray-600 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all text-xs shrink-0">✕</button>
+                  className="text-gray-700 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all text-xs shrink-0">✕</button>
               </div>
             ))}
 
-            {addingDay === day ? (
-              <form onSubmit={save} className="flex flex-wrap gap-2 items-center pt-1">
+            {addingDay === day && (
+              <form onSubmit={save} className="flex flex-wrap gap-2 items-center pt-1 pl-1">
                 <input autoFocus value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
                   placeholder="Event name" className={`${inp} flex-1 min-w-32`} />
                 <input type="time" value={form.startTime} onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))}
@@ -404,16 +435,8 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
                   </button>
                 </div>
               </form>
-            ) : null}
+            )}
           </div>
-
-          {/* + button */}
-          {addingDay !== day && (
-            <button onClick={() => openForm(day)}
-              className="shrink-0 w-6 h-6 flex items-center justify-center rounded-full text-gray-600 hover:text-violet-400 hover:bg-violet-500/10 transition-all text-base mt-0.5">
-              +
-            </button>
-          )}
         </div>
       ))}
     </div>

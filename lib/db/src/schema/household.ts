@@ -96,6 +96,7 @@ export const contactScheduleItemsTable = pgTable("contact_schedule_items", {
   recurring: boolean("recurring").notNull().default(true), // true = every week, false = one-off
   weekOf: varchar("week_of", { length: 20 }), // ISO date of Mon for one-off items
   notes: text("notes"),
+  done: boolean("done").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
