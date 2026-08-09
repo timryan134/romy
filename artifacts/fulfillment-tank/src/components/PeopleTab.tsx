@@ -423,6 +423,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const [form, setForm] = useState({ title: "", startTime: "", endTime: "" });
   const [saving, setSaving] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
+  const togglingIds = useRef<Set<number>>(new Set());
   // Drag state
   const dragId = useRef<number | null>(null);
   const dragOverId = useRef<number | null>(null);
@@ -465,12 +466,20 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   }
 
   async function toggleDone(item: ScheduleItem) {
-    const newDone = !item.done;
+    // Prevent concurrent toggles on the same item
+    if (togglingIds.current.has(item.id)) return;
+    togglingIds.current.add(item.id);
+
+    // Capture newDone from latest state inside the updater (not from stale item prop)
+    let newDone = !item.done;
     setItems(prev => {
+      const current = prev.find(x => x.id === item.id);
+      if (!current) return prev;
+      newDone = !current.done;
       const updated = prev.map(x => x.id === item.id ? { ...x, done: newDone } : x);
       // Check if all items for this day are now done → celebrate
       if (newDone) {
-        const dayItems = updated.filter(x => x.dayOfWeek === item.dayOfWeek);
+        const dayItems = updated.filter(x => x.dayOfWeek === current.dayOfWeek);
         if (dayItems.length > 0 && dayItems.every(x => x.done)) {
           playCelebrationSound();
           setCelebrating(true);
@@ -485,11 +494,16 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
       }
       return result;
     });
-    await fetch(`${BASE}api/contacts/${contactId}/schedule/${item.id}`, {
-      method: "PATCH", credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ done: newDone }),
-    });
+
+    try {
+      await fetch(`${BASE}api/contacts/${contactId}/schedule/${item.id}`, {
+        method: "PATCH", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ done: newDone }),
+      });
+    } finally {
+      togglingIds.current.delete(item.id);
+    }
   }
 
   function onDragStart(id: number) {

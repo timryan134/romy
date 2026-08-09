@@ -164,7 +164,7 @@ function LiveClock() {
   const date = now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   const time = now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true });
   return (
-    <div className="fixed top-3 right-4 z-40 text-right pointer-events-none select-none">
+    <div className="text-right select-none">
       <p className="text-xs text-gray-600 leading-tight">{date}</p>
       <p className="text-sm tabular-nums text-gray-500 leading-tight">{time}</p>
     </div>
@@ -4888,7 +4888,7 @@ export default function Home() {
   // ── My own sections nav ──────────────────────────────────────────────────────
   // "me" = viewing my own ContactProfile sub-tab; "fulfillment" = FulfillmentTab; null = other (settings etc)
   const [sideSection, setSideSection] = useState<"me" | "fulfillment" | "manage" | "home" | "profile" | null>("me");
-  const [meTab, setMeTab] = useState<ContactTab>("overview");
+  const [meTab, setMeTab] = useState<ContactTab>("schedule");
   const [selectedMember, setSelectedMember] = useState<Contact | null>(null);
   const [sidebarContacts, setSidebarContacts] = useState<Contact[]>([]);
   const BASE_CONTACTS = import.meta.env.BASE_URL;
@@ -5083,8 +5083,6 @@ export default function Home() {
           {/* ── My sections ── */}
           <div className="space-y-0.5">
             {([
-              { id: "overview" as ContactTab,   label: "Overview",   icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg> },
-              { id: "todos" as ContactTab,       label: "To-dos",     icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" /></svg> },
               { id: "schedule" as ContactTab,    label: "Schedule",   icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg> },
               { id: "projects" as ContactTab,    label: "Projects",   icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" /></svg> },
               { id: "goals" as ContactTab,       label: "Goals",      icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg> },
@@ -5166,7 +5164,12 @@ export default function Home() {
 
 
       {/* ── Main Content ── */}
-      <main className="flex-1 overflow-y-auto">
+      <main className="flex-1 flex flex-col overflow-hidden">
+        {/* Slim top header */}
+        <div className="shrink-0 flex items-center justify-end px-6 py-2 border-b border-white/5">
+          <LiveClock />
+        </div>
+        <div className="flex-1 overflow-y-auto">
         <div className="max-w-5xl mx-auto px-6 py-8">
           {tab === "tracker" && (
             <div className="flex justify-end mb-6">
@@ -5602,6 +5605,7 @@ export default function Home() {
         {sideSection === "home" && <HomeProfilePanel />}
         {sideSection === "profile" && <MyProfilePanel />}
         {tab === "settings" && <SettingsPanel setTab={setTab} onLogout={logout} />}
+        </div>
         </div>
       </main>
     </div>
