@@ -423,6 +423,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const [form, setForm] = useState({ title: "", startTime: "", endTime: "" });
   const [saving, setSaving] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
+  const [reordering, setReordering] = useState(false);
   const togglingIds = useRef<Set<number>>(new Set());
   // Drag state
   const dragId = useRef<number | null>(null);
@@ -487,7 +488,8 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
       return updated;
     });
 
-    // Step 2: reorder after a short pause so the list doesn't shift while finger is still down
+    // Step 2: block all item clicks during the transition, then reorder
+    setReordering(true);
     setTimeout(() => {
       if (shouldCelebrate) { playCelebrationSound(); setCelebrating(true); }
       setItems(prev => {
@@ -499,6 +501,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
         }
         return result;
       });
+      setReordering(false);
     }, 450);
 
     try {
@@ -617,7 +620,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
           </div>
 
           {/* Items directly under the day label */}
-          <div className="mb-1" onDragOver={e => e.preventDefault()} onDrop={e => onDrop(e, day)}>
+          <div className={`mb-1 ${reordering ? "pointer-events-none" : ""}`} onDragOver={e => e.preventDefault()} onDrop={e => onDrop(e, day)}>
             {(byDay[day] ?? []).map(item => (
               <div key={item.id} className="relative mb-1">
                 {/* Drop line — BEFORE */}
