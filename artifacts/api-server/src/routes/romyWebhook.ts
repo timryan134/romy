@@ -6,26 +6,45 @@
  */
 import { Router, type IRouter, type Request, type Response } from "express";
 import { openai } from "@workspace/integrations-openai-ai-server";
-import { db, romyTextsTable } from "@workspace/db";
-import { desc, eq } from "drizzle-orm";
+import { db, romyTextsTable, householdsTable } from "@workspace/db";
+import { and, desc, eq } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
 import { buildSettingsContext } from "../lib/romyDocs";
+
+/**
+ * All SMS members (Tim, Mikenzie) share a single household managed by the
+ * ROMY_HOUSEHOLD_EMAIL env var. This avoids splitting their conversation
+ * history into separate tenant buckets and supports the future household-
+ * members feature without a schema change.
+ */
+const ROMY_HOUSEHOLD_EMAIL = process.env.ROMY_HOUSEHOLD_EMAIL ?? "tim.ryan134@gmail.com";
+
+let sharedHouseholdId: number | null = null;
+
+async function getSharedHouseholdId(): Promise<number | null> {
+  if (sharedHouseholdId !== null) return sharedHouseholdId;
+  const [row] = await db.select().from(householdsTable)
+    .where(eq(householdsTable.ownerEmail, ROMY_HOUSEHOLD_EMAIL))
+    .limit(1);
+  if (row) { sharedHouseholdId = row.id; return row.id; }
+  return null;
+}
 
 const router: IRouter = Router();
 
 const TIM_PHONE = process.env.TIM_PHONE!;
 const MIKENZIE_PHONE = process.env.MIKENZIE_PHONE!;
 
-function identifySender(from: string): { name: "tim" | "mikenzie"; phone: string } | null {
+function identifySender(from: string): { name: string; phone: string } | null {
   const clean = (p: string) => p.replace(/\D/g, "");
   if (clean(from) === clean(TIM_PHONE)) return { name: "tim", phone: TIM_PHONE };
   if (clean(from) === clean(MIKENZIE_PHONE)) return { name: "mikenzie", phone: MIKENZIE_PHONE };
   return null;
 }
 
-async function getRecentConversation(phone: string): Promise<{ role: "user" | "assistant"; content: string }[]> {
+async function getRecentConversation(phone: string, householdId: number): Promise<{ role: "user" | "assistant"; content: string }[]> {
   const recent = await db.select().from(romyTextsTable)
-    .where(eq(romyTextsTable.phone, phone))
+    .where(and(eq(romyTextsTable.householdId, householdId), eq(romyTextsTable.phone, phone)))
     .orderBy(desc(romyTextsTable.sentAt))
     .limit(10);
 
@@ -67,15 +86,23 @@ router.post("/api/romy/webhook", async (req: Request, res: Response) => {
 
     console.log(`[romy-webhook] inbound from ${sender.name}: ${incomingText}`);
 
+    // Both Tim and Mikenzie belong to the shared household
+    const householdId = await getSharedHouseholdId();
+    if (!householdId) {
+      console.warn(`[romy-webhook] no household found for ${ROMY_HOUSEHOLD_EMAIL}, dropping message`);
+      return;
+    }
+
     const [, history, settings] = await Promise.all([
       db.insert(romyTextsTable).values({
+        householdId,
         recipient: sender.name,
         phone: sender.phone,
         content: incomingText,
         direction: "inbound",
       }),
-      getRecentConversation(sender.phone),
-      buildSettingsContext().catch(() => ""),
+      getRecentConversation(sender.phone, householdId),
+      buildSettingsContext(householdId).catch(() => ""),
     ]);
 
     const systemMsg = ROMY_SYSTEM + (settings ? `\n\n${settings}` : "");
@@ -95,6 +122,7 @@ router.post("/api/romy/webhook", async (req: Request, res: Response) => {
 
     await sendSms({ to: sender.phone, content: reply });
     await db.insert(romyTextsTable).values({
+      householdId,
       recipient: sender.name,
       phone: sender.phone,
       content: reply,

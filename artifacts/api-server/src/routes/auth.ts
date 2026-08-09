@@ -8,16 +8,11 @@ import {
   SESSION_TTL,
   type SessionData,
 } from "../lib/auth";
-import { db, otpCodesTable } from "@workspace/db";
+import { db, otpCodesTable, householdsTable } from "@workspace/db";
 import { and, eq, gt } from "drizzle-orm";
 import { sendEmail } from "../lib/mailgun";
 
 const router: IRouter = Router();
-
-const ALLOWED_EMAILS = (process.env.ALLOWED_EMAILS ?? "")
-  .split(",")
-  .map((e) => e.trim().toLowerCase())
-  .filter(Boolean);
 
 // "email=First Last,email2=First2 Last2"
 const USER_DISPLAY_NAMES: Record<string, { firstName: string; lastName: string }> =
@@ -46,16 +41,39 @@ function setSessionCookie(res: Response, sid: string) {
 }
 
 function generateOtp(): string {
-  // Cryptographically random 6-digit code
   return String(crypto.randomInt(100000, 999999));
 }
 
+/** Find or create a household for the given email. Returns the household row. */
+async function upsertHousehold(email: string) {
+  // Try to find existing
+  const [existing] = await db
+    .select()
+    .from(householdsTable)
+    .where(eq(householdsTable.ownerEmail, email))
+    .limit(1);
+  if (existing) return existing;
+
+  // Create new — derive a friendly default name from email
+  const localPart = email.split("@")[0] ?? "My";
+  const defaultName = `${localPart.charAt(0).toUpperCase()}${localPart.slice(1)}'s Household`;
+  const [created] = await db
+    .insert(householdsTable)
+    .values({ ownerEmail: email, name: defaultName })
+    .returning();
+  return created!;
+}
+
 // GET /api/auth/user
-router.get("/auth/user", (req: Request, res: Response) => {
-  res.json({ authenticated: req.isAuthenticated() });
+router.get("/auth/user", async (req: Request, res: Response) => {
+  res.json({
+    authenticated: req.isAuthenticated(),
+    householdId: req.householdId ?? null,
+    householdName: req.householdName ?? null,
+  });
 });
 
-// POST /api/auth/send-otp
+// POST /api/auth/send-otp  — open to anyone
 router.post("/auth/send-otp", async (req: Request, res: Response) => {
   const { email } = req.body ?? {};
 
@@ -65,12 +83,6 @@ router.post("/auth/send-otp", async (req: Request, res: Response) => {
   }
 
   const normalised = email.trim().toLowerCase();
-
-  if (!ALLOWED_EMAILS.includes(normalised)) {
-    // Return 200 so we don't leak which emails are allowed
-    res.json({ sent: true });
-    return;
-  }
 
   const code = generateOtp();
   const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
@@ -86,10 +98,10 @@ router.post("/auth/send-otp", async (req: Request, res: Response) => {
   try {
     await sendEmail({
       to: normalised,
-      subject: "Your Fulfillment Tank login code",
+      subject: "Your Romy login code",
       html: `
         <div style="font-family:sans-serif;background:#0d1117;color:#e6edf3;padding:32px;border-radius:12px;max-width:420px">
-          <h2 style="margin:0 0 8px;font-size:22px;color:#c084fc">Fulfillment Tank</h2>
+          <h2 style="margin:0 0 8px;font-size:22px;color:#c084fc">Romy</h2>
           <p style="color:#8b949e;margin:0 0 24px">Your one-time login code:</p>
           <div style="font-size:40px;font-weight:bold;letter-spacing:10px;color:#fff;background:#161b22;border:1px solid #30363d;border-radius:10px;padding:20px;text-align:center">
             ${code}
@@ -99,7 +111,7 @@ router.post("/auth/send-otp", async (req: Request, res: Response) => {
           </p>
         </div>
       `,
-      text: `Your Fulfillment Tank login code is: ${code}\n\nExpires in ${OTP_TTL_MINUTES} minutes.`,
+      text: `Your Romy login code is: ${code}\n\nExpires in ${OTP_TTL_MINUTES} minutes.`,
     });
   } catch (err) {
     console.error("Mailgun send error:", err);
@@ -146,6 +158,9 @@ router.post("/auth/verify-otp", async (req: Request, res: Response) => {
     .set({ used: true })
     .where(eq(otpCodesTable.id, row.id));
 
+  // Upsert household — creates one on first login
+  const household = await upsertHousehold(normalised);
+
   const profile = USER_DISPLAY_NAMES[normalised];
   const sessionData: SessionData = {
     user: {
@@ -155,12 +170,14 @@ router.post("/auth/verify-otp", async (req: Request, res: Response) => {
       lastName: profile?.lastName ?? null,
       profileImageUrl: null,
     },
+    householdId: household.id,
+    householdName: household.name,
     access_token: "",
   };
 
   const sid = await createSession(sessionData);
   setSessionCookie(res, sid);
-  res.json({ success: true });
+  res.json({ success: true, householdName: household.name });
 });
 
 // POST /api/auth/logout

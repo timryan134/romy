@@ -1,21 +1,38 @@
 import cron from "node-cron";
 import { openai } from "@workspace/integrations-openai-ai-server";
-import { db, entriesTable, romyTextsTable, romyRemindersTable } from "@workspace/db";
+import { db, entriesTable, romyTextsTable, romyRemindersTable, householdsTable } from "@workspace/db";
 import { gte, eq, and } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
 
 const TIM_PHONE = process.env.TIM_PHONE!;
 const MIKENZIE_PHONE = process.env.MIKENZIE_PHONE!;
 
+// Email address that owns the household used by the scheduler's background tasks.
+// The scheduler currently serves a single household (Tim's); a future version
+// should iterate over all active households.
+const SCHEDULER_OWNER_EMAIL = process.env.SCHEDULER_OWNER_EMAIL ?? "tim.ryan134@gmail.com";
+
+let schedulerHouseholdId: number | null = null;
+
+async function getSchedulerHouseholdId(): Promise<number> {
+  if (schedulerHouseholdId !== null) return schedulerHouseholdId;
+  const [row] = await db.select().from(householdsTable)
+    .where(eq(householdsTable.ownerEmail, SCHEDULER_OWNER_EMAIL))
+    .limit(1);
+  if (!row) throw new Error(`[romy-scheduler] no household found for ${SCHEDULER_OWNER_EMAIL}`);
+  schedulerHouseholdId = row.id;
+  return schedulerHouseholdId;
+}
+
 const ROMY_SYSTEM = `You are Romy, a professional AI assistant helping Tim and Mikenzie manage their marriage and household. Be concise, professional, and direct. When writing texts, keep them under 160 characters. No emojis. Output only the text content, nothing else.`;
 
-async function getFulfillmentSnapshot() {
+async function getFulfillmentSnapshot(householdId: number) {
   const weekAgo = new Date();
   weekAgo.setDate(weekAgo.getDate() - 7);
   const weekAgoStr = weekAgo.toISOString().slice(0, 10);
 
   const allEntries = await db.select().from(entriesTable)
-    .where(gte(entriesTable.date, weekAgoStr));
+    .where(and(eq(entriesTable.householdId, householdId), gte(entriesTable.date, weekAgoStr)));
 
   const timEntries = allEntries.filter(e => e.owner === "tim");
   const mikEntries = allEntries.filter(e => e.owner === "mikenzie");
@@ -38,18 +55,18 @@ async function getFulfillmentSnapshot() {
   };
 }
 
-async function shouldSendToday(): Promise<boolean> {
-  // Don't send if already sent today
+async function shouldSendToday(householdId: number): Promise<boolean> {
+  // Don't send if already sent today for this household
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const recents = await db.select().from(romyTextsTable)
-    .where(gte(romyTextsTable.sentAt, today))
+    .where(and(eq(romyTextsTable.householdId, householdId), gte(romyTextsTable.sentAt, today)))
     .limit(1);
   return recents.length === 0;
 }
 
-async function generateAndSendProactive() {
-  const snap = await getFulfillmentSnapshot();
+async function generateAndSendProactive(householdId: number) {
+  const snap = await getFulfillmentSnapshot(householdId);
 
   // Only proactively text if something needs attention
   const needsAttention = snap.mikPct < 75 || snap.highEmotions > 2 || snap.timEntries < 3;
@@ -87,7 +104,7 @@ async function generateAndSendProactive() {
       if (!content) continue;
 
       await sendSms({ to: m.phone, content });
-      await db.insert(romyTextsTable).values({ recipient: m.recipient, phone: m.phone, content });
+      await db.insert(romyTextsTable).values({ householdId, recipient: m.recipient, phone: m.phone, content });
       console.log(`[romy] proactive text sent to ${m.recipient}`);
     } catch (err) {
       console.error(`[romy] failed to send to ${m.recipient}:`, err);
@@ -100,9 +117,9 @@ const PHONE_MAP: Record<string, string> = {
   mikenzie: process.env.MIKENZIE_PHONE ?? "",
 };
 
-async function generateReminderMessage(reminder: typeof romyRemindersTable.$inferSelect): Promise<string> {
+async function generateReminderMessage(reminder: typeof romyRemindersTable.$inferSelect, householdId: number): Promise<string> {
   // Build a rich prompt using current fulfillment data so the message has real content
-  const snap = await getFulfillmentSnapshot();
+  const snap = await getFulfillmentSnapshot(householdId);
   const intervalLabel = reminder.intervalMinutes
     ? reminder.intervalMinutes < 60
       ? `every ${reminder.intervalMinutes} min`
@@ -142,8 +159,9 @@ async function sendReminders() {
   const tomorrowDow = tomorrow.getDay();
   const tomorrowDate = tomorrow.getDate();
 
+  const householdId = await getSchedulerHouseholdId();
   const allReminders = await db.select().from(romyRemindersTable)
-    .where(eq(romyRemindersTable.active, true));
+    .where(and(eq(romyRemindersTable.householdId, householdId), eq(romyRemindersTable.active, true)));
 
   for (const reminder of allReminders) {
     let fires = false;
@@ -192,10 +210,11 @@ async function sendReminders() {
     if (!phone) continue;
 
     try {
-      const content = await generateReminderMessage(reminder);
+      const content = await generateReminderMessage(reminder, householdId);
       await sendSms({ to: phone, content });
       await db.insert(romyTextsTable).values({
-        recipient: reminder.owner as "tim" | "mikenzie",
+        householdId,
+        recipient: reminder.owner,
         phone,
         content,
         direction: "outbound",
@@ -218,8 +237,9 @@ export function startRomyScheduler() {
   // 8:00 AM every day — proactive fulfillment check
   cron.schedule("0 8 * * *", async () => {
     try {
-      if (await shouldSendToday()) {
-        await generateAndSendProactive();
+      const hid = await getSchedulerHouseholdId();
+      if (await shouldSendToday(hid)) {
+        await generateAndSendProactive(hid);
       }
     } catch (err) {
       console.error("[romy] scheduler error:", err);
@@ -229,10 +249,11 @@ export function startRomyScheduler() {
   // 8:00 PM every day — evening check-in + reminders for tomorrow
   cron.schedule("0 20 * * *", async () => {
     try {
-      await Promise.all([
-        generateAndSendProactive(),
-        sendReminders(),
-      ]);
+      const hid = await getSchedulerHouseholdId();
+      if (await shouldSendToday(hid)) {
+        await generateAndSendProactive(hid);
+      }
+      await sendReminders();
     } catch (err) {
       console.error("[romy] evening scheduler error:", err);
     }

@@ -1,9 +1,10 @@
 /**
  * Shared helpers for Romy's persistent memory (markdown docs + reminders).
+ * All helpers require a householdId so data is never shared across tenants.
  */
 import { openai } from "@workspace/integrations-openai-ai-server";
 import { db, romyDocsTable, romyRemindersTable, romySettingsTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 // ── Default doc templates ─────────────────────────────────────────────────────
 
@@ -51,12 +52,14 @@ Mikenzie — weekly goals: alone time (1x), game night (1x), physical touch (2x)
 
 // ── Get or create a doc ───────────────────────────────────────────────────────
 
-export async function getOrCreateDoc(slug: string) {
-  const [existing] = await db.select().from(romyDocsTable).where(eq(romyDocsTable.slug, slug));
+export async function getOrCreateDoc(slug: string, householdId: number) {
+  const [existing] = await db.select().from(romyDocsTable)
+    .where(and(eq(romyDocsTable.householdId, householdId), eq(romyDocsTable.slug, slug)));
   if (existing) return existing;
 
   const def = DEFAULT_DOCS[slug] ?? { title: slug, content: `# ${slug}\n\n` };
   const [created] = await db.insert(romyDocsTable).values({
+    householdId,
     slug,
     title: def.title,
     content: def.content,
@@ -66,15 +69,17 @@ export async function getOrCreateDoc(slug: string) {
 
 // ── Upsert doc content ────────────────────────────────────────────────────────
 
-export async function upsertDoc(slug: string, content: string) {
-  const existing = await db.select().from(romyDocsTable).where(eq(romyDocsTable.slug, slug));
+export async function upsertDoc(slug: string, content: string, householdId: number) {
+  const existing = await db.select().from(romyDocsTable)
+    .where(and(eq(romyDocsTable.householdId, householdId), eq(romyDocsTable.slug, slug)));
   if (existing.length > 0) {
     await db.update(romyDocsTable)
       .set({ content, updatedAt: new Date() })
-      .where(eq(romyDocsTable.slug, slug));
+      .where(and(eq(romyDocsTable.householdId, householdId), eq(romyDocsTable.slug, slug)));
   } else {
     const def = DEFAULT_DOCS[slug];
     await db.insert(romyDocsTable).values({
+      householdId,
       slug,
       title: def?.title ?? slug,
       content,
@@ -94,8 +99,9 @@ export function appendToSection(content: string, section: string, text: string):
 
 // ── Settings ──────────────────────────────────────────────────────────────────
 
-export async function buildSettingsContext(): Promise<string> {
-  const rows = await db.select().from(romySettingsTable);
+export async function buildSettingsContext(householdId: number): Promise<string> {
+  const rows = await db.select().from(romySettingsTable)
+    .where(eq(romySettingsTable.householdId, householdId));
   if (!rows.length) return "";
   const lines = rows
     .filter(r => r.value.trim())
@@ -103,22 +109,27 @@ export async function buildSettingsContext(): Promise<string> {
   return lines.length ? `HOUSEHOLD SETTINGS:\n${lines.join("\n")}` : "";
 }
 
-export async function getSetting(key: string): Promise<string> {
-  const [row] = await db.select().from(romySettingsTable).where(eq(romySettingsTable.key, key));
+export async function getSetting(key: string, householdId: number): Promise<string> {
+  const [row] = await db.select().from(romySettingsTable)
+    .where(and(eq(romySettingsTable.householdId, householdId), eq(romySettingsTable.key, key)));
   return row?.value ?? "";
 }
 
-export async function setSetting(key: string, value: string): Promise<void> {
-  const existing = await db.select().from(romySettingsTable).where(eq(romySettingsTable.key, key));
+export async function setSetting(key: string, value: string, householdId: number): Promise<void> {
+  const existing = await db.select().from(romySettingsTable)
+    .where(and(eq(romySettingsTable.householdId, householdId), eq(romySettingsTable.key, key)));
   if (existing.length) {
-    await db.update(romySettingsTable).set({ value, updatedAt: new Date() }).where(eq(romySettingsTable.key, key));
+    await db.update(romySettingsTable)
+      .set({ value, updatedAt: new Date() })
+      .where(and(eq(romySettingsTable.householdId, householdId), eq(romySettingsTable.key, key)));
   } else {
-    await db.insert(romySettingsTable).values({ key, value });
+    await db.insert(romySettingsTable).values({ householdId, key, value });
   }
 }
 
-export async function getAllSettings(): Promise<Record<string, string>> {
-  const rows = await db.select().from(romySettingsTable);
+export async function getAllSettings(householdId: number): Promise<Record<string, string>> {
+  const rows = await db.select().from(romySettingsTable)
+    .where(eq(romySettingsTable.householdId, householdId));
   return Object.fromEntries(rows.map(r => [r.key, r.value]));
 }
 
@@ -128,66 +139,32 @@ const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frid
 
 interface ExtractedReminder {
   description: string;
-  // Interval-based: every N minutes (e.g. 30 = every 30 min, 60 = every hour)
   intervalMinutes?: number | null;
-  // Recurring fields
-  frequency?: "daily" | "weekly" | "monthly" | null;
-  dayOfWeek?: number | null;       // 0=Sun … 6=Sat
-  daysBefore?: number;             // 0 = same day, 1 = night before
-  reminderTime?: string | null;    // "HH:MM" 24h, e.g. "07:00", "21:00"
-  // One-time fields
   isOneTime?: boolean;
-  dueAt?: string | null;           // ISO 8601 datetime string
+  dueAt?: string | null;
+  frequency?: "daily" | "weekly" | "monthly" | null;
+  dayOfWeek?: number | null;
+  daysBefore?: number;
+  reminderTime?: string | null;
 }
 
 function formatReminderLine(r: ExtractedReminder): string {
-  const parts: string[] = [];
-
-  if (r.intervalMinutes && r.intervalMinutes > 0) {
-    if (r.intervalMinutes < 60) {
-      parts.push(`every ${r.intervalMinutes} minutes`);
-    } else if (r.intervalMinutes % 60 === 0) {
-      const hrs = r.intervalMinutes / 60;
-      parts.push(`every ${hrs} hour${hrs > 1 ? "s" : ""}`);
-    } else {
-      parts.push(`every ${r.intervalMinutes} minutes`);
-    }
-  } else if (r.isOneTime) {
-    if (r.dueAt) {
-      try {
-        const d = new Date(r.dueAt);
-        parts.push(`one-time at ${d.toLocaleString()}`);
-      } catch {
-        parts.push("one-time");
-      }
-    } else {
-      parts.push("one-time");
-    }
-  } else if (r.frequency === "daily") {
-    parts.push("every day");
-  } else if (r.frequency === "weekly" && r.dayOfWeek != null) {
-    const timing = r.daysBefore === 1 ? "night before" : r.daysBefore === 0 ? "morning of" : `${r.daysBefore} days before`;
-    parts.push(`every ${DAY_NAMES[r.dayOfWeek]} (${timing})`);
-  } else if (r.frequency === "monthly") {
-    parts.push(`monthly`);
-  } else {
-    parts.push("recurring");
+  if (r.intervalMinutes) return `- Every ${r.intervalMinutes}m: ${r.description}`;
+  if (r.isOneTime && r.dueAt) return `- Once at ${r.dueAt}: ${r.description}`;
+  if (r.frequency === "daily") return `- Daily${r.reminderTime ? " at " + r.reminderTime : ""}: ${r.description}`;
+  if (r.frequency === "weekly" && r.dayOfWeek != null) {
+    const day = DAY_NAMES[r.dayOfWeek] ?? r.dayOfWeek;
+    return `- Weekly on ${day}${r.reminderTime ? " at " + r.reminderTime : ""}: ${r.description}`;
   }
-
-  if (r.reminderTime && !r.intervalMinutes) {
-    const [h, m] = r.reminderTime.split(":").map(Number);
-    const ampm = h >= 12 ? "pm" : "am";
-    const hour12 = h % 12 === 0 ? 12 : h % 12;
-    parts.push(`at ${hour12}:${String(m ?? 0).padStart(2, "0")}${ampm}`);
-  }
-
-  return `- **${r.description}** — ${parts.join(", ")}`;
+  if (r.frequency === "monthly" && r.dayOfWeek != null) return `- Monthly on day ${r.dayOfWeek}: ${r.description}`;
+  return `- ${r.description}`;
 }
 
 export async function learnFromConversation(
-  owner: "tim" | "mikenzie",
+  owner: string,
   userMessage: string,
   romyReply: string,
+  householdId: number,
 ): Promise<void> {
   const now = new Date().toISOString();
 
@@ -279,6 +256,7 @@ Rules for profileUpdate:
     if (!reminder?.description) continue;
     try {
       await db.insert(romyRemindersTable).values({
+        householdId,
         owner,
         description: reminder.description,
         intervalMinutes: reminder.intervalMinutes ?? null,
@@ -292,10 +270,10 @@ Rules for profileUpdate:
       });
 
       // Write to the person's doc
-      const doc = await getOrCreateDoc(owner);
+      const doc = await getOrCreateDoc(owner, householdId);
       const line = formatReminderLine(reminder);
       const updated = appendToSection(doc.content, "Reminders", line);
-      await upsertDoc(owner, updated);
+      await upsertDoc(owner, updated, householdId);
       console.log(`[romy-learn] saved reminder for ${owner}: ${reminder.description}`);
     } catch (err) {
       console.error("[romy-learn] reminder save error:", err);
@@ -305,9 +283,9 @@ Rules for profileUpdate:
   // Append profile update to doc
   if (extracted.profileUpdate) {
     try {
-      const doc = await getOrCreateDoc(owner);
+      const doc = await getOrCreateDoc(owner, householdId);
       const updated = appendToSection(doc.content, "Notes", extracted.profileUpdate);
-      await upsertDoc(owner, updated);
+      await upsertDoc(owner, updated, householdId);
       console.log(`[romy-learn] profile update saved for ${owner}`);
     } catch (err) {
       console.error("[romy-learn] profile update error:", err);

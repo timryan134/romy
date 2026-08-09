@@ -4,7 +4,8 @@ import { z } from "zod/v4";
 
 export const romyRemindersTable = pgTable("romy_reminders", {
   id: serial("id").primaryKey(),
-  owner: varchar("owner", { length: 20 }).notNull(), // "tim" | "mikenzie"
+  householdId: integer("household_id").notNull(),
+  owner: varchar("owner", { length: 200 }).notNull(),
   description: text("description").notNull(),
   frequency: varchar("frequency", { length: 20 }), // "daily" | "weekly" | "monthly" | null (one-time)
   // 0=Sunday, 1=Monday, … 6=Saturday  (null for non-weekly)

@@ -8,6 +8,13 @@
       "when": 1786291310973,
       "tag": "0000_add_household_crm",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1786295000000,
+      "tag": "0001_households_and_isolation",
+      "breakpoints": true
     }
   ]
 }

@@ -1,10 +1,11 @@
-import { pgTable, serial, text, timestamp, varchar } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, varchar, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
 export const romyTextsTable = pgTable("romy_texts", {
   id: serial("id").primaryKey(),
-  recipient: varchar("recipient", { length: 20 }).notNull(), // "tim" | "mikenzie" | "romy"
+  householdId: integer("household_id").notNull(),
+  recipient: varchar("recipient", { length: 200 }).notNull(),
   phone: varchar("phone", { length: 20 }).notNull(),
   content: text("content").notNull(),
   direction: varchar("direction", { length: 10 }).notNull().default("outbound"), // "inbound" | "outbound"

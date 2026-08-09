@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
+  householdName: string | null;
   sendOtp: (email: string) => Promise<boolean>;
   verifyOtp: (email: string, code: string) => Promise<boolean>;
   logout: () => Promise<void>;
@@ -11,11 +12,15 @@ interface AuthState {
 export function useAuth(): AuthState {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [householdName, setHouseholdName] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/auth/user", { credentials: "include" })
       .then((res) => res.json())
-      .then((data) => setIsAuthenticated(data.authenticated === true))
+      .then((data) => {
+        setIsAuthenticated(data.authenticated === true);
+        setHouseholdName(data.householdName ?? null);
+      })
       .catch(() => setIsAuthenticated(false))
       .finally(() => setIsLoading(false));
   }, []);
@@ -38,7 +43,9 @@ export function useAuth(): AuthState {
       body: JSON.stringify({ email, code }),
     });
     if (res.ok) {
+      const data = await res.json();
       setIsAuthenticated(true);
+      setHouseholdName(data.householdName ?? null);
       return true;
     }
     return false;
@@ -50,7 +57,8 @@ export function useAuth(): AuthState {
       credentials: "include",
     });
     setIsAuthenticated(false);
+    setHouseholdName(null);
   }, []);
 
-  return { isAuthenticated, isLoading, sendOtp, verifyOtp, logout };
+  return { isAuthenticated, isLoading, householdName, sendOtp, verifyOtp, logout };
 }

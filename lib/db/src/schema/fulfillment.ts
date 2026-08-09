@@ -2,6 +2,7 @@ import { pgTable, text, integer, bigint } from "drizzle-orm/pg-core";
 
 export const entriesTable = pgTable("entries", {
   id: text("id").primaryKey(),
+  householdId: integer("household_id"),  // null for legacy rows; set on all new rows
   userId: text("user_id").notNull(),
   owner: text("owner").notNull().default("tim"),
   date: text("date").notNull(),

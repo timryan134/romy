@@ -1,8 +1,9 @@
 /**
  * Household CRM — contacts and all per-contact sub-resources.
  *
- * All child-resource mutations are scoped to BOTH the child resource ID and the
- * parent contactId from the URL, preventing cross-contact data access.
+ * Every request is scoped to the authenticated user's household.
+ * Child-resource mutations are scoped to BOTH the child resource ID and the
+ * parent contactId, preventing cross-contact data access.
  */
 import { Router, type IRouter, type Request, type Response } from "express";
 import {
@@ -32,11 +33,17 @@ function param(v: string | string[]): number {
   return parseInt(s ?? "0", 10);
 }
 
-/** Fetch a contact and send 404 if not found. Returns the contact or null. */
-async function requireContact(contactId: number, res: Response) {
+/**
+ * Fetch a contact, verify it belongs to the request's household, and send
+ * 404 if not found / not owned. Returns the contact or null.
+ */
+async function requireContact(contactId: number, householdId: number, res: Response) {
   const rows = await db.select()
     .from(householdContactsTable)
-    .where(eq(householdContactsTable.id, contactId));
+    .where(and(
+      eq(householdContactsTable.id, contactId),
+      eq(householdContactsTable.householdId, householdId),
+    ));
   const contact = rows[0];
   if (!contact) { res.status(404).json({ error: "Contact not found" }); return null; }
   return contact;
@@ -46,37 +53,42 @@ async function requireContact(contactId: number, res: Response) {
 
 router.get("/contacts", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
+  const householdId = req.householdId!;
   const contacts = await db.select().from(householdContactsTable)
+    .where(eq(householdContactsTable.householdId, householdId))
     .orderBy(asc(householdContactsTable.firstName), asc(householdContactsTable.lastName));
   res.json({ contacts });
 });
 
 router.post("/contacts", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
+  const householdId = req.householdId!;
   const { firstName, lastName, phone, email, address, birthday, relationship, notes, avatarColor } = req.body ?? {};
   if (!firstName?.trim()) { res.status(400).json({ error: "firstName required" }); return; }
   const [contact] = await db.insert(householdContactsTable)
-    .values({ firstName: firstName.trim(), lastName: lastName?.trim() || null, phone, email, address, birthday, relationship, notes, avatarColor })
+    .values({ householdId, firstName: firstName.trim(), lastName: lastName?.trim() || null, phone, email, address, birthday, relationship, notes, avatarColor })
     .returning();
   res.json({ contact });
 });
 
 router.put("/contacts/:id", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
+  const householdId = req.householdId!;
   const id = param(req.params.id);
-  if (!await requireContact(id, res)) return;
+  if (!await requireContact(id, householdId, res)) return;
   const { firstName, lastName, phone, email, address, birthday, relationship, notes, avatarColor } = req.body ?? {};
   const [contact] = await db.update(householdContactsTable)
     .set({ firstName, lastName: lastName || null, phone, email, address, birthday, relationship, notes, avatarColor, updatedAt: new Date() })
-    .where(eq(householdContactsTable.id, id))
+    .where(and(eq(householdContactsTable.id, id), eq(householdContactsTable.householdId, householdId)))
     .returning();
   res.json({ contact });
 });
 
 router.delete("/contacts/:id", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
+  const householdId = req.householdId!;
   const id = param(req.params.id);
-  if (!await requireContact(id, res)) return;
+  if (!await requireContact(id, householdId, res)) return;
 
   // Cascade: remove all child records before deleting the contact
   await Promise.all([
@@ -86,7 +98,10 @@ router.delete("/contacts/:id", async (req: Request, res: Response) => {
     db.delete(contactScheduleItemsTable).where(eq(contactScheduleItemsTable.contactId, id)),
   ]);
 
-  await db.delete(householdContactsTable).where(eq(householdContactsTable.id, id));
+  await db.delete(householdContactsTable).where(and(
+    eq(householdContactsTable.id, id),
+    eq(householdContactsTable.householdId, householdId),
+  ));
   res.json({ ok: true });
 });
 
@@ -95,7 +110,7 @@ router.delete("/contacts/:id", async (req: Request, res: Response) => {
 router.get("/contacts/:id/todos", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
   const contactId = param(req.params.id);
-  if (!await requireContact(contactId, res)) return;
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const todos = await db.select().from(contactTodosTable)
     .where(eq(contactTodosTable.contactId, contactId))
     .orderBy(asc(contactTodosTable.createdAt));
@@ -105,7 +120,7 @@ router.get("/contacts/:id/todos", async (req: Request, res: Response) => {
 router.post("/contacts/:id/todos", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
   const contactId = param(req.params.id);
-  if (!await requireContact(contactId, res)) return;
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const { title, priority, dueDate } = req.body ?? {};
   if (!title?.trim()) { res.status(400).json({ error: "title required" }); return; }
   const [todo] = await db.insert(contactTodosTable)
@@ -118,6 +133,7 @@ router.patch("/contacts/:contactId/todos/:id", async (req: Request, res: Respons
   if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const { done, title, priority, dueDate } = req.body ?? {};
   const [todo] = await db.update(contactTodosTable)
     .set({
@@ -136,6 +152,7 @@ router.delete("/contacts/:contactId/todos/:id", async (req: Request, res: Respon
   if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const [deleted] = await db.delete(contactTodosTable)
     .where(and(eq(contactTodosTable.id, id), eq(contactTodosTable.contactId, contactId)))
     .returning();
@@ -148,7 +165,7 @@ router.delete("/contacts/:contactId/todos/:id", async (req: Request, res: Respon
 router.get("/contacts/:id/projects", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
   const contactId = param(req.params.id);
-  if (!await requireContact(contactId, res)) return;
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const projects = await db.select().from(contactProjectsTable)
     .where(eq(contactProjectsTable.contactId, contactId))
     .orderBy(asc(contactProjectsTable.createdAt));
@@ -158,7 +175,7 @@ router.get("/contacts/:id/projects", async (req: Request, res: Response) => {
 router.post("/contacts/:id/projects", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
   const contactId = param(req.params.id);
-  if (!await requireContact(contactId, res)) return;
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const { name, description, status, dueDate } = req.body ?? {};
   if (!name?.trim()) { res.status(400).json({ error: "name required" }); return; }
   const [project] = await db.insert(contactProjectsTable)
@@ -171,6 +188,7 @@ router.patch("/contacts/:contactId/projects/:id", async (req: Request, res: Resp
   if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const { name, description, status, dueDate } = req.body ?? {};
   const [project] = await db.update(contactProjectsTable)
     .set({
@@ -190,6 +208,7 @@ router.delete("/contacts/:contactId/projects/:id", async (req: Request, res: Res
   if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const [deleted] = await db.delete(contactProjectsTable)
     .where(and(eq(contactProjectsTable.id, id), eq(contactProjectsTable.contactId, contactId)))
     .returning();
@@ -202,7 +221,7 @@ router.delete("/contacts/:contactId/projects/:id", async (req: Request, res: Res
 router.get("/contacts/:id/goals", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
   const contactId = param(req.params.id);
-  if (!await requireContact(contactId, res)) return;
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const goals = await db.select().from(contactGoalsTable)
     .where(eq(contactGoalsTable.contactId, contactId))
     .orderBy(asc(contactGoalsTable.createdAt));
@@ -212,7 +231,7 @@ router.get("/contacts/:id/goals", async (req: Request, res: Response) => {
 router.post("/contacts/:id/goals", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
   const contactId = param(req.params.id);
-  if (!await requireContact(contactId, res)) return;
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const { title, description, targetDate } = req.body ?? {};
   if (!title?.trim()) { res.status(400).json({ error: "title required" }); return; }
   const [goal] = await db.insert(contactGoalsTable)
@@ -225,6 +244,7 @@ router.patch("/contacts/:contactId/goals/:id", async (req: Request, res: Respons
   if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const { title, description, targetDate, status } = req.body ?? {};
   const [goal] = await db.update(contactGoalsTable)
     .set({
@@ -244,6 +264,7 @@ router.delete("/contacts/:contactId/goals/:id", async (req: Request, res: Respon
   if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const [deleted] = await db.delete(contactGoalsTable)
     .where(and(eq(contactGoalsTable.id, id), eq(contactGoalsTable.contactId, contactId)))
     .returning();
@@ -256,7 +277,7 @@ router.delete("/contacts/:contactId/goals/:id", async (req: Request, res: Respon
 router.get("/contacts/:id/schedule", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
   const contactId = param(req.params.id);
-  if (!await requireContact(contactId, res)) return;
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const items = await db.select().from(contactScheduleItemsTable)
     .where(eq(contactScheduleItemsTable.contactId, contactId))
     .orderBy(asc(contactScheduleItemsTable.dayOfWeek), asc(contactScheduleItemsTable.startTime));
@@ -266,7 +287,7 @@ router.get("/contacts/:id/schedule", async (req: Request, res: Response) => {
 router.post("/contacts/:id/schedule", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
   const contactId = param(req.params.id);
-  if (!await requireContact(contactId, res)) return;
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const { title, dayOfWeek, startTime, endTime, color, recurring, weekOf, notes } = req.body ?? {};
   if (!title?.trim()) { res.status(400).json({ error: "title required" }); return; }
   if (dayOfWeek == null) { res.status(400).json({ error: "dayOfWeek required" }); return; }
@@ -283,6 +304,7 @@ router.patch("/contacts/:contactId/schedule/:id", async (req: Request, res: Resp
   if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const { title, dayOfWeek, startTime, endTime, color, recurring, weekOf, notes } = req.body ?? {};
   const [item] = await db.update(contactScheduleItemsTable)
     .set({
@@ -305,6 +327,7 @@ router.delete("/contacts/:contactId/schedule/:id", async (req: Request, res: Res
   if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
+  if (!await requireContact(contactId, req.householdId!, res)) return;
   const [deleted] = await db.delete(contactScheduleItemsTable)
     .where(and(eq(contactScheduleItemsTable.id, id), eq(contactScheduleItemsTable.contactId, contactId)))
     .returning();
@@ -317,21 +340,22 @@ router.delete("/contacts/:contactId/schedule/:id", async (req: Request, res: Res
 router.get("/contacts/:id/messages", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
   const contactId = param(req.params.id);
-  const contact = await requireContact(contactId, res);
+  const contact = await requireContact(contactId, req.householdId!, res);
   if (!contact) return;
 
-  // Load all texts then filter by phone or recipient name
-  const allTexts = await db.select().from(romyTextsTable);
+  // Scope texts to this household first, then filter by phone/name
+  const householdTexts = await db.select().from(romyTextsTable)
+    .where(eq(romyTextsTable.householdId, contact.householdId));
 
   let messages;
   if (contact.phone) {
     const cleanPhone = contact.phone.replace(/\D/g, "");
-    messages = allTexts
+    messages = householdTexts
       .filter(r => r.phone.replace(/\D/g, "") === cleanPhone)
       .sort((a, b) => new Date(a.sentAt).getTime() - new Date(b.sentAt).getTime());
   } else {
-    const recipientKey = contact.name.toLowerCase();
-    messages = allTexts
+    const recipientKey = `${contact.firstName} ${contact.lastName ?? ""}`.trim().toLowerCase();
+    messages = householdTexts
       .filter(r => r.recipient.toLowerCase() === recipientKey)
       .sort((a, b) => new Date(a.sentAt).getTime() - new Date(b.sentAt).getTime());
   }
@@ -340,20 +364,19 @@ router.get("/contacts/:id/messages", async (req: Request, res: Response) => {
 });
 
 // ── Reminders for a contact (read-only) ──────────────────────────────────────
-//
-// romy_reminders has no contact_id FK — reminders are set via SMS conversation
-// and are owned by a person name string. This endpoint exposes them read-only
-// for display in the contact profile. Mutations belong to the romy settings flow,
-// not here.
 
 router.get("/contacts/:id/reminders", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
   const contactId = param(req.params.id);
-  const contact = await requireContact(contactId, res);
+  const contact = await requireContact(contactId, req.householdId!, res);
   if (!contact) return;
 
+  const ownerKey = `${contact.firstName} ${contact.lastName ?? ""}`.trim().toLowerCase();
   const reminders = await db.select().from(romyRemindersTable)
-    .where(eq(romyRemindersTable.owner, contact.name.toLowerCase()))
+    .where(and(
+      eq(romyRemindersTable.householdId, contact.householdId),
+      eq(romyRemindersTable.owner, ownerKey),
+    ))
     .orderBy(asc(romyRemindersTable.createdAt));
 
   res.json({ reminders });

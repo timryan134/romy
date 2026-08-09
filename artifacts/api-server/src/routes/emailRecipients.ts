@@ -37,7 +37,7 @@ router.delete("/email-recipients/:id", async (req, res) => {
 router.post("/email-summary/send", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   try {
-    const { sent } = await sendSummaryEmails(req.user.id);
+    const { sent } = await sendSummaryEmails(req.user.id, req.householdId);
     if (sent === 0) { res.status(400).json({ error: "No recipients configured" }); return; }
     res.json({ success: true, sent });
   } catch (err: any) {

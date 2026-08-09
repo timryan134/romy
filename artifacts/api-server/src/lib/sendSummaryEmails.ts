@@ -1,11 +1,20 @@
 import { db, emailRecipientsTable, entriesTable, ideasTable, habitsTable, habitLogsTable } from "@workspace/db";
-import { eq, desc } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { getUncachableResendClient } from "./resend";
 
-export async function sendSummaryEmails(userId: string): Promise<{ sent: number }> {
+/**
+ * Send a fulfillment summary email to all recipients for a user.
+ * When householdId is provided, entries are scoped to that household;
+ * otherwise the legacy userId filter is used as a fallback.
+ */
+export async function sendSummaryEmails(userId: string, householdId?: number | null): Promise<{ sent: number }> {
+  const entryWhere = householdId
+    ? eq(entriesTable.householdId, householdId)
+    : eq(entriesTable.userId, userId);
+
   const [recipients, recentEntries, ideas, habits, habitLogs] = await Promise.all([
     db.select().from(emailRecipientsTable).where(eq(emailRecipientsTable.userId, userId)),
-    db.select().from(entriesTable).where(eq(entriesTable.userId, userId)).orderBy(desc(entriesTable.date)).limit(30),
+    db.select().from(entriesTable).where(entryWhere).orderBy(desc(entriesTable.date)).limit(30),
     db.select().from(ideasTable).where(eq(ideasTable.userId, userId)).orderBy(desc(ideasTable.createdAt)).limit(50),
     db.select().from(habitsTable).where(eq(habitsTable.userId, userId)),
     db.select().from(habitLogsTable).where(eq(habitLogsTable.userId, userId)),
@@ -52,7 +61,7 @@ export async function sendSummaryEmails(userId: string): Promise<{ sent: number 
 <body style="margin:0;padding:0;background:#0d0f17;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
   <div style="max-width:600px;margin:0 auto;padding:40px 24px;">
     <div style="background:linear-gradient(135deg,#1e1b4b,#0f172a);border:1px solid rgba(167,139,250,0.2);border-radius:20px;padding:32px;margin-bottom:24px;">
-      <h1 style="font-size:28px;font-weight:300;color:transparent;background:linear-gradient(135deg,#a78bfa,#67e8f9);-webkit-background-clip:text;background-clip:text;margin:0 0 4px;">Fulfillment Tank</h1>
+      <h1 style="font-size:28px;font-weight:300;color:transparent;background:linear-gradient(135deg,#a78bfa,#67e8f9);-webkit-background-clip:text;background-clip:text;margin:0 0 4px;">Romy</h1>
       <p style="color:#6b7280;font-size:13px;margin:0;">Your summary · ${new Date().toLocaleDateString("en-US",{weekday:"long",year:"numeric",month:"long",day:"numeric"})}</p>
     </div>
     <div style="background:#13182a;border:1px solid rgba(255,255,255,0.06);border-radius:16px;padding:24px;margin-bottom:16px;">
@@ -74,16 +83,16 @@ export async function sendSummaryEmails(userId: string): Promise<{ sent: number 
         <tbody>${habitsHtml}</tbody>
       </table>
     </div>
-    <p style="color:#374151;font-size:11px;text-align:center;">Sent from Fulfillment Tank</p>
+    <p style="color:#374151;font-size:11px;text-align:center;">Sent from Romy</p>
   </div>
 </body>
 </html>`;
 
   const { client, fromEmail } = await getUncachableResendClient();
   await client.emails.send({
-    from: fromEmail || "Fulfillment Tank <onboarding@resend.dev>",
+    from: fromEmail || "Romy <onboarding@resend.dev>",
     to: recipients.map(r => r.email),
-    subject: "Fulfillment Tank · Your Summary",
+    subject: "Romy · Your Summary",
     html,
   });
 

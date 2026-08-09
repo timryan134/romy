@@ -4786,7 +4786,7 @@ function getInitialItemId(): string | undefined {
 }
 
 export default function Home() {
-  const { isLoading: authLoading, isAuthenticated, sendOtp, verifyOtp, logout } = useAuth();
+  const { isLoading: authLoading, isAuthenticated, householdName, sendOtp, verifyOtp, logout } = useAuth();
   const [tab, setTab] = useState<AppTab>(getInitialTab);
   const [deepLinkItemId] = useState<string | undefined>(getInitialItemId);
   // Derive owner from active tab
@@ -4942,7 +4942,7 @@ export default function Home() {
         {/* Logo */}
         <div className="px-5 py-5 border-b border-white/8">
           <h1 className="text-base font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent tracking-tight">Romy</h1>
-          <p className="text-xs text-gray-600 mt-0.5">Household</p>
+          <p className="text-xs text-gray-600 mt-0.5">{householdName ?? "Household"}</p>
         </div>
 
         {/* Nav */}

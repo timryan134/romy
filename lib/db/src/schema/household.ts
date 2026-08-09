@@ -1,8 +1,20 @@
 import { pgTable, serial, text, varchar, boolean, integer, timestamp } from "drizzle-orm/pg-core";
 
+// ── Households ────────────────────────────────────────────────────────────────
+export const householdsTable = pgTable("households", {
+  id: serial("id").primaryKey(),
+  ownerEmail: varchar("owner_email", { length: 200 }).notNull().unique(),
+  name: varchar("name", { length: 200 }).notNull().default("My Household"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type Household = typeof householdsTable.$inferSelect;
+export type InsertHousehold = typeof householdsTable.$inferInsert;
+
 // ── Household Contacts ────────────────────────────────────────────────────────
 export const householdContactsTable = pgTable("household_contacts", {
   id: serial("id").primaryKey(),
+  householdId: integer("household_id").notNull(),
   firstName: varchar("first_name", { length: 100 }).notNull(),
   lastName: varchar("last_name", { length: 100 }),
   phone: varchar("phone", { length: 30 }),

@@ -13,10 +13,14 @@ declare global {
     interface Request {
       isAuthenticated(): this is AuthedRequest;
       user?: User | undefined;
+      householdId?: number;
+      householdName?: string;
     }
 
     export interface AuthedRequest {
       user: User;
+      householdId: number;
+      householdName: string;
     }
   }
 }
@@ -37,12 +41,15 @@ export async function authMiddleware(
   }
 
   const session = await getSession(sid);
-  if (!session?.user?.id) {
+  // Clear sessions missing user or householdId (pre-migration sessions)
+  if (!session?.user?.id || !session.householdId) {
     await clearSession(res, sid);
     next();
     return;
   }
 
   req.user = session.user;
+  req.householdId = session.householdId;
+  req.householdName = session.householdName;
   next();
 }

@@ -8,7 +8,11 @@ router.get("/entries", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const owner = (req.query.owner as string) || "tim";
-  const entries = await db.select().from(entriesTable).where(and(eq(entriesTable.userId, userId), eq(entriesTable.owner, owner)));
+  const householdId = req.householdId;
+  const entries = await db.select().from(entriesTable)
+    .where(householdId
+      ? and(eq(entriesTable.householdId, householdId), eq(entriesTable.owner, owner))
+      : and(eq(entriesTable.userId, userId), eq(entriesTable.owner, owner)));
   res.json({ entries });
 });
 
@@ -19,7 +23,7 @@ router.post("/entries", async (req, res) => {
   const ownerVal = owner || "tim";
   const [entry] = await db
     .insert(entriesTable)
-    .values({ id, userId, owner: ownerVal, date, eventType, label, value, note: note ?? null, ideaId: ideaId ?? null })
+    .values({ id, householdId: req.householdId ?? null, userId, owner: ownerVal, date, eventType, label, value, note: note ?? null, ideaId: ideaId ?? null })
     .returning();
   if (ideaId) {
     const usedAt = new Date(date + "T12:00:00").getTime();
@@ -31,12 +35,16 @@ router.post("/entries", async (req, res) => {
 router.put("/entries/:id", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
+  const householdId = req.householdId;
   const { id } = req.params;
   const { date, eventType, label, value, note, ideaId } = req.body;
+  const ownerClause = householdId
+    ? and(eq(entriesTable.id, id), eq(entriesTable.householdId, householdId))
+    : and(eq(entriesTable.id, id), eq(entriesTable.userId, userId));
   const [entry] = await db
     .update(entriesTable)
     .set({ date, eventType, label, value, note: note ?? null, ideaId: ideaId ?? null })
-    .where(and(eq(entriesTable.id, id), eq(entriesTable.userId, userId)))
+    .where(ownerClause)
     .returning();
   if (!entry) { res.status(404).json({ error: "Not found" }); return; }
   if (ideaId) {
@@ -49,10 +57,14 @@ router.put("/entries/:id", async (req, res) => {
 router.delete("/entries/:id", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
+  const householdId = req.householdId;
   const { id } = req.params;
+  const ownerClause = householdId
+    ? and(eq(entriesTable.id, id), eq(entriesTable.householdId, householdId))
+    : and(eq(entriesTable.id, id), eq(entriesTable.userId, userId));
   const deleted = await db
     .delete(entriesTable)
-    .where(and(eq(entriesTable.id, id), eq(entriesTable.userId, userId)))
+    .where(ownerClause)
     .returning();
   if (!deleted.length) { res.status(404).json({ error: "Not found" }); return; }
   res.json({ success: true });

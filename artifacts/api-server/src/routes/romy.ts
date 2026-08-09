@@ -1,7 +1,7 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { openai } from "@workspace/integrations-openai-ai-server";
 import { db, entriesTable, romyTextsTable, romyDocsTable, romyRemindersTable } from "@workspace/db";
-import { desc, gte, eq, asc } from "drizzle-orm";
+import { desc, gte, eq, asc, and } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
 import { getOrCreateDoc, upsertDoc, buildSettingsContext, getAllSettings, setSetting } from "../lib/romyDocs";
 
@@ -11,22 +11,17 @@ const TIM_PHONE = process.env.TIM_PHONE!;
 const MIKENZIE_PHONE = process.env.MIKENZIE_PHONE!;
 
 // ── Fetch current fulfillment context from DB ─────────────────────────────────
-async function buildFulfillmentContext(): Promise<string> {
+async function buildFulfillmentContext(householdId: number): Promise<string> {
   const weekAgo = new Date();
   weekAgo.setDate(weekAgo.getDate() - 7);
   const weekAgoStr = weekAgo.toISOString().slice(0, 10);
 
-  const [timEntries, mikEntries, emotionEntries] = await Promise.all([
-    db.select().from(entriesTable)
-      .where(gte(entriesTable.date, weekAgoStr))
-      .then(rows => rows.filter(r => r.owner === "tim")),
-    db.select().from(entriesTable)
-      .where(gte(entriesTable.date, weekAgoStr))
-      .then(rows => rows.filter(r => r.owner === "mikenzie")),
-    db.select().from(entriesTable)
-      .where(gte(entriesTable.date, weekAgoStr))
-      .then(rows => rows.filter(r => r.owner === "emotions")),
-  ]);
+  const allEntries = await db.select().from(entriesTable)
+    .where(and(eq(entriesTable.householdId, householdId), gte(entriesTable.date, weekAgoStr)));
+
+  const timEntries = allEntries.filter(r => r.owner === "tim");
+  const mikEntries = allEntries.filter(r => r.owner === "mikenzie");
+  const emotionEntries = allEntries.filter(r => r.owner === "emotions");
 
   // Tim's score (out of 100)
   const timTypes = [...new Set(timEntries.map(e => e.eventType))];
@@ -105,9 +100,9 @@ router.post("/romy/chat", async (req: Request, res: Response) => {
   const { messages = [] } = req.body ?? {};
 
   const [context, settings, rawSettings] = await Promise.all([
-    buildFulfillmentContext().catch(() => ""),
-    buildSettingsContext().catch(() => ""),
-    getAllSettings().catch(() => ({} as Record<string, string>)),
+    buildFulfillmentContext(req.householdId!).catch(() => ""),
+    buildSettingsContext(req.householdId!).catch(() => ""),
+    getAllSettings(req.householdId!).catch(() => ({} as Record<string, string>)),
   ]);
   const chatModel = rawSettings.romy_model || "gpt-5.6-terra";
 
@@ -156,9 +151,9 @@ router.post("/romy/send-text", async (req: Request, res: Response) => {
   let finalMessage = message;
   if (!finalMessage) {
     const [context, settings, rawSettings] = await Promise.all([
-      buildFulfillmentContext().catch(() => ""),
-      buildSettingsContext().catch(() => ""),
-      getAllSettings().catch(() => ({} as Record<string, string>)),
+      buildFulfillmentContext(req.householdId!).catch(() => ""),
+      buildSettingsContext(req.householdId!).catch(() => ""),
+      getAllSettings(req.householdId!).catch(() => ({} as Record<string, string>)),
     ]);
     const sendTextModel = rawSettings.romy_model || "gpt-5.6-terra";
 
@@ -186,7 +181,7 @@ router.post("/romy/send-text", async (req: Request, res: Response) => {
   for (const t of targets) {
     try {
       await sendSms({ to: t.phone, content: finalMessage });
-      await db.insert(romyTextsTable).values({ recipient: t.name, phone: t.phone, content: finalMessage });
+      await db.insert(romyTextsTable).values({ householdId: req.householdId!, recipient: t.name, phone: t.phone, content: finalMessage });
       sent.push({ recipient: t.name, phone: t.phone, content: finalMessage });
     } catch (err: any) {
       errors.push(`${t.name}: ${err.message}`);
@@ -201,6 +196,7 @@ router.get("/romy/texts", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const texts = await db.select().from(romyTextsTable)
+    .where(eq(romyTextsTable.householdId, req.householdId!))
     .orderBy(desc(romyTextsTable.sentAt))
     .limit(50);
 
@@ -211,10 +207,12 @@ router.get("/romy/texts", async (req: Request, res: Response) => {
 router.get("/romy/docs", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
-  // Ensure default docs exist
-  await Promise.all(["tim", "mikenzie", "household"].map(getOrCreateDoc));
+  // Ensure default docs exist for this household
+  await Promise.all(["tim", "mikenzie", "household"].map(s => getOrCreateDoc(s, req.householdId!)));
 
-  const docs = await db.select().from(romyDocsTable).orderBy(asc(romyDocsTable.slug));
+  const docs = await db.select().from(romyDocsTable)
+    .where(eq(romyDocsTable.householdId, req.householdId!))
+    .orderBy(asc(romyDocsTable.slug));
   res.json({ docs });
 });
 
@@ -222,7 +220,7 @@ router.get("/romy/docs", async (req: Request, res: Response) => {
 router.get("/romy/docs/:slug", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
-  const doc = await getOrCreateDoc(req.params.slug);
+  const doc = await getOrCreateDoc(req.params.slug, req.householdId!);
   res.json({ doc });
 });
 
@@ -234,13 +232,15 @@ router.put("/romy/docs/:slug", async (req: Request, res: Response) => {
   if (typeof content !== "string") { res.status(400).json({ error: "content required" }); return; }
 
   const slug = req.params.slug;
-  const existing = await db.select().from(romyDocsTable).where(eq(romyDocsTable.slug, slug));
+  const hid = req.householdId!;
+  const existing = await db.select().from(romyDocsTable)
+    .where(and(eq(romyDocsTable.householdId, hid), eq(romyDocsTable.slug, slug)));
   if (existing.length > 0) {
     await db.update(romyDocsTable)
       .set({ content, ...(title ? { title } : {}), updatedAt: new Date() })
-      .where(eq(romyDocsTable.slug, slug));
+      .where(and(eq(romyDocsTable.householdId, hid), eq(romyDocsTable.slug, slug)));
   } else {
-    await db.insert(romyDocsTable).values({ slug, title: title ?? slug, content });
+    await db.insert(romyDocsTable).values({ householdId: hid, slug, title: title ?? slug, content });
   }
 
   res.json({ ok: true });
@@ -254,7 +254,7 @@ router.post("/romy/docs", async (req: Request, res: Response) => {
   if (!slug || !title) { res.status(400).json({ error: "slug and title required" }); return; }
 
   const [doc] = await db.insert(romyDocsTable)
-    .values({ slug, title, content: content ?? `# ${title}\n\n` })
+    .values({ householdId: req.householdId!, slug, title, content: content ?? `# ${title}\n\n` })
     .returning();
 
   res.json({ doc });
@@ -264,7 +264,9 @@ router.post("/romy/docs", async (req: Request, res: Response) => {
 router.delete("/romy/docs/:slug", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
-  await db.delete(romyDocsTable).where(eq(romyDocsTable.slug, req.params.slug));
+  await db.delete(romyDocsTable).where(
+    and(eq(romyDocsTable.householdId, req.householdId!), eq(romyDocsTable.slug, req.params.slug))
+  );
   res.json({ ok: true });
 });
 
@@ -273,6 +275,7 @@ router.get("/romy/reminders", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const reminders = await db.select().from(romyRemindersTable)
+    .where(eq(romyRemindersTable.householdId, req.householdId!))
     .orderBy(asc(romyRemindersTable.createdAt));
 
   res.json({ reminders });
@@ -282,14 +285,16 @@ router.get("/romy/reminders", async (req: Request, res: Response) => {
 router.delete("/romy/reminders/:id", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
-  await db.delete(romyRemindersTable).where(eq(romyRemindersTable.id, Number(req.params.id)));
+  await db.delete(romyRemindersTable).where(
+    and(eq(romyRemindersTable.id, Number(req.params.id)), eq(romyRemindersTable.householdId, req.householdId!))
+  );
   res.json({ ok: true });
 });
 
 // ── GET /api/romy/settings ───────────────────────────────────────────────────
 router.get("/romy/settings", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const settings = await getAllSettings();
+  const settings = await getAllSettings(req.householdId!);
   res.json({ settings });
 });
 
@@ -302,10 +307,10 @@ router.put("/romy/settings", async (req: Request, res: Response) => {
 
   if (settings && typeof settings === "object") {
     await Promise.all(
-      Object.entries(settings as Record<string, string>).map(([k, v]) => setSetting(k, String(v)))
+      Object.entries(settings as Record<string, string>).map(([k, v]) => setSetting(k, String(v), req.householdId!))
     );
   } else if (key && typeof value === "string") {
-    await setSetting(key, value);
+    await setSetting(key, value, req.householdId!);
   } else {
     res.status(400).json({ error: "Provide { key, value } or { settings: {...} }" });
     return;
@@ -332,16 +337,17 @@ router.post("/romy/send-report", async (req: Request, res: Response) => {
     const weekAgoStr = weekAgo.toISOString().slice(0, 10);
 
     // Parallel: last sex event, Mikenzie weekly entries, Tim weekly entries
+    const hid = req.householdId!;
     const [allTimEntries, mikWeekEntries, settings, rawSettings] = await Promise.all([
       db.select().from(entriesTable)
-        .where(gte(entriesTable.date, ninetyDaysAgoStr))
+        .where(and(eq(entriesTable.householdId, hid), gte(entriesTable.date, ninetyDaysAgoStr)))
         .then(rows => rows.filter(r => r.owner === "tim"))
         .then(rows => rows.sort((a, b) => b.date.localeCompare(a.date))),
       db.select().from(entriesTable)
-        .where(gte(entriesTable.date, weekAgoStr))
+        .where(and(eq(entriesTable.householdId, hid), gte(entriesTable.date, weekAgoStr)))
         .then(rows => rows.filter(r => r.owner === "mikenzie")),
-      buildSettingsContext().catch(() => ""),
-      getAllSettings().catch(() => ({} as Record<string, string>)),
+      buildSettingsContext(hid).catch(() => ""),
+      getAllSettings(hid).catch(() => ({} as Record<string, string>)),
     ]);
     const reportModel = rawSettings.romy_model || "gpt-4o-mini";
 
@@ -409,7 +415,7 @@ ${settings ? `\nHousehold context: ${settings}` : ""}`;
 
     const phone = recipient === "tim" ? TIM_PHONE : MIKENZIE_PHONE;
     await sendSms({ to: phone, content });
-    await db.insert(romyTextsTable).values({ recipient, phone, content, direction: "outbound" });
+    await db.insert(romyTextsTable).values({ householdId: req.householdId!, recipient, phone, content, direction: "outbound" });
 
     res.json({ ok: true, content });
   } catch (err) {
