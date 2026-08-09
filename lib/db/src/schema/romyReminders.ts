@@ -22,6 +22,8 @@ export const romyRemindersTable = pgTable("romy_reminders", {
   isOneTime: boolean("is_one_time").notNull().default(false),
   dueAt: timestamp("due_at", { withTimezone: true }),
   active: boolean("active").notNull().default(true),
+  // "text" | "email" | "both"
+  deliveryChannel: varchar("delivery_channel", { length: 10 }).notNull().default("text"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 

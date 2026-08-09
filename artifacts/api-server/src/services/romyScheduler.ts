@@ -3,6 +3,7 @@ import { openai } from "@workspace/integrations-openai-ai-server";
 import { db, entriesTable, romyTextsTable, romyRemindersTable, householdsTable } from "@workspace/db";
 import { gte, eq, and } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
+import { sendEmail } from "../lib/mailgun";
 
 const TIM_PHONE = process.env.TIM_PHONE!;
 const MIKENZIE_PHONE = process.env.MIKENZIE_PHONE!;
@@ -206,20 +207,43 @@ async function sendReminders() {
 
     if (!fires) continue;
 
-    const phone = PHONE_MAP[reminder.owner];
-    if (!phone) continue;
+    // Resolve delivery targets: prefer household owner fields, fall back to legacy PHONE_MAP
+    const [household] = await db.select().from(householdsTable).where(eq(householdsTable.id, householdId)).limit(1);
+    const phone = household?.ownerPhone || PHONE_MAP[reminder.owner] || "";
+    const email = household?.ownerEmail || "";
+    const channel = (reminder as any).deliveryChannel ?? "text";
+
+    if (!phone && !email) {
+      console.warn(`[romy] reminder ${reminder.id}: no phone or email for delivery, skipping`);
+      continue;
+    }
 
     try {
       const content = await generateReminderMessage(reminder, householdId);
-      await sendSms({ to: phone, content });
-      await db.insert(romyTextsTable).values({
-        householdId,
-        recipient: reminder.owner,
-        phone,
-        content,
-        direction: "outbound",
-      });
-      console.log(`[romy] reminder sent to ${reminder.owner}: ${reminder.description}`);
+
+      // SMS delivery
+      if ((channel === "text" || channel === "both") && phone) {
+        await sendSms({ to: phone, content });
+        await db.insert(romyTextsTable).values({
+          householdId,
+          recipient: reminder.owner,
+          phone,
+          content,
+          direction: "outbound",
+        });
+        console.log(`[romy] reminder SMS sent to ${reminder.owner}: ${reminder.description}`);
+      }
+
+      // Email delivery
+      if ((channel === "email" || channel === "both") && email) {
+        await sendEmail({
+          to: email,
+          subject: `Romy reminder: ${reminder.description}`,
+          text: content,
+          html: `<p style="font-family:sans-serif;font-size:15px;color:#111;">${content}</p><p style="font-size:12px;color:#888;margin-top:24px;">— Romy, your household AI</p>`,
+        });
+        console.log(`[romy] reminder email sent to ${email}: ${reminder.description}`);
+      }
 
       // Deactivate one-time reminders after firing
       if (reminder.isOneTime) {

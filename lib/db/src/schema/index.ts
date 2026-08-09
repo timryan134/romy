@@ -6,3 +6,4 @@ export * from "./romyDocs";
 export * from "./romyReminders";
 export * from "./romySettings";
 export * from "./household";
+export * from "./fulfillmentNeeds";

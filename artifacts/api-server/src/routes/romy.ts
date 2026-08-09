@@ -281,6 +281,39 @@ router.get("/romy/reminders", async (req: Request, res: Response) => {
   res.json({ reminders });
 });
 
+// ── POST /api/romy/reminders ─────────────────────────────────────────────────
+router.post("/romy/reminders", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const {
+    owner, description, isOneTime, dueAt,
+    frequency, dayOfWeek, dayOfMonth, daysBefore, reminderTime,
+    intervalMinutes, deliveryChannel,
+  } = req.body ?? {};
+
+  if (!description || typeof description !== "string") {
+    res.status(400).json({ error: "description is required" }); return;
+  }
+
+  const [reminder] = await db.insert(romyRemindersTable).values({
+    householdId: req.householdId!,
+    owner: owner ?? "household",
+    description: description.trim(),
+    isOneTime: Boolean(isOneTime),
+    dueAt: dueAt ? new Date(dueAt) : null,
+    frequency: frequency ?? null,
+    dayOfWeek: dayOfWeek ?? null,
+    dayOfMonth: dayOfMonth ?? null,
+    daysBefore: daysBefore ?? 0,
+    reminderTime: reminderTime ?? null,
+    intervalMinutes: intervalMinutes ?? null,
+    deliveryChannel: deliveryChannel ?? "text",
+    active: true,
+  }).returning();
+
+  res.json({ reminder });
+});
+
 // ── DELETE /api/romy/reminders/:id ──────────────────────────────────────────
 router.delete("/romy/reminders/:id", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
