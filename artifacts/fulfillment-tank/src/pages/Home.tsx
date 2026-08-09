@@ -319,63 +319,129 @@ function LoginScreen({
   };
 
   return (
-    <div className="min-h-screen bg-[#0d1117] flex flex-col items-center justify-center px-4">
-      <div className="text-center max-w-sm w-full">
-        <h1 className="text-4xl font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent mb-3">
-          Romy
-        </h1>
+    <div className="min-h-screen bg-[#080a12] flex">
 
-        {step === "email" ? (
-          <>
-            <p className="text-gray-500 text-sm mb-8">
-              Enter your email to receive a login code.
-            </p>
-            <form onSubmit={handleSendOtp} className="flex flex-col gap-3">
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => { setEmail(e.target.value); setError(null); }}
-                placeholder="you@example.com"
-                autoFocus
-                className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-3 text-white text-center text-base focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
-              />
-              {error && <p className="text-red-400 text-sm">{error}</p>}
-              <button
-                type="submit"
-                disabled={loading || !email.trim()}
-                className="px-8 py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-2xl font-medium transition-colors shadow-lg shadow-purple-900/30"
-              >
-                {loading ? "Sending…" : "Send Code"}
-              </button>
-            </form>
-          </>
-        ) : (
-          <>
-            <p className="text-gray-500 text-sm mb-1">
-              Code sent to
-            </p>
-            <p className="text-purple-300 text-sm font-medium mb-8">{email}</p>
-            <form onSubmit={handleVerifyOtp} className="flex flex-col gap-3">
-              <input
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={6}
-                value={code}
-                onChange={(e) => { setCode(e.target.value.replace(/\D/g, "")); setError(null); }}
-                placeholder="000000"
-                autoFocus
-                className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-3 text-white text-center text-3xl font-bold tracking-[0.3em] focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-700"
-              />
-              {error && <p className="text-red-400 text-sm">{error}</p>}
-              <button
-                type="submit"
-                disabled={loading || code.length < 6}
-                className="px-8 py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-2xl font-medium transition-colors shadow-lg shadow-purple-900/30"
-              >
-                {loading ? "Verifying…" : "Verify Code"}
-              </button>
-              <div className="flex items-center justify-center gap-3 mt-1">
+      {/* ── Left: Hero ── */}
+      <div className="hidden lg:flex lg:w-[55%] relative overflow-hidden">
+        <img
+          src="/romy-hero.png"
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover object-center"
+        />
+        {/* Right-side fade so it merges into the form panel */}
+        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-[#080a12]" />
+        {/* Bottom fade */}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#080a12]/60 via-transparent to-transparent" />
+
+        {/* Tagline anchored to bottom-left */}
+        <div className="absolute bottom-10 left-10 right-[30%] z-10">
+          <p className="text-white/90 text-2xl font-light leading-snug">
+            Your household,<br />
+            <span className="text-purple-300 font-medium">thoughtfully managed.</span>
+          </p>
+        </div>
+      </div>
+
+      {/* ── Right: Form panel ── */}
+      <div className="flex-1 flex flex-col justify-center px-8 py-12 lg:pl-12 lg:pr-16">
+        <div className="max-w-sm w-full mx-auto lg:mx-0">
+
+          {/* Logo */}
+          <div className="mb-10">
+            <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent mb-1">
+              Romy
+            </h1>
+            <p className="text-gray-500 text-sm">AI for your home life</p>
+          </div>
+
+          {step === "email" ? (
+            <>
+              <div className="mb-7">
+                <h2 className="text-xl font-semibold text-white mb-1">Get started</h2>
+                <p className="text-gray-500 text-sm">
+                  Enter your email — we'll send a code. No password needed.
+                </p>
+              </div>
+
+              <form onSubmit={handleSendOtp} className="flex flex-col gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-400 mb-1.5 uppercase tracking-wider">
+                    Email address
+                  </label>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => { setEmail(e.target.value); setError(null); }}
+                    placeholder="you@example.com"
+                    autoFocus
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/30 transition-all placeholder:text-gray-600"
+                  />
+                </div>
+                {error && <p className="text-red-400 text-xs">{error}</p>}
+                <button
+                  type="submit"
+                  disabled={loading || !email.trim()}
+                  className="w-full py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-semibold transition-colors shadow-lg shadow-purple-900/40 mt-1"
+                >
+                  {loading ? "Sending…" : "Continue with email →"}
+                </button>
+              </form>
+
+              {/* Feature highlights */}
+              <div className="mt-10 border-t border-white/5 pt-8 flex flex-col gap-3">
+                {[
+                  ["🏠", "Household CRM", "Track your people, reminders & conversations"],
+                  ["💬", "SMS with Romy", "Text Romy anytime for household help"],
+                  ["📊", "Fulfillment tracking", "Keep both partners' needs in view"],
+                ].map(([icon, title, desc]) => (
+                  <div key={title} className="flex items-start gap-3">
+                    <span className="text-lg mt-0.5">{icon}</span>
+                    <div>
+                      <p className="text-white text-xs font-medium">{title}</p>
+                      <p className="text-gray-500 text-xs">{desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="mb-7">
+                <h2 className="text-xl font-semibold text-white mb-1">Check your email</h2>
+                <p className="text-gray-500 text-sm">
+                  We sent a 6-digit code to{" "}
+                  <span className="text-purple-300 font-medium">{email}</span>
+                </p>
+              </div>
+
+              <form onSubmit={handleVerifyOtp} className="flex flex-col gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-400 mb-1.5 uppercase tracking-wider">
+                    Verification code
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={6}
+                    value={code}
+                    onChange={(e) => { setCode(e.target.value.replace(/\D/g, "")); setError(null); }}
+                    placeholder="000000"
+                    autoFocus
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-center text-2xl font-bold tracking-[0.35em] focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/30 transition-all placeholder:text-gray-700"
+                  />
+                </div>
+                {error && <p className="text-red-400 text-xs">{error}</p>}
+                <button
+                  type="submit"
+                  disabled={loading || code.length < 6}
+                  className="w-full py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-semibold transition-colors shadow-lg shadow-purple-900/40 mt-1"
+                >
+                  {loading ? "Verifying…" : "Verify & sign in →"}
+                </button>
+              </form>
+
+              <div className="flex items-center gap-4 mt-5">
                 <button
                   type="button"
                   onClick={handleResend}
@@ -384,7 +450,7 @@ function LoginScreen({
                 >
                   {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend code"}
                 </button>
-                <span className="text-gray-700">·</span>
+                <span className="text-gray-700 text-xs">·</span>
                 <button
                   type="button"
                   onClick={() => { setStep("email"); setCode(""); setError(null); }}
@@ -393,9 +459,16 @@ function LoginScreen({
                   Change email
                 </button>
               </div>
-            </form>
-          </>
-        )}
+            </>
+          )}
+
+          <p className="mt-12 text-gray-600 text-xs">
+            By continuing you agree to Romy's{" "}
+            <span className="text-gray-500 underline cursor-pointer">Terms</span>
+            {" & "}
+            <span className="text-gray-500 underline cursor-pointer">Privacy Policy</span>.
+          </p>
+        </div>
       </div>
     </div>
   );
