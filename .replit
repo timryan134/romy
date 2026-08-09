@@ -34,6 +34,7 @@ ALLOWED_EMAILS = "tim.ryan134@gmail.com,kenzilorraine@gmail.com"
 MIKENZIE_PHONE = "+15127740812"
 ROMY_PHONE = "+15126756913"
 TIM_PHONE = "+15127741575"
+USER_DISPLAY_NAMES = "tim.ryan134@gmail.com=Tim Ryan,kenzilorraine@gmail.com=Kenzie Lorraine"
 
 [nix]
 channel = "stable-25_05"

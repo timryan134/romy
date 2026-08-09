@@ -19,6 +19,20 @@ const ALLOWED_EMAILS = (process.env.ALLOWED_EMAILS ?? "")
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean);
 
+// "email=First Last,email2=First2 Last2"
+const USER_DISPLAY_NAMES: Record<string, { firstName: string; lastName: string }> =
+  Object.fromEntries(
+    (process.env.USER_DISPLAY_NAMES ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => {
+        const [email, ...nameParts] = s.split("=");
+        const [firstName, ...rest] = (nameParts.join("=")).trim().split(" ");
+        return [email.trim().toLowerCase(), { firstName: firstName ?? "", lastName: rest.join(" ") }];
+      })
+  );
+
 const OTP_TTL_MINUTES = 10;
 
 function setSessionCookie(res: Response, sid: string) {
@@ -132,12 +146,13 @@ router.post("/auth/verify-otp", async (req: Request, res: Response) => {
     .set({ used: true })
     .where(eq(otpCodesTable.id, row.id));
 
+  const profile = USER_DISPLAY_NAMES[normalised];
   const sessionData: SessionData = {
     user: {
       id: normalised,
       email: normalised,
-      firstName: null,
-      lastName: null,
+      firstName: profile?.firstName ?? null,
+      lastName: profile?.lastName ?? null,
       profileImageUrl: null,
     },
     access_token: "",
