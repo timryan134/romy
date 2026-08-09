@@ -14,7 +14,7 @@ interface Profile {
 }
 
 interface Props {
-  onClose: () => void;
+  onClose?: () => void;
 }
 
 export function MyProfilePanel({ onClose }: Props) {
