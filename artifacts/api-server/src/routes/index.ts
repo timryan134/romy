@@ -21,6 +21,7 @@ import photosRouter from "./photos";
 import emailAiRouter from "./emailAi";
 import romyRouter from "./romy";
 import householdRouter from "./household";
+import profileRouter from "./profile";
 
 const router: IRouter = Router();
 
@@ -46,5 +47,6 @@ router.use(photosRouter);
 router.use(emailAiRouter);
 router.use(romyRouter);
 router.use(householdRouter);
+router.use(profileRouter);
 
 export default router;

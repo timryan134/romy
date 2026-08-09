@@ -4,26 +4,38 @@ interface AuthState {
   isAuthenticated: boolean;
   isLoading: boolean;
   householdName: string | null;
+  profileComplete: boolean;
   sendOtp: (email: string) => Promise<boolean>;
-  verifyOtp: (email: string, code: string) => Promise<boolean>;
+  verifyOtp: (email: string, code: string) => Promise<{ ok: boolean; profileComplete: boolean }>;
   logout: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
 }
 
 export function useAuth(): AuthState {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [householdName, setHouseholdName] = useState<string | null>(null);
+  const [profileComplete, setProfileComplete] = useState(false);
+
+  const fetchUser = useCallback(async () => {
+    try {
+      const res = await fetch("/api/auth/user", { credentials: "include" });
+      const data = await res.json();
+      setIsAuthenticated(data.authenticated === true);
+      setHouseholdName(data.householdName ?? null);
+      setProfileComplete(data.profileComplete === true);
+    } catch {
+      setIsAuthenticated(false);
+    }
+  }, []);
 
   useEffect(() => {
-    fetch("/api/auth/user", { credentials: "include" })
-      .then((res) => res.json())
-      .then((data) => {
-        setIsAuthenticated(data.authenticated === true);
-        setHouseholdName(data.householdName ?? null);
-      })
-      .catch(() => setIsAuthenticated(false))
-      .finally(() => setIsLoading(false));
-  }, []);
+    fetchUser().finally(() => setIsLoading(false));
+  }, [fetchUser]);
+
+  const refreshProfile = useCallback(async () => {
+    await fetchUser();
+  }, [fetchUser]);
 
   const sendOtp = useCallback(async (email: string): Promise<boolean> => {
     const res = await fetch("/api/auth/send-otp", {
@@ -35,7 +47,7 @@ export function useAuth(): AuthState {
     return res.ok;
   }, []);
 
-  const verifyOtp = useCallback(async (email: string, code: string): Promise<boolean> => {
+  const verifyOtp = useCallback(async (email: string, code: string): Promise<{ ok: boolean; profileComplete: boolean }> => {
     const res = await fetch("/api/auth/verify-otp", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -46,9 +58,10 @@ export function useAuth(): AuthState {
       const data = await res.json();
       setIsAuthenticated(true);
       setHouseholdName(data.householdName ?? null);
-      return true;
+      setProfileComplete(data.profileComplete === true);
+      return { ok: true, profileComplete: data.profileComplete === true };
     }
-    return false;
+    return { ok: false, profileComplete: false };
   }, []);
 
   const logout = useCallback(async (): Promise<void> => {
@@ -58,7 +71,8 @@ export function useAuth(): AuthState {
     });
     setIsAuthenticated(false);
     setHouseholdName(null);
+    setProfileComplete(false);
   }, []);
 
-  return { isAuthenticated, isLoading, householdName, sendOtp, verifyOtp, logout };
+  return { isAuthenticated, isLoading, householdName, profileComplete, sendOtp, verifyOtp, logout, refreshProfile };
 }

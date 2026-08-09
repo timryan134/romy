@@ -6,6 +6,15 @@ export const householdsTable = pgTable("households", {
   ownerEmail: varchar("owner_email", { length: 200 }).notNull().unique(),
   name: varchar("name", { length: 200 }).notNull().default("My Household"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  // Owner profile — filled in via the profile-setup modal on first login
+  ownerFirstName: varchar("owner_first_name", { length: 100 }),
+  ownerLastName: varchar("owner_last_name", { length: 100 }),
+  ownerPhone: varchar("owner_phone", { length: 30 }),
+  ownerPhoneVerified: boolean("owner_phone_verified").notNull().default(false),
+  ownerAddress: text("owner_address"),
+  ownerBirthday: varchar("owner_birthday", { length: 20 }), // YYYY-MM-DD
+  ownerSex: varchar("owner_sex", { length: 10 }), // 'male' | 'female'
+  profileComplete: boolean("profile_complete").notNull().default(false),
 });
 
 export type Household = typeof householdsTable.$inferSelect;

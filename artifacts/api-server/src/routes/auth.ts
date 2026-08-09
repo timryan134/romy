@@ -9,7 +9,7 @@ import {
   type SessionData,
 } from "../lib/auth";
 import { db, otpCodesTable, householdsTable } from "@workspace/db";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, ne } from "drizzle-orm";
 import { sendEmail } from "../lib/mailgun";
 
 const router: IRouter = Router();
@@ -66,10 +66,18 @@ async function upsertHousehold(email: string) {
 
 // GET /api/auth/user
 router.get("/auth/user", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) {
+    res.json({ authenticated: false, householdId: null, householdName: null, profileComplete: false });
+    return;
+  }
+  // Fetch profileComplete from DB
+  const [household] = await db.select().from(householdsTable)
+    .where(eq(householdsTable.id, req.householdId!)).limit(1);
   res.json({
-    authenticated: req.isAuthenticated(),
+    authenticated: true,
     householdId: req.householdId ?? null,
     householdName: req.householdName ?? null,
+    profileComplete: household?.profileComplete ?? false,
   });
 });
 
@@ -177,7 +185,7 @@ router.post("/auth/verify-otp", async (req: Request, res: Response) => {
 
   const sid = await createSession(sessionData);
   setSessionCookie(res, sid);
-  res.json({ success: true, householdName: household.name });
+  res.json({ success: true, householdName: household.name, profileComplete: household.profileComplete ?? false });
 });
 
 // POST /api/auth/logout

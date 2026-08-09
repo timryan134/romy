@@ -34,6 +34,8 @@ import {
 } from "recharts";
 import { PeopleTab } from "@/components/PeopleTab";
 import { SettingsPanel } from "@/components/SettingsPanel";
+import { ProfileSetupModal } from "@/components/ProfileSetupModal";
+import { MyProfilePanel } from "@/components/MyProfilePanel";
 
 // ─── API helpers ─────────────────────────────────────────────────────────────
 
@@ -264,7 +266,7 @@ function LoginScreen({
   verifyOtp,
 }: {
   sendOtp: (email: string) => Promise<boolean>;
-  verifyOtp: (email: string, code: string) => Promise<boolean>;
+  verifyOtp: (email: string, code: string) => Promise<{ ok: boolean; profileComplete: boolean }>;
 }) {
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
@@ -300,9 +302,9 @@ function LoginScreen({
     if (!code.trim()) return;
     setLoading(true);
     setError(null);
-    const ok = await verifyOtp(email.trim(), code.trim());
+    const result = await verifyOtp(email.trim(), code.trim());
     setLoading(false);
-    if (!ok) {
+    if (!result.ok) {
       setError("Invalid or expired code — try again.");
       setCode("");
     }
@@ -4859,7 +4861,10 @@ function getInitialItemId(): string | undefined {
 }
 
 export default function Home() {
-  const { isLoading: authLoading, isAuthenticated, householdName, sendOtp, verifyOtp, logout } = useAuth();
+  const { isLoading: authLoading, isAuthenticated, householdName, profileComplete, sendOtp, verifyOtp, logout, refreshProfile } = useAuth();
+  const [showMyProfile, setShowMyProfile] = useState(false);
+  // Track the email that logged in so we can pass it to the setup modal
+  const [loginEmail, setLoginEmail] = useState("");
   const [tab, setTab] = useState<AppTab>(getInitialTab);
   const [deepLinkItemId] = useState<string | undefined>(getInitialItemId);
   // Derive owner from active tab
@@ -4982,7 +4987,26 @@ export default function Home() {
   }
 
   if (!isAuthenticated) {
-    return <LoginScreen sendOtp={sendOtp} verifyOtp={verifyOtp} />;
+    return (
+      <LoginScreen
+        sendOtp={sendOtp}
+        verifyOtp={async (email, code) => {
+          const result = await verifyOtp(email, code);
+          if (result.ok) setLoginEmail(email);
+          return result;
+        }}
+      />
+    );
+  }
+
+  // Show profile setup modal for new users who haven't filled in their profile
+  if (!profileComplete) {
+    return (
+      <ProfileSetupModal
+        email={loginEmail}
+        onComplete={async () => { await refreshProfile(); }}
+      />
+    );
   }
 
   const today = todayString();
@@ -5042,8 +5066,15 @@ export default function Home() {
           })}
         </nav>
 
-        {/* Logout */}
-        <div className="px-2 py-3 border-t border-white/8">
+        {/* Profile + Logout */}
+        <div className="px-2 py-3 border-t border-white/8 space-y-0.5">
+          <button
+            onClick={() => setShowMyProfile(true)}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-gray-500 hover:text-gray-300 hover:bg-white/5 transition-all text-left border border-transparent"
+          >
+            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+            My Profile
+          </button>
           <button
             onClick={logout}
             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-gray-500 hover:text-gray-300 hover:bg-white/5 transition-all text-left border border-transparent"
@@ -5053,6 +5084,16 @@ export default function Home() {
           </button>
         </div>
       </aside>
+
+      {/* ── My Profile slide-in panel ── */}
+      {showMyProfile && (
+        <div className="fixed inset-0 z-40 flex justify-end">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowMyProfile(false)} />
+          <div className="relative z-10 w-full max-w-md bg-[#0e1120] border-l border-white/10 flex flex-col shadow-2xl">
+            <MyProfilePanel onClose={() => setShowMyProfile(false)} />
+          </div>
+        </div>
+      )}
 
       {/* ── Main Content ── */}
       <main className="flex-1 overflow-y-auto">
