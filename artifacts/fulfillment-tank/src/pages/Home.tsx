@@ -4920,7 +4920,7 @@ export default function Home() {
   const homeCatMap = Object.fromEntries(categories.map((c, i) => [c.id, { ...c, colorIdx: i }]));
 
   return (
-    <div className="min-h-screen bg-[#0d1117] text-white">
+    <div className="flex h-screen bg-[#0d1117] text-white overflow-hidden">
       {editingEntry && (
         <EditModal
           entry={editingEntry}
@@ -4937,46 +4937,63 @@ export default function Home() {
         />
       )}
 
-      <div className="max-w-5xl mx-auto px-4 py-8">
-        {/* Header */}
-        <div className="mb-6 flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent">
-              Romy
-            </h1>
-            <p className="text-gray-500 text-sm mt-1">Household management</p>
-          </div>
-          <div className="flex items-center gap-3">
-            {tab === "tracker" && (
+      {/* ── Left Sidebar ── */}
+      <aside className="w-56 shrink-0 bg-[#090d18] border-r border-white/8 flex flex-col">
+        {/* Logo */}
+        <div className="px-5 py-5 border-b border-white/8">
+          <h1 className="text-base font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent tracking-tight">Romy</h1>
+          <p className="text-xs text-gray-600 mt-0.5">Household</p>
+        </div>
+
+        {/* Nav */}
+        <nav className="flex-1 px-2 py-3 space-y-0.5 overflow-y-auto">
+          {([
+            { id: "people" as const, label: "People", icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg> },
+            { id: "settings" as const, label: "Settings", icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg> },
+          ]).map(({ id, label, icon }) => {
+            const isActive = tab === id || (id === "settings" && ["tracker","mtracker","emotions","ideas","stories","videos","experiences","hotthoughts","photos","goals"].includes(tab));
+            return (
+              <button
+                key={id}
+                onClick={() => setTab(id)}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
+                  isActive
+                    ? "bg-violet-600/20 text-violet-300 border border-violet-500/25"
+                    : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
+                }`}
+              >
+                {icon}
+                {label}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Logout */}
+        <div className="px-2 py-3 border-t border-white/8">
+          <button
+            onClick={logout}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-gray-500 hover:text-gray-300 hover:bg-white/5 transition-all text-left border border-transparent"
+          >
+            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+            Log out
+          </button>
+        </div>
+      </aside>
+
+      {/* ── Main Content ── */}
+      <main className="flex-1 overflow-y-auto">
+        <div className="max-w-5xl mx-auto px-6 py-8">
+          {tab === "tracker" && (
+            <div className="flex justify-end mb-6">
               <button
                 onClick={() => setConfirmReset(true)}
                 className="text-xs text-gray-500 hover:text-red-400 border border-white/10 hover:border-red-500/30 px-3 py-1.5 rounded-lg transition-all"
               >
                 Reset All
               </button>
-            )}
-          </div>
-        </div>
-
-        {/* Nav */}
-        <div className="flex items-center gap-1 mb-8">
-          {([
-            { id: "people" as const, label: "People" },
-            { id: "settings" as const, label: "Settings" },
-          ]).map(({ id, label }) => (
-            <button
-              key={id}
-              onClick={() => setTab(id)}
-              className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${
-                tab === id || (id === "settings" && ["tracker","mtracker","emotions","ideas","stories","videos","experiences","hotthoughts","photos","goals"].includes(tab))
-                  ? "bg-violet-600 text-white"
-                  : "text-gray-500 hover:text-gray-200 hover:bg-white/5"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+            </div>
+          )}
 
         {/* ── MIKENZIE'S TRACKER ── */}
         {tab === "mtracker" && <MikenzieTracker />}
@@ -5350,15 +5367,8 @@ export default function Home() {
         {tab === "photos" && <PhotosTab initialItemId={deepLinkItemId} />}
         {tab === "people" && <PeopleTab />}
         {tab === "settings" && <SettingsPanel setTab={setTab} onLogout={logout} />}
-        {(["tracker","mtracker","emotions","ideas","stories","videos","experiences","hotthoughts","photos","goals"] as AppTab[]).includes(tab) && (
-          <div className="mb-4">
-            <button onClick={() => setTab("settings")} className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-violet-300 transition-all">
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
-              Back to Settings
-            </button>
-          </div>
-        )}
-      </div>
+        </div>
+      </main>
     </div>
   );
 }
