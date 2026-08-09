@@ -2,6 +2,15 @@ import { useState, useEffect } from "react";
 
 type AppTab = "people" | "romy" | "settings" | "tracker" | "mtracker" | "emotions" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos" | "goals";
 
+const MODEL_OPTIONS = [
+  { value: "gpt-4o-mini", label: "GPT-4o mini — fast & cheap" },
+  { value: "gpt-4o", label: "GPT-4o — balanced" },
+  { value: "gpt-4.1", label: "GPT-4.1" },
+  { value: "gpt-5.6-terra", label: "GPT-5.6 Terra — most capable" },
+  { value: "o4-mini", label: "o4-mini — reasoning" },
+];
+const DEFAULT_MODEL = "gpt-5.6-terra";
+
 const ROMY_FIELDS = [
   { key: "tim_name", label: "Tim's name", placeholder: "Tim" },
   { key: "mikenzie_name", label: "Mikenzie's name", placeholder: "Mikenzie" },
@@ -27,7 +36,7 @@ const LEGACY_ITEMS: { id: AppTab; label: string; icon: string; desc: string }[] 
   { id: "goals", label: "Goals", icon: "🎯", desc: "Personal goals" },
 ];
 
-export function SettingsPanel({ setTab }: { setTab: (t: AppTab) => void }) {
+export function SettingsPanel({ setTab, onLogout }: { setTab: (t: AppTab) => void; onLogout: () => void }) {
   const BASE = import.meta.env.BASE_URL;
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -91,6 +100,20 @@ export function SettingsPanel({ setTab }: { setTab: (t: AppTab) => void }) {
                   )}
                 </div>
               ))}
+              {/* Model selector */}
+              <div>
+                <label className="block text-xs text-gray-500 mb-1.5">ChatGPT model</label>
+                <select
+                  value={settings.romy_model ?? DEFAULT_MODEL}
+                  onChange={e => setSettings(prev => ({ ...prev, romy_model: e.target.value }))}
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors"
+                >
+                  {MODEL_OPTIONS.map(o => (
+                    <option key={o.value} value={o.value} className="bg-[#13182a]">{o.label}</option>
+                  ))}
+                </select>
+              </div>
+
               <div className="flex items-center gap-3 pt-1">
                 <button
                   onClick={save}
@@ -104,6 +127,20 @@ export function SettingsPanel({ setTab }: { setTab: (t: AppTab) => void }) {
             </>
           )}
         </div>
+      </div>
+
+      {/* Account */}
+      <div className="bg-[#13182a] border border-white/8 rounded-2xl px-6 py-4 flex items-center justify-between">
+        <div>
+          <p className="text-sm font-semibold text-white">Account</p>
+          <p className="text-xs text-gray-500 mt-0.5">Sign out of Romy</p>
+        </div>
+        <button
+          onClick={onLogout}
+          className="text-xs text-gray-400 hover:text-white border border-white/10 hover:border-white/25 px-4 py-2 rounded-xl transition-all"
+        >
+          Log out
+        </button>
       </div>
 
       {/* Legacy Section */}

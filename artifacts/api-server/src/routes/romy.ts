@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { openai } from "@workspace/integrations-openai-ai-server";
-import { db, entriesTable, romyTextsTable, romyDocsTable, romyRemindersTable, periodLogsTable } from "@workspace/db";
+import { db, entriesTable, romyTextsTable, romyDocsTable, romyRemindersTable } from "@workspace/db";
 import { desc, gte, eq, asc } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
 import { getOrCreateDoc, upsertDoc, buildSettingsContext, getAllSettings, setSetting } from "../lib/romyDocs";
@@ -104,10 +104,12 @@ router.post("/romy/chat", async (req: Request, res: Response) => {
 
   const { messages = [] } = req.body ?? {};
 
-  const [context, settings] = await Promise.all([
+  const [context, settings, rawSettings] = await Promise.all([
     buildFulfillmentContext().catch(() => ""),
     buildSettingsContext().catch(() => ""),
+    getAllSettings().catch(() => ({} as Record<string, string>)),
   ]);
+  const chatModel = rawSettings.romy_model || "gpt-5.6-terra";
 
   const systemMsg = ROMY_SYSTEM
     + (settings ? `\n\n${settings}` : "")
@@ -119,7 +121,7 @@ router.post("/romy/chat", async (req: Request, res: Response) => {
 
   try {
     const stream = await openai.chat.completions.create({
-      model: "gpt-5.6-terra",
+      model: chatModel,
       max_completion_tokens: 8192,
       messages: [
         { role: "system", content: systemMsg },
@@ -153,16 +155,18 @@ router.post("/romy/send-text", async (req: Request, res: Response) => {
   // If no message provided, generate one
   let finalMessage = message;
   if (!finalMessage) {
-    const [context, settings] = await Promise.all([
+    const [context, settings, rawSettings] = await Promise.all([
       buildFulfillmentContext().catch(() => ""),
       buildSettingsContext().catch(() => ""),
+      getAllSettings().catch(() => ({} as Record<string, string>)),
     ]);
+    const sendTextModel = rawSettings.romy_model || "gpt-5.6-terra";
 
     const recipientName = recipient === "both" ? "both Tim and Mikenzie" : recipient === "tim" ? "Tim" : "Mikenzie";
     const prompt = `Write a brief, professional SMS from Romy to ${recipientName} about their current fulfillment and what they should focus on today. Keep it under 160 characters. No emojis. Just the text content, nothing else.\n\n${settings ? settings + "\n\n" : ""}${context}`;
 
     const resp = await openai.chat.completions.create({
-      model: "gpt-5.6-terra",
+      model: sendTextModel,
       max_completion_tokens: 200,
       messages: [
         { role: "system", content: ROMY_SYSTEM },
@@ -327,8 +331,8 @@ router.post("/romy/send-report", async (req: Request, res: Response) => {
     const weekAgo = new Date(now); weekAgo.setDate(now.getDate() - 7);
     const weekAgoStr = weekAgo.toISOString().slice(0, 10);
 
-    // Parallel: last sex event, Mikenzie weekly entries, Tim weekly entries, period logs
-    const [allTimEntries, mikWeekEntries, periodLogs, settings] = await Promise.all([
+    // Parallel: last sex event, Mikenzie weekly entries, Tim weekly entries
+    const [allTimEntries, mikWeekEntries, settings, rawSettings] = await Promise.all([
       db.select().from(entriesTable)
         .where(gte(entriesTable.date, ninetyDaysAgoStr))
         .then(rows => rows.filter(r => r.owner === "tim"))
@@ -336,10 +340,10 @@ router.post("/romy/send-report", async (req: Request, res: Response) => {
       db.select().from(entriesTable)
         .where(gte(entriesTable.date, weekAgoStr))
         .then(rows => rows.filter(r => r.owner === "mikenzie")),
-      db.select().from(periodLogsTable)
-        .then(rows => rows.sort((a, b) => b.date.localeCompare(a.date))),
       buildSettingsContext().catch(() => ""),
+      getAllSettings().catch(() => ({} as Record<string, string>)),
     ]);
+    const reportModel = rawSettings.romy_model || "gpt-4o-mini";
 
     // ── Last sex event ─────────────────────────────────────────────────────────
     const lastSexEntry = allTimEntries.find(e => SEX_TYPES.has(e.eventType));
@@ -369,23 +373,6 @@ router.post("/romy/send-report", async (req: Request, res: Response) => {
     const timLevel = timTotal >= 100 ? "high" : timTotal >= 40 ? "moderate" : "low";
     const timLevelDetail = `${timTotal} points this week (${timLevel})`;
 
-    // ── Next period estimate ───────────────────────────────────────────────────
-    let nextPeriodStr = "unknown";
-    if (periodLogs.length > 0) {
-      const lastPeriod = new Date(periodLogs[0].date);
-      const cycleLength = 28; // default
-      const next = new Date(lastPeriod);
-      next.setDate(lastPeriod.getDate() + cycleLength);
-      const daysUntil = Math.floor((next.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-      if (daysUntil < 0) {
-        nextPeriodStr = "likely now or very soon (overdue)";
-      } else if (daysUntil === 0) {
-        nextPeriodStr = "today";
-      } else {
-        nextPeriodStr = `in ${daysUntil} day${daysUntil === 1 ? "" : "s"} (~${next.toLocaleDateString("en-US", { month: "short", day: "numeric" })})`;
-      }
-    }
-
     // ── Generate message ───────────────────────────────────────────────────────
     let prompt: string;
 
@@ -403,7 +390,6 @@ ${settings ? `\nHousehold context: ${settings}` : ""}`;
 
 - Tim's fulfillment tank this week: ${timLevelDetail}
 - It has been ${daysSinceSex} since they last had seggs
-- Her next period is estimated ${nextPeriodStr}
 - 2-3 plain, specific things Mikenzie can do to help Tim feel connected or get his needs met
 
 Rules: plain and direct language, call seggs "seggs", no beating around the bush, no motivational filler, no "you've got this" or cheerleader talk, no emojis. Just the facts and the suggestions. Under 320 characters. Output only the message text.
@@ -411,7 +397,7 @@ ${settings ? `\nHousehold context: ${settings}` : ""}`;
     }
 
     const resp = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
+      model: reportModel,
       max_completion_tokens: 250,
       messages: [
         { role: "system", content: "You are Romy, a professional household and marriage AI. Write only the SMS text, nothing else." },

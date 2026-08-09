@@ -10,7 +10,6 @@ import {
   StoryCategory,
   VideoLink,
   LinkCategory,
-  PeriodLog,
   HotThought,
   MeditationStage,
   Experience,
@@ -3201,190 +3200,6 @@ function ExperiencesTab() {
   );
 }
 
-// ─── Period Utilities ─────────────────────────────────────────────────────────
-
-function predictNextPeriod(logs: PeriodLog[]): { nextDate: string; daysUntil: number; avgCycle: number } | null {
-  if (logs.length === 0) return null;
-  const sorted = [...logs].sort((a, b) => a.date.localeCompare(b.date));
-
-  // Group consecutive (or near-consecutive) days into period clusters.
-  // Days within 3 days of each other are treated as the same period.
-  const clusters: string[][] = [];
-  let current: string[] = [sorted[0].date];
-  for (let i = 1; i < sorted.length; i++) {
-    const prev = new Date(sorted[i - 1].date + "T00:00:00");
-    const curr = new Date(sorted[i].date + "T00:00:00");
-    const gap = Math.round((curr.getTime() - prev.getTime()) / (1000 * 60 * 60 * 24));
-    if (gap <= 3) {
-      current.push(sorted[i].date);
-    } else {
-      clusters.push(current);
-      current = [sorted[i].date];
-    }
-  }
-  clusters.push(current);
-
-  // Use the first day of each cluster as the period start date.
-  const periodStarts = clusters.map((c) => c[0]);
-
-  // The last known period start — predict the next one from here.
-  const lastStart = periodStarts[periodStarts.length - 1];
-
-  let avgCycle = 28;
-  if (periodStarts.length >= 2) {
-    const diffs: number[] = [];
-    for (let i = 1; i < periodStarts.length; i++) {
-      const a = new Date(periodStarts[i - 1] + "T00:00:00");
-      const b = new Date(periodStarts[i] + "T00:00:00");
-      const diff = Math.round((b.getTime() - a.getTime()) / (1000 * 60 * 60 * 24));
-      if (diff >= 18 && diff <= 60) diffs.push(diff);
-    }
-    if (diffs.length > 0) avgCycle = Math.round(diffs.reduce((s, n) => s + n, 0) / diffs.length);
-  }
-
-  const lastObj = new Date(lastStart + "T00:00:00");
-  const nextObj = new Date(lastObj);
-  nextObj.setDate(nextObj.getDate() + avgCycle);
-  const nextDate = toDateString(nextObj);
-  const today = new Date(todayString() + "T00:00:00");
-  const daysUntil = Math.round((nextObj.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-  return { nextDate, daysUntil, avgCycle };
-}
-
-// ─── Period Modal ─────────────────────────────────────────────────────────────
-
-function PeriodModal({ logs, onLogsChange, onClose }: { logs: PeriodLog[]; onLogsChange: (logs: PeriodLog[]) => void; onClose: () => void }) {
-  const BASE = import.meta.env.BASE_URL;
-  const today = new Date(todayString() + "T00:00:00");
-  const [viewYear, setViewYear] = useState(today.getFullYear());
-  const [viewMonth, setViewMonth] = useState(today.getMonth()); // 0-indexed
-
-  async function toggleDate(dateStr: string) {
-    const existing = logs.find((l) => l.date === dateStr);
-    if (existing) {
-      await fetch(`${BASE}api/period-logs/${existing.id}`, { method: "DELETE", credentials: "include" });
-      onLogsChange(logs.filter((l) => l.id !== existing.id));
-    } else {
-      const res = await fetch(`${BASE}api/period-logs`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ id: generateId(), date: dateStr, createdAt: Date.now() }),
-      });
-      if (res.ok) {
-        const log = await res.json();
-        onLogsChange([...logs, log].sort((a, b) => a.date.localeCompare(b.date)));
-      }
-    }
-  }
-
-  function prevMonth() {
-    if (viewMonth === 0) { setViewMonth(11); setViewYear((y) => y - 1); }
-    else setViewMonth((m) => m - 1);
-  }
-  function nextMonth() {
-    if (viewMonth === 11) { setViewMonth(0); setViewYear((y) => y + 1); }
-    else setViewMonth((m) => m + 1);
-  }
-
-  const prediction = predictNextPeriod(logs);
-  const loggedDates = new Set(logs.map((l) => l.date));
-  const todayStr = todayString();
-
-  // Build calendar grid
-  const firstDay = new Date(viewYear, viewMonth, 1);
-  const lastDay = new Date(viewYear, viewMonth + 1, 0);
-  const startDow = firstDay.getDay(); // 0=Sun
-  const daysInMonth = lastDay.getDate();
-  const monthName = firstDay.toLocaleString("default", { month: "long" });
-  const cells: (number | null)[] = Array(startDow).fill(null);
-  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
-  while (cells.length % 7 !== 0) cells.push(null);
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
-      <div
-        className="bg-[#0e1120] border border-white/10 rounded-3xl p-6 w-full max-w-sm shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between mb-5">
-          <div className="flex items-center gap-2">
-            <span className="text-lg">🩸</span>
-            <h2 className="text-base font-semibold text-white">Period Tracker</h2>
-          </div>
-          <button onClick={onClose} className="text-gray-500 hover:text-white text-lg transition-colors leading-none">✕</button>
-        </div>
-
-        {/* Prediction banner */}
-        {prediction ? (
-          <div className={`rounded-2xl px-4 py-3 mb-5 text-center ${prediction.daysUntil < 0 ? "bg-red-500/15 border border-red-500/30" : prediction.daysUntil <= 3 ? "bg-orange-500/15 border border-orange-500/30" : "bg-pink-500/10 border border-pink-500/20"}`}>
-            {prediction.daysUntil < 0 ? (
-              <p className="text-sm font-medium text-red-300">Period likely started <span className="font-bold">{Math.abs(prediction.daysUntil)}d ago</span></p>
-            ) : prediction.daysUntil === 0 ? (
-              <p className="text-sm font-medium text-orange-300">Period predicted <span className="font-bold">today</span></p>
-            ) : (
-              <p className="text-sm font-medium text-pink-300">Next period in <span className="font-bold">{prediction.daysUntil} days</span></p>
-            )}
-            <p className="text-xs text-gray-500 mt-1">
-              Est. {new Date(prediction.nextDate + "T00:00:00").toLocaleDateString("default", { month: "short", day: "numeric" })}
-              {" · "}avg cycle {prediction.avgCycle} days
-            </p>
-          </div>
-        ) : (
-          <div className="rounded-2xl px-4 py-3 mb-5 bg-white/5 border border-white/10 text-center">
-            <p className="text-xs text-gray-500">Tap days below to log period dates.</p>
-            <p className="text-xs text-gray-600 mt-1">Add at least one date to predict the next period.</p>
-          </div>
-        )}
-
-        {/* Month navigation */}
-        <div className="flex items-center justify-between mb-3">
-          <button onClick={prevMonth} className="text-gray-400 hover:text-white px-2 py-1 rounded-lg hover:bg-white/5 transition-all text-sm">‹</button>
-          <span className="text-sm font-medium text-white">{monthName} {viewYear}</span>
-          <button onClick={nextMonth} className="text-gray-400 hover:text-white px-2 py-1 rounded-lg hover:bg-white/5 transition-all text-sm">›</button>
-        </div>
-
-        {/* Day labels */}
-        <div className="grid grid-cols-7 mb-1">
-          {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
-            <div key={d} className="text-center text-[10px] text-gray-600 font-medium py-1">{d}</div>
-          ))}
-        </div>
-
-        {/* Calendar grid */}
-        <div className="grid grid-cols-7 gap-0.5">
-          {cells.map((day, i) => {
-            if (day === null) return <div key={i} />;
-            const dateStr = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-            const isLogged = loggedDates.has(dateStr);
-            const isToday = dateStr === todayStr;
-            const isFuture = dateStr > todayStr;
-            return (
-              <button
-                key={i}
-                onClick={() => !isFuture && toggleDate(dateStr)}
-                disabled={isFuture}
-                className={`aspect-square rounded-lg text-xs font-medium transition-all flex items-center justify-center
-                  ${isFuture ? "text-gray-700 cursor-not-allowed" :
-                    isLogged ? "bg-pink-500/80 text-white hover:bg-pink-500" :
-                    isToday ? "text-white ring-1 ring-purple-500 hover:bg-white/10" :
-                    "text-gray-400 hover:bg-white/10 hover:text-white"}`}
-              >
-                {day}
-              </button>
-            );
-          })}
-        </div>
-
-        {logs.length > 0 && (
-          <p className="text-center text-[10px] text-gray-600 mt-4">{logs.length} day{logs.length !== 1 ? "s" : ""} logged · tap a pink day to remove it</p>
-        )}
-      </div>
-    </div>
-  );
-}
-
 
 function PhotosTab({ initialItemId }: { initialItemId?: string }) {
   const BASE = import.meta.env.BASE_URL;
@@ -4799,193 +4614,6 @@ const ALL_GOALS: Goal[] = [
   },
 ];
 
-// ─── Romy Tab ─────────────────────────────────────────────────────────────────
-
-
-type RomyText = { id: number; recipient: string; content: string; sentAt: string; direction?: string };
-type RomyInnerTab = "tim" | "mikenzie" | "group";
-
-function RomyTab() {
-  const BASE = import.meta.env.BASE_URL;
-  const [innerTab, setInnerTab] = useState<RomyInnerTab>("tim");
-  const [texts, setTexts] = useState<RomyText[]>([]);
-  const [sending, setSending] = useState(false);
-  const [sendResult, setSendResult] = useState<string | null>(null);
-  const [sendingReport, setSendingReport] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
-
-  async function loadTexts() {
-    try {
-      const d = await fetch(`${BASE}api/romy/texts`, { credentials: "include" }).then(r => r.json());
-      setTexts(d.texts ?? []);
-    } catch {}
-  }
-
-  useEffect(() => { loadTexts(); }, [BASE]);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [texts, innerTab]);
-
-  async function sendReport(recipient: "tim" | "mikenzie") {
-    setSendingReport(true);
-    setSendResult(null);
-    try {
-      const res = await fetch(`${BASE}api/romy/send-report`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recipient }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        setSendResult("✓ Report sent");
-        await loadTexts();
-      } else {
-        setSendResult(`⚠ ${data.error ?? "Failed"}`);
-      }
-    } catch {
-      setSendResult("⚠ Failed");
-    }
-    setSendingReport(false);
-    setTimeout(() => setSendResult(null), 4000);
-  }
-
-  async function sendText(recipient: "tim" | "mikenzie" | "both") {
-    setSending(true);
-    setSendResult(null);
-    try {
-      const res = await fetch(`${BASE}api/romy/send-text`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recipient }),
-      });
-      const data = await res.json();
-      if (data.sent?.length > 0) {
-        setSendResult(`✓ Sent`);
-        await loadTexts();
-      } else {
-        setSendResult(`⚠ ${data.errors?.join(", ") || "Unknown error"}`);
-      }
-    } catch {
-      setSendResult("⚠ Failed");
-    }
-    setSending(false);
-    setTimeout(() => setSendResult(null), 4000);
-  }
-
-  const INNER_TABS: { id: RomyInnerTab; label: string }[] = [
-    { id: "tim", label: "Tim" },
-    { id: "mikenzie", label: "Mikenzie" },
-    { id: "group", label: "Group" },
-  ];
-
-  // Filter texts per tab
-  const tabTexts = texts.filter(t => {
-    if (innerTab === "tim") return t.recipient === "tim";
-    if (innerTab === "mikenzie") return t.recipient === "mikenzie";
-    if (innerTab === "group") return t.recipient === "both";
-    return false;
-  });
-
-  const sendRecipient = innerTab === "tim" ? "tim" : innerTab === "mikenzie" ? "mikenzie" : "both";
-
-  return (
-    <div className="max-w-2xl mx-auto">
-      {/* Inner tab bar */}
-      <div className="flex items-center gap-1 mb-5">
-        {INNER_TABS.map(t => (
-          <button
-            key={t.id}
-            onClick={() => setInnerTab(t.id)}
-            className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${
-              innerTab === t.id
-                ? "bg-violet-600 text-white"
-                : "text-gray-500 hover:text-gray-200 hover:bg-white/5"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Messages tabs */}
-        <div className="bg-[#13182a] border border-white/8 rounded-2xl overflow-hidden flex flex-col" style={{ minHeight: "460px" }}>
-          {/* Send button bar */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-white/8">
-            <p className="text-xs text-gray-500 font-medium uppercase tracking-wider">
-              {innerTab === "tim" ? "Messages · Tim" : innerTab === "mikenzie" ? "Messages · Mikenzie" : "Group Messages"}
-            </p>
-            <div className="flex items-center gap-2">
-              {sendResult && (
-                <span className={`text-xs ${sendResult.startsWith("✓") ? "text-green-400" : "text-amber-400"}`}>
-                  {sendResult}
-                </span>
-              )}
-              {(innerTab === "tim" || innerTab === "mikenzie") && (
-                <button
-                  onClick={() => sendReport(innerTab as "tim" | "mikenzie")}
-                  disabled={sendingReport || sending}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all disabled:opacity-40 bg-emerald-600/15 hover:bg-emerald-600/30 border-emerald-500/25 text-emerald-300"
-                >
-                  {sendingReport ? <span className="animate-pulse">Sending…</span> : "📊 Send Report"}
-                </button>
-              )}
-              <button
-                onClick={() => sendText(sendRecipient as "tim" | "mikenzie" | "both")}
-                disabled={sending}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all disabled:opacity-40 bg-violet-600/15 hover:bg-violet-600/30 border-violet-500/25 text-violet-300"
-              >
-                {sending ? <span className="animate-pulse">Sending…</span> : "📱 Send from Romy"}
-              </button>
-            </div>
-          </div>
-
-          {/* Message thread */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3" style={{ maxHeight: "520px" }}>
-            {tabTexts.length === 0 ? (
-              <div className="flex items-center justify-center h-full">
-                <p className="text-gray-600 text-sm">No messages yet.</p>
-              </div>
-            ) : (
-              tabTexts.map(t => {
-                const isInbound = t.direction === "inbound";
-                return (
-                  <div key={t.id} className={`flex gap-2 ${isInbound ? "justify-start" : "justify-end"}`}>
-                    {isInbound && (
-                      <div className="w-6 h-6 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-xs shrink-0 mt-1 font-bold text-white">
-                        {t.recipient === "tim" ? "T" : "M"}
-                      </div>
-                    )}
-                    <div className="max-w-[78%]">
-                      <div className={`rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
-                        isInbound
-                          ? "bg-white/8 border border-white/10 text-gray-200 rounded-tl-sm"
-                          : "bg-violet-600/30 border border-violet-500/20 text-violet-100 rounded-tr-sm"
-                      }`}>
-                        {t.content}
-                      </div>
-                      <p className={`text-xs text-gray-600 mt-1 ${isInbound ? "text-left" : "text-right"}`}>
-                        {new Date(t.sentAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-                      </p>
-                    </div>
-                    {!isInbound && (
-                      <div className="w-6 h-6 rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 flex items-center justify-center text-xs shrink-0 mt-1">
-                        🤖
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-            <div ref={bottomRef} />
-          </div>
-        </div>
-
-    </div>
-  );
-}
 
 function GoalsTab() {
   const [active, setActive] = useState<Set<string>>(() => {
@@ -5122,8 +4750,8 @@ function GoalsTab() {
 
 // ─── Share link helpers ────────────────────────────────────────────────────────
 
-type AppTab = "people" | "romy" | "settings" | "tracker" | "mtracker" | "emotions" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos" | "goals";
-const VALID_TABS: AppTab[] = ["people","romy","settings","tracker","mtracker","emotions","ideas","stories","videos","experiences","hotthoughts","photos","goals"];
+type AppTab = "people" | "settings" | "tracker" | "mtracker" | "emotions" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos" | "goals";
+const VALID_TABS: AppTab[] = ["people","settings","tracker","mtracker","emotions","ideas","stories","videos","experiences","hotthoughts","photos","goals"];
 
 function buildShareUrl(tab: AppTab, itemId: string): string {
   const url = new URL(window.location.href);
@@ -5173,13 +4801,8 @@ export default function Home() {
   const [editingEntry, setEditingEntry] = useState<LogEntry | null>(null);
   const [noteInput, setNoteInput] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
-  const [romyTimSending, setRomyTimSending] = useState(false);
-  const [romyTimResult, setRomyTimResult] = useState<string | null>(null);
   const [showIdeaPicker, setShowIdeaPicker] = useState(false);
   const [pickedIdea, setPickedIdea] = useState<Idea | null>(null);
-  const [periodLogs, setPeriodLogs] = useState<PeriodLog[]>([]);
-  const [showPeriodModal, setShowPeriodModal] = useState(false);
-
   const BASE_URL = import.meta.env.BASE_URL;
 
   // Initial load — Tim's entries + shared data
@@ -5189,14 +4812,12 @@ export default function Home() {
       api.getEntries("tim"),
       api.getIdeas(),
       api.getCategories(),
-      fetch(`${BASE_URL}api/period-logs`, { credentials: "include" }).then((r) => r.ok ? r.json() : { logs: [] }),
     ])
-      .then(([loadedEntries, loadedIdeas, loadedCats, periodData]) => {
+      .then(([loadedEntries, loadedIdeas, loadedCats]) => {
         setEntries(loadedEntries);
         setHistory(calculateHistory(loadedEntries));
         setIdeas(loadedIdeas);
         setCategories(loadedCats);
-        setPeriodLogs((periodData.logs as PeriodLog[]).sort((a, b) => a.date.localeCompare(b.date)));
       })
       .finally(() => setDataLoading(false));
   }, [isAuthenticated, BASE_URL]);
@@ -5316,8 +4937,6 @@ export default function Home() {
         />
       )}
 
-      {showPeriodModal && <PeriodModal logs={periodLogs} onLogsChange={setPeriodLogs} onClose={() => setShowPeriodModal(false)} />}
-
       <div className="max-w-5xl mx-auto px-4 py-8">
         {/* Header */}
         <div className="mb-6 flex items-center justify-between">
@@ -5328,32 +4947,6 @@ export default function Home() {
             <p className="text-gray-500 text-sm mt-1">Household management</p>
           </div>
           <div className="flex items-center gap-3">
-            {/* Period badge */}
-            {(() => {
-              const pred = predictNextPeriod(periodLogs);
-              if (!pred) return (
-                <button
-                  onClick={() => setShowPeriodModal(true)}
-                  className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-pink-300 border border-white/10 hover:border-pink-500/30 px-3 py-1.5 rounded-lg transition-all"
-                >
-                  🩸 Period
-                </button>
-              );
-              const urgent = pred.daysUntil >= 0 && pred.daysUntil <= 3;
-              const overdue = pred.daysUntil < 0;
-              return (
-                <button
-                  onClick={() => setShowPeriodModal(true)}
-                  className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition-all ${
-                    overdue ? "text-red-300 border-red-500/40 bg-red-500/10 hover:bg-red-500/20" :
-                    urgent ? "text-orange-300 border-orange-500/40 bg-orange-500/10 hover:bg-orange-500/20" :
-                    "text-pink-300 border-pink-500/20 bg-pink-500/5 hover:bg-pink-500/10"
-                  }`}
-                >
-                  🩸 {overdue ? `${Math.abs(pred.daysUntil)}d ago` : pred.daysUntil === 0 ? "Today" : `${pred.daysUntil}d`}
-                </button>
-              );
-            })()}
             {tab === "tracker" && (
               <button
                 onClick={() => setConfirmReset(true)}
@@ -5362,12 +4955,6 @@ export default function Home() {
                 Reset All
               </button>
             )}
-            <button
-              onClick={logout}
-              className="text-xs text-gray-500 hover:text-white border border-white/10 hover:border-white/20 px-3 py-1.5 rounded-lg transition-all"
-            >
-              Log out
-            </button>
           </div>
         </div>
 
@@ -5375,7 +4962,6 @@ export default function Home() {
         <div className="flex items-center gap-1 mb-8">
           {([
             { id: "people" as const, label: "People" },
-            { id: "romy" as const, label: "Romy" },
             { id: "settings" as const, label: "Settings" },
           ]).map(({ id, label }) => (
             <button
@@ -5423,41 +5009,6 @@ export default function Home() {
                   </div>
                 </div>
               )}
-
-              {/* Romy text button */}
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={async () => {
-                      setRomyTimSending(true);
-                      setRomyTimResult(null);
-                      try {
-                        const res = await fetch(`${BASE_URL}api/romy/send-text`, {
-                          method: "POST",
-                          credentials: "include",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ recipient: "tim" }),
-                        });
-                        const data = await res.json();
-                        setRomyTimResult(data.sent?.length > 0 ? "✓ Text sent to Tim" : `⚠ ${data.errors?.join(", ") || "Failed"}`);
-                      } catch {
-                        setRomyTimResult("⚠ Failed to send");
-                      }
-                      setRomyTimSending(false);
-                      setTimeout(() => setRomyTimResult(null), 5000);
-                    }}
-                    disabled={romyTimSending}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all disabled:opacity-40 bg-violet-600/15 hover:bg-violet-600/30 border-violet-500/25 text-violet-300"
-                  >
-                    {romyTimSending ? <span className="animate-pulse">Sending…</span> : <>🤖 Text Tim from Romy</>}
-                  </button>
-                  {romyTimResult && (
-                    <span className={`text-xs ${romyTimResult.startsWith("✓") ? "text-green-400" : "text-amber-400"}`}>
-                      {romyTimResult}
-                    </span>
-                  )}
-                </div>
-              </div>
 
               {/* Tank + Chart */}
               <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-6 mb-8">
@@ -5797,9 +5348,8 @@ export default function Home() {
         {tab === "experiences" && <ExperiencesTab />}
         {tab === "hotthoughts" && <HotThoughtsTab />}
         {tab === "photos" && <PhotosTab initialItemId={deepLinkItemId} />}
-        {tab === "romy" && <RomyTab />}
         {tab === "people" && <PeopleTab />}
-        {tab === "settings" && <SettingsPanel setTab={setTab} />}
+        {tab === "settings" && <SettingsPanel setTab={setTab} onLogout={logout} />}
         {(["tracker","mtracker","emotions","ideas","stories","videos","experiences","hotthoughts","photos","goals"] as AppTab[]).includes(tab) && (
           <div className="mb-4">
             <button onClick={() => setTab("settings")} className="flex items-center gap-1.5 text-xs text-gray-500 hover:text-violet-300 transition-all">
