@@ -1,4 +1,107 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
+
+// ── Celebration ────────────────────────────────────────────────────────────────
+function playCelebrationSound() {
+  try {
+    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    // Upbeat ascending arpeggio + sparkle
+    const notes = [
+      { freq: 523.25, t: 0.00, dur: 0.25 },
+      { freq: 659.25, t: 0.10, dur: 0.25 },
+      { freq: 783.99, t: 0.20, dur: 0.25 },
+      { freq: 1046.5, t: 0.30, dur: 0.35 },
+      { freq: 1318.5, t: 0.40, dur: 0.35 },
+      { freq: 1567.98,t: 0.48, dur: 0.45 },
+      { freq: 2093.0, t: 0.55, dur: 0.55 },
+    ];
+    notes.forEach(({ freq, t, dur }) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      const s = ctx.currentTime + t;
+      gain.gain.setValueAtTime(0, s);
+      gain.gain.linearRampToValueAtTime(0.22, s + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, s + dur);
+      osc.start(s); osc.stop(s + dur);
+    });
+    setTimeout(() => ctx.close(), 3000);
+  } catch (_) {}
+}
+
+type Particle = { x: number; y: number; vx: number; vy: number; color: string; rot: number; rotV: number; w: number; h: number; opacity: number };
+
+function CelebrationOverlay({ onDone }: { onDone: () => void }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx2d = canvas.getContext("2d");
+    if (!ctx2d) return;
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    const colors = ["#a855f7","#ec4899","#f59e0b","#10b981","#3b82f6","#f97316","#eab308","#06b6d4"];
+    const particles: Particle[] = Array.from({ length: 100 }, () => {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 5 + Math.random() * 10;
+      return {
+        x: canvas.width / 2 + (Math.random() - 0.5) * 300,
+        y: canvas.height * 0.38,
+        vx: Math.cos(angle) * speed,
+        vy: -(Math.random() * 14 + 3),
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * Math.PI * 2,
+        rotV: (Math.random() - 0.5) * 0.25,
+        w: 7 + Math.random() * 9,
+        h: 4 + Math.random() * 5,
+        opacity: 1,
+      };
+    });
+
+    let frame = 0;
+    let animId: number;
+    function draw() {
+      ctx2d!.clearRect(0, 0, canvas!.width, canvas!.height);
+      let alive = false;
+      for (const p of particles) {
+        p.vy += 0.4; p.x += p.vx; p.y += p.vy; p.rot += p.rotV;
+        if (frame > 55) p.opacity -= 0.016;
+        if (p.opacity > 0) { alive = true; }
+        ctx2d!.save();
+        ctx2d!.globalAlpha = Math.max(0, p.opacity);
+        ctx2d!.translate(p.x, p.y); ctx2d!.rotate(p.rot);
+        ctx2d!.fillStyle = p.color;
+        ctx2d!.beginPath();
+        if (Math.random() > 0.5) ctx2d!.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        else { ctx2d!.arc(0, 0, p.h / 2, 0, Math.PI * 2); ctx2d!.fill(); }
+        ctx2d!.restore();
+      }
+      frame++;
+      if (alive) animId = requestAnimationFrame(draw);
+      else doneRef.current();
+    }
+    animId = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(animId);
+  }, []);
+
+  return (
+    <>
+      <canvas ref={canvasRef} className="fixed inset-0 pointer-events-none z-50" style={{ width: "100vw", height: "100vh" }} />
+      <div className="fixed inset-0 flex items-center justify-center pointer-events-none z-50">
+        <div className="flex flex-col items-center gap-2 animate-bounce">
+          <span className="text-6xl">🎉</span>
+          <p className="text-2xl font-bold text-white drop-shadow-lg">Day complete!</p>
+          <p className="text-sm text-purple-300 drop-shadow">Keep it up! 🔥</p>
+        </div>
+      </div>
+    </>
+  );
+}
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 export type Contact = {
@@ -316,14 +419,22 @@ function TodosTab({ contactId, BASE }: { contactId: number; BASE: string }) {
 function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const [items, setItems] = useState<ScheduleItem[]>([]);
   const [loading, setLoading] = useState(true);
-  // Which day has the inline add form open (1–7, or null)
   const [addingDay, setAddingDay] = useState<number | null>(null);
   const [form, setForm] = useState({ title: "", startTime: "", endTime: "" });
   const [saving, setSaving] = useState(false);
+  const [celebrating, setCelebrating] = useState(false);
+  // Drag state
+  const dragId = useRef<number | null>(null);
+  const dragOverId = useRef<number | null>(null);
+  const dragOverPos = useRef<'before' | 'after'>('before');
+  const [dropIndicator, setDropIndicator] = useState<{ id: number; position: 'before' | 'after' } | null>(null);
+  const [dragOverDay, setDragOverDay] = useState<number | null>(null);
 
   useEffect(() => {
     fetch(`${BASE}api/contacts/${contactId}/schedule`, { credentials: "include" })
-      .then(r => r.json()).then(d => setItems(d.items ?? [])).finally(() => setLoading(false));
+      .then(r => r.json())
+      .then(d => setItems((d.items ?? []).sort((a: ScheduleItem, b: ScheduleItem) => a.dayOfWeek - b.dayOfWeek)))
+      .finally(() => setLoading(false));
   }, [contactId, BASE]);
 
   function openForm(day: number) {
@@ -342,7 +453,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
     });
     const data = await res.json();
     if (data.item) {
-      setItems(prev => [...prev, data.item].sort((a, b) => a.dayOfWeek - b.dayOfWeek || (a.startTime ?? "").localeCompare(b.startTime ?? "")));
+      setItems(prev => [...prev, data.item].sort((a, b) => a.dayOfWeek - b.dayOfWeek));
       setAddingDay(null);
     }
     setSaving(false);
@@ -355,12 +466,107 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
 
   async function toggleDone(item: ScheduleItem) {
     const newDone = !item.done;
-    setItems(prev => prev.map(x => x.id === item.id ? { ...x, done: newDone } : x));
+    setItems(prev => {
+      const updated = prev.map(x => x.id === item.id ? { ...x, done: newDone } : x);
+      // Check if all items for this day are now done → celebrate
+      if (newDone) {
+        const dayItems = updated.filter(x => x.dayOfWeek === item.dayOfWeek);
+        if (dayItems.length > 0 && dayItems.every(x => x.done)) {
+          playCelebrationSound();
+          setCelebrating(true);
+        }
+      }
+      // Sink done items to the bottom within each day
+      const days = [1,2,3,4,5,6,7];
+      const result: ScheduleItem[] = [];
+      for (const day of days) {
+        const di = updated.filter(x => x.dayOfWeek === day);
+        result.push(...di.filter(x => !x.done), ...di.filter(x => x.done));
+      }
+      return result;
+    });
     await fetch(`${BASE}api/contacts/${contactId}/schedule/${item.id}`, {
       method: "PATCH", credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ done: newDone }),
     });
+  }
+
+  function onDragStart(id: number) {
+    dragId.current = id;
+  }
+
+  function onDragOver(e: React.DragEvent, id: number) {
+    e.preventDefault();
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const position: 'before' | 'after' = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+    if (dragOverId.current !== id || dragOverPos.current !== position) {
+      dragOverId.current = id;
+      dragOverPos.current = position;
+      setDropIndicator({ id, position });
+    }
+  }
+
+  function onDayDragOver(e: React.DragEvent, day: number) {
+    e.preventDefault();
+    if (dragOverDay !== day) setDragOverDay(day);
+  }
+
+  function onDrop(e: React.DragEvent, day: number) {
+    e.preventDefault();
+    const fromId = dragId.current;
+    if (fromId === null) { cleanup(); return; }
+    const toId = dragOverId.current;
+
+    setItems(prev => {
+      const fromItem = prev.find(x => x.id === fromId);
+      if (!fromItem) return prev;
+
+      // Update the item's day
+      const updated = prev.map(x => x.id === fromId ? { ...x, dayOfWeek: day } : x);
+
+      // If dropping onto a specific item in the target day, reorder around it
+      if (toId !== null && toId !== fromId) {
+        const toItem = updated.find(x => x.id === toId);
+        if (toItem && toItem.dayOfWeek === day) {
+          const pos = dragOverPos.current;
+          const dayItems = updated.filter(x => x.dayOfWeek === day);
+          const rest = updated.filter(x => x.dayOfWeek !== day);
+          const fromIdx = dayItems.findIndex(x => x.id === fromId);
+          let toIdx = dayItems.findIndex(x => x.id === toId);
+          if (fromIdx !== -1 && toIdx !== -1) {
+            const reordered = [...dayItems];
+            const [moved] = reordered.splice(fromIdx, 1);
+            // Recalculate toIdx after splice
+            toIdx = reordered.findIndex(x => x.id === toId);
+            reordered.splice(pos === 'before' ? toIdx : toIdx + 1, 0, moved);
+            return [...rest, ...reordered].sort((a, b) => a.dayOfWeek - b.dayOfWeek);
+          }
+        }
+      }
+
+      return updated.sort((a, b) => a.dayOfWeek - b.dayOfWeek);
+    });
+
+    // Persist day change if moved to a different day
+    const fromItem = items.find(x => x.id === fromId);
+    if (fromItem && fromItem.dayOfWeek !== day) {
+      fetch(`${BASE}api/contacts/${contactId}/schedule/${fromId}`, {
+        method: "PATCH", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dayOfWeek: day }),
+      });
+    }
+
+    cleanup();
+  }
+
+  function cleanup() {
+    dragId.current = null;
+    dragOverId.current = null;
+    dragOverPos.current = 'before';
+    setDropIndicator(null);
+    setDragOverDay(null);
   }
 
   if (loading) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
@@ -371,9 +577,14 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const inp = "bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors";
 
   return (
+    <>
+    {celebrating && <CelebrationOverlay onDone={() => setCelebrating(false)} />}
     <div className="space-y-0">
       {[1,2,3,4,5,6,7].map(day => (
-        <div key={day}>
+        <div key={day}
+          onDragOver={e => onDayDragOver(e, day)}
+          onDrop={e => onDrop(e, day)}
+          className={`rounded-xl transition-colors ${dragOverDay === day && dragId.current !== null ? "bg-violet-500/8 ring-1 ring-violet-500/20" : ""}`}>
           {/* Day label row */}
           <div className="flex items-center justify-between py-2">
             <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{DOW_LABELS[day]}</p>
@@ -386,34 +597,50 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
           </div>
 
           {/* Items directly under the day label */}
-          <div className="space-y-1 mb-1">
+          <div className="mb-1" onDragOver={e => e.preventDefault()} onDrop={e => onDrop(e, day)}>
             {(byDay[day] ?? []).map(item => (
-              <div key={item.id}
-                style={{ borderLeft: "2px solid #7c3aed" }}
-                className="flex items-center gap-3 bg-white/4 hover:bg-white/6 rounded-r-lg pl-3 pr-3 py-2 group transition-colors">
-                <div className="flex-1 min-w-0">
-                  <p className={`text-sm truncate transition-colors ${item.done ? "line-through text-gray-500" : "text-gray-200"}`}>
-                    {item.title}
-                  </p>
-                  {(item.startTime || item.endTime) && (
-                    <p className="text-xs text-gray-600 mt-0.5">
-                      {[item.startTime, item.endTime].filter(Boolean).join(" – ")}
+              <div key={item.id} className="relative mb-1">
+                {/* Drop line — BEFORE */}
+                {dropIndicator?.id === item.id && dropIndicator.position === 'before' && (
+                  <div className="absolute -top-0.5 left-0 right-0 h-0.5 bg-violet-400 rounded-full z-10"
+                    style={{ boxShadow: "0 0 8px 2px rgba(167,139,250,0.8)" }} />
+                )}
+                <div
+                  draggable
+                  onDragStart={() => onDragStart(item.id)}
+                  onDragOver={e => onDragOver(e, item.id)}
+                  onDragEnd={cleanup}
+                  style={{ borderLeft: "2px solid #7c3aed" }}
+                  className="flex items-center gap-3 bg-white/4 hover:bg-white/6 rounded-r-lg pl-3 pr-3 py-2 group transition-colors cursor-grab active:cursor-grabbing">
+                  <div className="flex-1 min-w-0">
+                    <p className={`text-sm truncate transition-colors ${item.done ? "line-through text-gray-500" : "text-gray-200"}`}>
+                      {item.title}
                     </p>
-                  )}
+                    {(item.startTime || item.endTime) && (
+                      <p className="text-xs text-gray-600 mt-0.5">
+                        {[item.startTime, item.endTime].filter(Boolean).join(" – ")}
+                      </p>
+                    )}
+                  </div>
+                  <button onClick={() => del(item.id)}
+                    className="text-gray-700 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all text-xs shrink-0">✕</button>
+                  <button onClick={() => toggleDone(item)}
+                    title={item.done ? "Mark incomplete" : "Mark complete"}
+                    className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
+                      item.done ? "bg-violet-600 border-violet-600" : "border-white/25 hover:border-violet-400"
+                    }`}>
+                    {item.done && (
+                      <svg className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                      </svg>
+                    )}
+                  </button>
                 </div>
-                <button onClick={() => del(item.id)}
-                  className="text-gray-700 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all text-xs shrink-0">✕</button>
-                <button onClick={() => toggleDone(item)}
-                  title={item.done ? "Mark incomplete" : "Mark complete"}
-                  className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
-                    item.done ? "bg-violet-600 border-violet-600" : "border-white/25 hover:border-violet-400"
-                  }`}>
-                  {item.done && (
-                    <svg className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                    </svg>
-                  )}
-                </button>
+                {/* Drop line — AFTER */}
+                {dropIndicator?.id === item.id && dropIndicator.position === 'after' && (
+                  <div className="absolute -bottom-0.5 left-0 right-0 h-0.5 bg-violet-400 rounded-full z-10"
+                    style={{ boxShadow: "0 0 8px 2px rgba(167,139,250,0.8)" }} />
+                )}
               </div>
             ))}
 
@@ -439,6 +666,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
         </div>
       ))}
     </div>
+    </>
   );
 }
 

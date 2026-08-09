@@ -155,6 +155,22 @@ const api = {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
+function LiveClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const date = now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const time = now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true });
+  return (
+    <div className="mt-2.5 pt-2.5 border-t border-white/6">
+      <p className="text-xs font-medium text-gray-300">{date}</p>
+      <p className="text-sm font-semibold tabular-nums text-white mt-0.5">{time}</p>
+    </div>
+  );
+}
+
 function formatDate(dateStr: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("en-US", {
@@ -5055,10 +5071,11 @@ export default function Home() {
 
       {/* ── Left Sidebar ── */}
       <aside className="w-56 shrink-0 bg-[#090d18] border-r border-white/8 flex flex-col">
-        {/* Logo */}
-        <div className="px-5 py-5 border-b border-white/8">
+        {/* Logo + Live Clock */}
+        <div className="px-5 py-4 border-b border-white/8">
           <h1 className="text-base font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent tracking-tight">Romy</h1>
           <p className="text-xs text-gray-600 mt-0.5">{householdName ?? "Household"}</p>
+          <LiveClock />
         </div>
 
         {/* Nav */}
