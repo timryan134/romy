@@ -32,7 +32,7 @@ export function Avatar({ name, color, size = 40 }: { name: string; color: string
   );
 }
 
-// ── Add Contact Modal ───────────────────────────────────────────────────────────
+// ── Add Member Modal ───────────────────────────────────────────────────────────
 function AddContactModal({ BASE, onAdded, onClose }: { BASE: string; onAdded: (c: Contact) => void; onClose: () => void }) {
   const [form, setForm] = useState({ firstName: "", lastName: "", phone: "", email: "", relationship: "", avatarColor: AVATAR_COLORS[0] });
   const [saving, setSaving] = useState(false);
@@ -64,7 +64,7 @@ function AddContactModal({ BASE, onAdded, onClose }: { BASE: string; onAdded: (c
       <div className="bg-[#13182a] border border-white/10 rounded-2xl w-full max-w-lg shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-white/8">
-          <p className="text-sm font-semibold text-white">Add Contact</p>
+          <p className="text-sm font-semibold text-white">Add Member</p>
           <button onClick={onClose} className="text-gray-500 hover:text-white transition-colors">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -83,8 +83,16 @@ function AddContactModal({ BASE, onAdded, onClose }: { BASE: string; onAdded: (c
               className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
             <input value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="Email"
               className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
-            <input value={form.relationship} onChange={e => setForm(f => ({ ...f, relationship: e.target.value }))} placeholder="Relationship (e.g. spouse, friend)"
-              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+            <select value={form.relationship} onChange={e => setForm(f => ({ ...f, relationship: e.target.value }))}
+              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors appearance-none cursor-pointer [color-scheme:dark]">
+              <option value="">Relationship</option>
+              <option value="self">Self</option>
+              <option value="Wife">Wife</option>
+              <option value="Husband">Husband</option>
+              <option value="Partner">Partner</option>
+              <option value="Child">Child</option>
+              <option value="Roommate">Roommate</option>
+            </select>
           </div>
 
           <div className="flex items-center gap-3">
@@ -99,7 +107,7 @@ function AddContactModal({ BASE, onAdded, onClose }: { BASE: string; onAdded: (c
           <div className="flex items-center gap-3 pt-1">
             <button type="submit" disabled={saving || !form.firstName.trim()}
               className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">
-              {saving ? "Adding…" : "Add Contact"}
+              {saving ? "Adding…" : "Add Member"}
             </button>
             <button type="button" onClick={onClose}
               className="px-5 py-2.5 rounded-xl border border-white/10 hover:border-white/20 text-gray-400 hover:text-white text-sm font-medium transition-all">
@@ -147,7 +155,6 @@ function OverviewTab({ contact, BASE, onUpdated, onDeleted }: { contact: Contact
         { key: "email", label: "Email", placeholder: "Email" },
         { key: "address", label: "Address", placeholder: "Address" },
         { key: "birthday", label: "Birthday", placeholder: "YYYY-MM-DD" },
-        { key: "relationship", label: "Relationship", placeholder: "e.g. spouse, friend, parent" },
       ].map(f => (
         <div key={f.key}>
           <label className="text-xs text-gray-500 block mb-1">{f.label}</label>
@@ -155,6 +162,19 @@ function OverviewTab({ contact, BASE, onUpdated, onDeleted }: { contact: Contact
             className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
         </div>
       ))}
+      <div>
+        <label className="text-xs text-gray-500 block mb-1">Relationship</label>
+        <select value={form.relationship ?? ""} onChange={e => setForm(prev => ({ ...prev, relationship: e.target.value }))}
+          className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors appearance-none cursor-pointer [color-scheme:dark]">
+          <option value="">— Select —</option>
+          <option value="self">Self</option>
+          <option value="Wife">Wife</option>
+          <option value="Husband">Husband</option>
+          <option value="Partner">Partner</option>
+          <option value="Child">Child</option>
+          <option value="Roommate">Roommate</option>
+        </select>
+      </div>
       <div>
         <label className="text-xs text-gray-500 block mb-1">Notes</label>
         <textarea value={form.notes ?? ""} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={3} placeholder="Anything important about this person…"
@@ -978,7 +998,7 @@ export function PeopleTab() {
               <p className="text-xs text-gray-500 mt-0.5">{contacts.length} contact{contacts.length !== 1 ? "s" : ""}</p>
             </div>
             <button onClick={() => setShowAdd(true)} className="px-4 py-2 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/20 text-violet-300 text-sm font-medium transition-all">
-              + Add Contact
+              + Add Member
             </button>
           </div>
 
@@ -990,15 +1010,18 @@ export function PeopleTab() {
               <button onClick={() => setShowAdd(true)} className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all">Add your first contact</button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+            <div className="flex flex-col divide-y divide-white/6 border border-white/8 rounded-2xl overflow-hidden">
               {contacts.map(c => (
                 <button key={c.id} onClick={() => setSelectedContact(c)}
-                  className="bg-[#13182a] border border-white/8 hover:border-violet-500/30 rounded-2xl p-5 flex items-center gap-4 text-left transition-all hover:bg-white/3 group">
-                  <Avatar name={fullName(c)} color={c.avatarColor} size={44} />
+                  className="flex items-center gap-3 px-4 py-3 text-left transition-all hover:bg-white/4 group bg-[#13182a]">
+                  <Avatar name={fullName(c)} color={c.avatarColor} size={34} />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-white group-hover:text-violet-200 transition-colors truncate">{fullName(c)}</p>
-                    {c.relationship && <p className="text-xs text-gray-500 truncate mt-0.5">{c.relationship}</p>}
-                    {c.phone && <p className="text-xs text-gray-600 truncate mt-0.5">{c.phone}</p>}
+                    <p className="text-sm font-medium text-white group-hover:text-violet-200 transition-colors truncate">{fullName(c)}</p>
+                    {(c.relationship || c.phone) && (
+                      <p className="text-xs text-gray-500 truncate mt-0.5">
+                        {[c.relationship, c.phone].filter(Boolean).join(" · ")}
+                      </p>
+                    )}
                   </div>
                   <svg className="w-4 h-4 text-gray-600 group-hover:text-violet-400 flex-shrink-0 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                 </button>
