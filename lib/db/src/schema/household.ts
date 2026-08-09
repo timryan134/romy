@@ -3,7 +3,8 @@ import { pgTable, serial, text, varchar, boolean, integer, timestamp } from "dri
 // ── Household Contacts ────────────────────────────────────────────────────────
 export const householdContactsTable = pgTable("household_contacts", {
   id: serial("id").primaryKey(),
-  name: varchar("name", { length: 100 }).notNull(),
+  firstName: varchar("first_name", { length: 100 }).notNull(),
+  lastName: varchar("last_name", { length: 100 }),
   phone: varchar("phone", { length: 30 }),
   email: varchar("email", { length: 200 }),
   address: text("address"),

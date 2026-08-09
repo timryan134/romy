@@ -47,16 +47,16 @@ async function requireContact(contactId: number, res: Response) {
 router.get("/contacts", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
   const contacts = await db.select().from(householdContactsTable)
-    .orderBy(asc(householdContactsTable.name));
+    .orderBy(asc(householdContactsTable.firstName), asc(householdContactsTable.lastName));
   res.json({ contacts });
 });
 
 router.post("/contacts", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
-  const { name, phone, email, address, birthday, relationship, notes, avatarColor } = req.body ?? {};
-  if (!name?.trim()) { res.status(400).json({ error: "name required" }); return; }
+  const { firstName, lastName, phone, email, address, birthday, relationship, notes, avatarColor } = req.body ?? {};
+  if (!firstName?.trim()) { res.status(400).json({ error: "firstName required" }); return; }
   const [contact] = await db.insert(householdContactsTable)
-    .values({ name: name.trim(), phone, email, address, birthday, relationship, notes, avatarColor })
+    .values({ firstName: firstName.trim(), lastName: lastName?.trim() || null, phone, email, address, birthday, relationship, notes, avatarColor })
     .returning();
   res.json({ contact });
 });
@@ -65,9 +65,9 @@ router.put("/contacts/:id", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
   const id = param(req.params.id);
   if (!await requireContact(id, res)) return;
-  const { name, phone, email, address, birthday, relationship, notes, avatarColor } = req.body ?? {};
+  const { firstName, lastName, phone, email, address, birthday, relationship, notes, avatarColor } = req.body ?? {};
   const [contact] = await db.update(householdContactsTable)
-    .set({ name, phone, email, address, birthday, relationship, notes, avatarColor, updatedAt: new Date() })
+    .set({ firstName, lastName: lastName || null, phone, email, address, birthday, relationship, notes, avatarColor, updatedAt: new Date() })
     .where(eq(householdContactsTable.id, id))
     .returning();
   res.json({ contact });

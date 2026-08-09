@@ -2,10 +2,11 @@ import { useState, useEffect, useRef } from "react";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 type Contact = {
-  id: number; name: string; phone?: string; email?: string; address?: string;
+  id: number; firstName: string; lastName?: string; phone?: string; email?: string; address?: string;
   birthday?: string; relationship?: string; notes?: string; avatarColor: string;
   createdAt: string; updatedAt: string;
 };
+function fullName(c: Contact) { return [c.firstName, c.lastName].filter(Boolean).join(" "); }
 type Todo = { id: number; contactId: number; title: string; done: boolean; priority: string; dueDate?: string; createdAt: string };
 type Project = { id: number; contactId: number; name: string; description?: string; status: string; dueDate?: string; createdAt: string; updatedAt: string };
 type Goal = { id: number; contactId: number; title: string; description?: string; targetDate?: string; status: string; createdAt: string; updatedAt: string };
@@ -32,12 +33,12 @@ function Avatar({ name, color, size = 40 }: { name: string; color: string; size?
 
 // ── Add Contact Modal ───────────────────────────────────────────────────────────
 function AddContactModal({ BASE, onAdded, onClose }: { BASE: string; onAdded: (c: Contact) => void; onClose: () => void }) {
-  const [form, setForm] = useState({ name: "", phone: "", email: "", relationship: "", avatarColor: AVATAR_COLORS[0] });
+  const [form, setForm] = useState({ firstName: "", lastName: "", phone: "", email: "", relationship: "", avatarColor: AVATAR_COLORS[0] });
   const [saving, setSaving] = useState(false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.name.trim()) return;
+    if (!form.firstName.trim()) return;
     setSaving(true);
     try {
       const res = await fetch(`${BASE}api/contacts`, {
@@ -73,7 +74,9 @@ function AddContactModal({ BASE, onAdded, onClose }: { BASE: string; onAdded: (c
         {/* Form */}
         <form onSubmit={submit} className="p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Name *" required autoFocus
+            <input value={form.firstName} onChange={e => setForm(f => ({ ...f, firstName: e.target.value }))} placeholder="First name *" required autoFocus
+              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+            <input value={form.lastName} onChange={e => setForm(f => ({ ...f, lastName: e.target.value }))} placeholder="Last name"
               className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
             <input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="Phone"
               className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
@@ -93,7 +96,7 @@ function AddContactModal({ BASE, onAdded, onClose }: { BASE: string; onAdded: (c
           </div>
 
           <div className="flex items-center gap-3 pt-1">
-            <button type="submit" disabled={saving || !form.name.trim()}
+            <button type="submit" disabled={saving || !form.firstName.trim()}
               className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">
               {saving ? "Adding…" : "Add Contact"}
             </button>
@@ -137,7 +140,8 @@ function OverviewTab({ contact, BASE, onUpdated, onDeleted }: { contact: Contact
   if (editing) return (
     <div className="space-y-3">
       {[
-        { key: "name", label: "Name", placeholder: "Name" },
+        { key: "firstName", label: "First name", placeholder: "First name" },
+        { key: "lastName", label: "Last name", placeholder: "Last name" },
         { key: "phone", label: "Phone", placeholder: "Phone" },
         { key: "email", label: "Email", placeholder: "Email" },
         { key: "address", label: "Address", placeholder: "Address" },
@@ -172,9 +176,9 @@ function OverviewTab({ contact, BASE, onUpdated, onDeleted }: { contact: Contact
   return (
     <div className="space-y-4">
       <div className="flex items-start gap-4">
-        <Avatar name={contact.name} color={contact.avatarColor} size={56} />
+        <Avatar name={fullName(contact)} color={contact.avatarColor} size={56} />
         <div className="flex-1 min-w-0">
-          <h3 className="text-xl font-bold text-white">{contact.name}</h3>
+          <h3 className="text-xl font-bold text-white">{fullName(contact)}</h3>
           {contact.relationship && <p className="text-sm text-gray-400 mt-0.5">{contact.relationship}</p>}
         </div>
         <button onClick={() => setEditing(true)} className="text-xs text-gray-500 hover:text-violet-300 border border-white/10 hover:border-violet-500/30 px-3 py-1.5 rounded-lg transition-all">Edit</button>
@@ -194,7 +198,7 @@ function OverviewTab({ contact, BASE, onUpdated, onDeleted }: { contact: Contact
       <div className="pt-2">
         {confirmDelete ? (
           <div className="flex items-center gap-3">
-            <p className="text-sm text-red-400">Delete {contact.name}? This cannot be undone.</p>
+            <p className="text-sm text-red-400">Delete {fullName(contact)}? This cannot be undone.</p>
             <button onClick={del} disabled={deleting} className="text-xs px-3 py-1.5 bg-red-600/20 hover:bg-red-600/40 text-red-400 border border-red-500/30 rounded-lg transition-all">{deleting ? "Deleting…" : "Confirm"}</button>
             <button onClick={() => setConfirmDelete(false)} className="text-xs text-gray-500 hover:text-white">Cancel</button>
           </div>
@@ -647,7 +651,7 @@ export function PeopleTab() {
   }, [BASE]);
 
   function handleAdded(c: Contact) {
-    setContacts(prev => [...prev, c].sort((a, b) => a.name.localeCompare(b.name)));
+    setContacts(prev => [...prev, c].sort((a, b) => fullName(a).localeCompare(fullName(b))));
     setSelectedContact(c);
     setShowAdd(false);
   }
@@ -676,8 +680,8 @@ export function PeopleTab() {
               People
             </button>
             <div className="flex items-center gap-3">
-              <Avatar name={selectedContact.name} color={selectedContact.avatarColor} size={36} />
-              <h2 className="text-lg font-bold text-white">{selectedContact.name}</h2>
+              <Avatar name={fullName(selectedContact)} color={selectedContact.avatarColor} size={36} />
+              <h2 className="text-lg font-bold text-white">{fullName(selectedContact)}</h2>
               {selectedContact.relationship && <span className="text-xs text-gray-500">{selectedContact.relationship}</span>}
             </div>
           </div>
@@ -713,9 +717,9 @@ export function PeopleTab() {
               {contacts.map(c => (
                 <button key={c.id} onClick={() => setSelectedContact(c)}
                   className="bg-[#13182a] border border-white/8 hover:border-violet-500/30 rounded-2xl p-5 flex items-center gap-4 text-left transition-all hover:bg-white/3 group">
-                  <Avatar name={c.name} color={c.avatarColor} size={44} />
+                  <Avatar name={fullName(c)} color={c.avatarColor} size={44} />
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-white group-hover:text-violet-200 transition-colors truncate">{c.name}</p>
+                    <p className="text-sm font-semibold text-white group-hover:text-violet-200 transition-colors truncate">{fullName(c)}</p>
                     {c.relationship && <p className="text-xs text-gray-500 truncate mt-0.5">{c.relationship}</p>}
                     {c.phone && <p className="text-xs text-gray-600 truncate mt-0.5">{c.phone}</p>}
                   </div>
