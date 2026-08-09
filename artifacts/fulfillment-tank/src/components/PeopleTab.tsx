@@ -30,8 +30,8 @@ function Avatar({ name, color, size = 40 }: { name: string; color: string; size?
   );
 }
 
-// ── Add Contact Form ───────────────────────────────────────────────────────────
-function AddContactForm({ BASE, onAdded }: { BASE: string; onAdded: (c: Contact) => void }) {
+// ── Add Contact Modal ───────────────────────────────────────────────────────────
+function AddContactModal({ BASE, onAdded, onClose }: { BASE: string; onAdded: (c: Contact) => void; onClose: () => void }) {
   const [form, setForm] = useState({ name: "", phone: "", email: "", relationship: "", avatarColor: AVATAR_COLORS[0] });
   const [saving, setSaving] = useState(false);
 
@@ -48,38 +48,63 @@ function AddContactForm({ BASE, onAdded }: { BASE: string; onAdded: (c: Contact)
       const data = await res.json();
       if (data.contact) {
         onAdded(data.contact);
-        setForm({ name: "", phone: "", email: "", relationship: "", avatarColor: AVATAR_COLORS[0] });
       }
     } catch {}
     setSaving(false);
   }
 
   return (
-    <form onSubmit={submit} className="bg-[#13182a] border border-white/8 rounded-2xl p-5 mb-6">
-      <p className="text-xs text-gray-500 uppercase tracking-widest mb-4">Add Contact</p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
-        <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Name *" required
-          className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
-        <input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="Phone"
-          className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
-        <input value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="Email"
-          className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
-        <input value={form.relationship} onChange={e => setForm(f => ({ ...f, relationship: e.target.value }))} placeholder="Relationship (e.g. spouse, friend)"
-          className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: "rgba(0,0,0,0.6)", backdropFilter: "blur(4px)" }}
+      onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="bg-[#13182a] border border-white/10 rounded-2xl w-full max-w-lg shadow-2xl">
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/8">
+          <p className="text-sm font-semibold text-white">Add Contact</p>
+          <button onClick={onClose} className="text-gray-500 hover:text-white transition-colors">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Form */}
+        <form onSubmit={submit} className="p-6 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Name *" required autoFocus
+              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+            <input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="Phone"
+              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+            <input value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="Email"
+              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+            <input value={form.relationship} onChange={e => setForm(f => ({ ...f, relationship: e.target.value }))} placeholder="Relationship (e.g. spouse, friend)"
+              className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
+          </div>
+
+          <div className="flex items-center gap-3">
+            <p className="text-xs text-gray-500">Color:</p>
+            {AVATAR_COLORS.map(c => (
+              <button key={c} type="button" onClick={() => setForm(f => ({ ...f, avatarColor: c }))}
+                style={{ background: c, width: 22, height: 22, borderRadius: "50%", border: form.avatarColor === c ? "2px solid white" : "2px solid transparent" }}
+                className="transition-all flex-shrink-0" />
+            ))}
+          </div>
+
+          <div className="flex items-center gap-3 pt-1">
+            <button type="submit" disabled={saving || !form.name.trim()}
+              className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">
+              {saving ? "Adding…" : "Add Contact"}
+            </button>
+            <button type="button" onClick={onClose}
+              className="px-5 py-2.5 rounded-xl border border-white/10 hover:border-white/20 text-gray-400 hover:text-white text-sm font-medium transition-all">
+              Cancel
+            </button>
+          </div>
+        </form>
       </div>
-      <div className="flex items-center gap-3 mb-4">
-        <p className="text-xs text-gray-500">Color:</p>
-        {AVATAR_COLORS.map(c => (
-          <button key={c} type="button" onClick={() => setForm(f => ({ ...f, avatarColor: c }))}
-            style={{ background: c, width: 22, height: 22, borderRadius: "50%", border: form.avatarColor === c ? "2px solid white" : "2px solid transparent" }}
-            className="transition-all flex-shrink-0" />
-        ))}
-      </div>
-      <button type="submit" disabled={saving || !form.name.trim()}
-        className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">
-        {saving ? "Adding…" : "Add Contact"}
-      </button>
-    </form>
+    </div>
   );
 }
 
@@ -627,6 +652,7 @@ export function PeopleTab() {
     setShowAdd(false);
   }
 
+
   function handleUpdated(c: Contact) {
     setContacts(prev => prev.map(x => x.id === c.id ? c : x));
     setSelectedContact(c);
@@ -670,17 +696,17 @@ export function PeopleTab() {
               <h2 className="text-xl font-bold text-white">People</h2>
               <p className="text-xs text-gray-500 mt-0.5">{contacts.length} contact{contacts.length !== 1 ? "s" : ""}</p>
             </div>
-            <button onClick={() => setShowAdd(s => !s)} className="px-4 py-2 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/20 text-violet-300 text-sm font-medium transition-all">
-              {showAdd ? "Cancel" : "+ Add Contact"}
+            <button onClick={() => setShowAdd(true)} className="px-4 py-2 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/20 text-violet-300 text-sm font-medium transition-all">
+              + Add Contact
             </button>
           </div>
 
-          {showAdd && <AddContactForm BASE={BASE} onAdded={handleAdded} />}
+          {showAdd && <AddContactModal BASE={BASE} onAdded={handleAdded} onClose={() => setShowAdd(false)} />}
 
           {contacts.length === 0 ? (
             <div className="text-center py-20">
               <p className="text-gray-500 text-sm mb-4">No contacts yet.</p>
-              {!showAdd && <button onClick={() => setShowAdd(true)} className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all">Add your first contact</button>}
+              <button onClick={() => setShowAdd(true)} className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all">Add your first contact</button>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
