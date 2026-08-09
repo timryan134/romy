@@ -423,7 +423,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const [form, setForm] = useState({ title: "", startTime: "", endTime: "" });
   const [saving, setSaving] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
-  const [reordering, setReordering] = useState(false);
+  const reorderingRef = useRef(false);   // sync guard — checked before any React re-render
   const togglingIds = useRef<Set<number>>(new Set());
   // Drag state
   const dragId = useRef<number | null>(null);
@@ -467,7 +467,8 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   }
 
   async function toggleDone(item: ScheduleItem) {
-    // Prevent concurrent toggles on the same item
+    // Synchronous guards — checked before any React re-render can occur
+    if (reorderingRef.current) return;
     if (togglingIds.current.has(item.id)) return;
     togglingIds.current.add(item.id);
 
@@ -488,8 +489,8 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
       return updated;
     });
 
-    // Step 2: block all item clicks during the transition, then reorder
-    setReordering(true);
+    // Step 2: lock synchronously right now (before any re-render), reorder after delay
+    reorderingRef.current = true;
     setTimeout(() => {
       if (shouldCelebrate) { playCelebrationSound(); setCelebrating(true); }
       setItems(prev => {
@@ -501,7 +502,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
         }
         return result;
       });
-      setReordering(false);
+      reorderingRef.current = false;
     }, 450);
 
     try {
@@ -620,7 +621,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
           </div>
 
           {/* Items directly under the day label */}
-          <div className={`mb-1 ${reordering ? "pointer-events-none" : ""}`} onDragOver={e => e.preventDefault()} onDrop={e => onDrop(e, day)}>
+          <div className="mb-1" onDragOver={e => e.preventDefault()} onDrop={e => onDrop(e, day)}>
             {(byDay[day] ?? []).map(item => (
               <div key={item.id} className="relative mb-1">
                 {/* Drop line — BEFORE */}
