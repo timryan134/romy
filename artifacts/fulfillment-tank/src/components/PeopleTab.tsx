@@ -405,7 +405,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
                   className="text-gray-700 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all text-xs shrink-0">✕</button>
                 <button onClick={() => toggleDone(item)}
                   title={item.done ? "Mark incomplete" : "Mark complete"}
-                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
+                  className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
                     item.done ? "bg-violet-600 border-violet-600" : "border-white/25 hover:border-violet-400"
                   }`}>
                   {item.done && (
