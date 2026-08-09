@@ -11,6 +11,7 @@ import {
 import { db, otpCodesTable, householdsTable } from "@workspace/db";
 import { and, eq, gt, ne } from "drizzle-orm";
 import { sendEmail } from "../lib/mailgun";
+import { ensureSelfContact } from "./profile";
 
 const router: IRouter = Router();
 
@@ -73,6 +74,10 @@ router.get("/auth/user", async (req: Request, res: Response) => {
   // Fetch profileComplete from DB
   const [household] = await db.select().from(householdsTable)
     .where(eq(householdsTable.id, req.householdId!)).limit(1);
+  // Auto-create self-contact if profile is complete but contact doesn't exist yet
+  if (household?.profileComplete) {
+    ensureSelfContact(req.householdId!, household).catch(() => {});
+  }
   res.json({
     authenticated: true,
     householdId: req.householdId ?? null,

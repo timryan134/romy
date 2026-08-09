@@ -4,9 +4,40 @@
  */
 import { Router, type IRouter, type Request, type Response } from "express";
 import crypto from "crypto";
-import { db, householdsTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { db, householdsTable, householdContactsTable } from "@workspace/db";
+import { and, eq } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
+
+/**
+ * Ensure the household owner exists as a contact in their own household.
+ * Idempotent — safe to call multiple times.
+ */
+export async function ensureSelfContact(householdId: number, household: typeof householdsTable.$inferSelect) {
+  // Check if a self-contact already exists (email matches owner)
+  const [existing] = await db.select().from(householdContactsTable)
+    .where(and(
+      eq(householdContactsTable.householdId, householdId),
+      eq(householdContactsTable.email, household.ownerEmail),
+    )).limit(1);
+
+  if (existing) return existing;
+
+  // Create one from profile data
+  const [created] = await db.insert(householdContactsTable).values({
+    householdId,
+    firstName: household.ownerFirstName?.trim() || household.ownerEmail.split("@")[0] || "Me",
+    lastName: household.ownerLastName?.trim() || null,
+    email: household.ownerEmail,
+    phone: household.ownerPhone || null,
+    address: household.ownerAddress || null,
+    birthday: household.ownerBirthday || null,
+    relationship: "self",
+    notes: null,
+    avatarColor: "#7c3aed",
+  }).returning();
+
+  return created;
+}
 
 const router: IRouter = Router();
 
@@ -24,6 +55,10 @@ router.get("/profile", async (req: Request, res: Response) => {
   const [row] = await db.select().from(householdsTable)
     .where(eq(householdsTable.id, req.householdId!)).limit(1);
   if (!row) { res.status(404).json({ error: "Household not found" }); return; }
+  // Auto-repair: if profile is complete but self-contact doesn't exist yet, create it
+  if (row.profileComplete) {
+    ensureSelfContact(req.householdId!, row).catch(() => {});
+  }
   res.json({
     firstName: row.ownerFirstName ?? "",
     lastName: row.ownerLastName ?? "",
@@ -57,6 +92,11 @@ router.put("/profile", async (req: Request, res: Response) => {
     .set(updates as never)
     .where(eq(householdsTable.id, req.householdId!))
     .returning();
+
+  // Auto-create the owner as a household contact when completing onboarding
+  if (markComplete === true && updated) {
+    await ensureSelfContact(req.householdId!, updated);
+  }
 
   res.json({
     firstName: updated?.ownerFirstName ?? "",
