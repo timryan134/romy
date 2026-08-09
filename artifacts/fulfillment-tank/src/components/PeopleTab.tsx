@@ -423,7 +423,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const [form, setForm] = useState({ title: "", startTime: "", endTime: "" });
   const [saving, setSaving] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
-  const reorderingRef = useRef(false);   // sync guard — checked before any React re-render
+  const reorderTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const togglingIds = useRef<Set<number>>(new Set());
   // Drag state
   const dragId = useRef<number | null>(null);
@@ -467,43 +467,36 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   }
 
   async function toggleDone(item: ScheduleItem) {
-    // Synchronous guards — checked before any React re-render can occur
-    if (reorderingRef.current) return;
+    // Only block if this exact item is mid-flight to the server
     if (togglingIds.current.has(item.id)) return;
     togglingIds.current.add(item.id);
 
-    // Capture newDone from latest state inside the updater (not from stale item prop)
+    // Read the real current done value from state, not the stale prop
     let newDone = !item.done;
-    let shouldCelebrate = false;
-
-    // Step 1: mark done immediately — no reorder yet so the list doesn't jump mid-click
     setItems(prev => {
       const current = prev.find(x => x.id === item.id);
       if (!current) return prev;
       newDone = !current.done;
-      const updated = prev.map(x => x.id === item.id ? { ...x, done: newDone } : x);
-      if (newDone) {
-        const dayItems = updated.filter(x => x.dayOfWeek === current.dayOfWeek);
-        if (dayItems.length > 0 && dayItems.every(x => x.done)) shouldCelebrate = true;
-      }
-      return updated;
+      return prev.map(x => x.id === item.id ? { ...x, done: newDone } : x);
     });
 
-    // Step 2: lock synchronously right now (before any re-render), reorder after delay
-    reorderingRef.current = true;
-    setTimeout(() => {
-      if (shouldCelebrate) { playCelebrationSound(); setCelebrating(true); }
+    // Debounce the reorder: reset timer on every click so it only fires
+    // once the user has stopped clicking (600 ms of silence).
+    if (reorderTimer.current) clearTimeout(reorderTimer.current);
+    reorderTimer.current = setTimeout(() => {
       setItems(prev => {
-        const days = [1,2,3,4,5,6,7];
+        const days = [1, 2, 3, 4, 5, 6, 7];
         const result: ScheduleItem[] = [];
+        let celebrate = false;
         for (const day of days) {
           const di = prev.filter(x => x.dayOfWeek === day);
+          if (di.length > 0 && di.every(x => x.done)) celebrate = true;
           result.push(...di.filter(x => !x.done), ...di.filter(x => x.done));
         }
+        if (celebrate) { playCelebrationSound(); setCelebrating(true); }
         return result;
       });
-      reorderingRef.current = false;
-    }, 450);
+    }, 600);
 
     try {
       await fetch(`${BASE}api/contacts/${contactId}/schedule/${item.id}`, {
