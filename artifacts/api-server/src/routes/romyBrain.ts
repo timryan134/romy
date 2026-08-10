@@ -9,7 +9,7 @@ import path from "node:path";
 const router = Router();
 
 // romy-brain/ lives two dirs up from src/routes/ → project root
-const BRAIN_DIR = path.resolve(__dirname, "../../romy-brain");
+const BRAIN_DIR = path.resolve(__dirname, "../romy-brain");
 
 const FILE_META: Record<string, { title: string; description: string; icon: string }> = {
   "receiving-texts.md": {

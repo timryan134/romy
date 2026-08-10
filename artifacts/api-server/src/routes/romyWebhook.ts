@@ -28,7 +28,7 @@ import { emitRomyEvent } from "../lib/romyEvents";
 import fs from "node:fs/promises";
 import path from "node:path";
 
-const BRAIN_DIR = path.resolve(__dirname, "../../romy-brain");
+const BRAIN_DIR = path.resolve(__dirname, "../romy-brain");
 const BRAIN_FILE_ORDER = [
   "receiving-texts.md",
   "reminders.md",
