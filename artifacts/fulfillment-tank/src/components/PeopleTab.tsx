@@ -1088,7 +1088,7 @@ function AddReminderForm({
       <div>
         <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Deliver via</label>
         <div className="flex gap-1.5">
-          {(["email", "text", "both"] as const).map(ch => (
+          {(["text", "email", "both"] as const).map(ch => (
             <button key={ch} type="button"
               className={`flex-1 py-2 text-xs rounded-lg font-medium transition-colors ${delivery === ch ? "bg-purple-600 text-white" : "bg-white/5 text-gray-400 hover:bg-white/10"}`}
               onClick={() => setDelivery(ch)}
