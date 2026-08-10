@@ -4870,12 +4870,28 @@ function CopyLinkButton({ tab, itemId }: { tab: AppTab; itemId: string }) {
 
 // ─── Main Home Component ──────────────────────────────────────────────────────
 
+const VALID_SECTIONS = ["me", "fulfillment", "manage", "home", "profile"] as const;
+const VALID_ME_TABS: ContactTab[] = ["schedule", "projects", "goals", "reminders"];
+
 function getInitialTab(): AppTab {
   const p = new URLSearchParams(window.location.search).get("tab");
   return VALID_TABS.includes(p as AppTab) ? (p as AppTab) : "people";
 }
 function getInitialItemId(): string | undefined {
   return new URLSearchParams(window.location.search).get("item") ?? undefined;
+}
+function getInitialSection(): "me" | "fulfillment" | "manage" | "home" | "profile" | null {
+  const p = new URLSearchParams(window.location.search).get("section") as typeof VALID_SECTIONS[number] | null;
+  return VALID_SECTIONS.includes(p as typeof VALID_SECTIONS[number]) ? p as typeof VALID_SECTIONS[number] : null;
+}
+function getInitialMeTab(): ContactTab {
+  const p = new URLSearchParams(window.location.search).get("meTab") as ContactTab | null;
+  return p && VALID_ME_TABS.includes(p) ? p : "schedule";
+}
+function getInitialMemberId(): number | null {
+  const p = new URLSearchParams(window.location.search).get("member");
+  const n = p ? parseInt(p, 10) : NaN;
+  return isNaN(n) ? null : n;
 }
 
 export default function Home() {
@@ -4904,8 +4920,10 @@ export default function Home() {
 
   // ── My own sections nav ──────────────────────────────────────────────────────
   // "me" = viewing my own ContactProfile sub-tab; "fulfillment" = FulfillmentTab; null = other (settings etc)
-  const [sideSection, setSideSection] = useState<"me" | "fulfillment" | "manage" | "home" | "profile" | null>("me");
-  const [meTab, setMeTab] = useState<ContactTab>("schedule");
+  const [sideSection, setSideSection] = useState<"me" | "fulfillment" | "manage" | "home" | "profile" | null>(
+    () => getInitialSection() ?? "me"
+  );
+  const [meTab, setMeTab] = useState<ContactTab>(getInitialMeTab);
   const [selectedMember, setSelectedMember] = useState<Contact | null>(null);
   const [sidebarContacts, setSidebarContacts] = useState<Contact[]>([]);
   const BASE_CONTACTS = import.meta.env.BASE_URL;
@@ -4913,8 +4931,29 @@ export default function Home() {
   useEffect(() => {
     if (!isAuthenticated) return;
     fetch(`${BASE_CONTACTS}api/contacts`, { credentials: "include" })
-      .then(r => r.json()).then(d => setSidebarContacts(d.contacts ?? []));
+      .then(r => r.json()).then(d => {
+        const contacts: Contact[] = d.contacts ?? [];
+        setSidebarContacts(contacts);
+        // Restore selected member from URL after contacts load
+        const memberId = getInitialMemberId();
+        if (memberId !== null) {
+          const match = contacts.find(c => c.id === memberId);
+          if (match) setSelectedMember(match);
+        }
+      });
   }, [isAuthenticated, BASE_CONTACTS]);
+
+  // ── Sync nav state → URL so reload restores position ─────────────────────
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const params = new URLSearchParams(window.location.search);
+    params.set("tab", tab);
+    if (sideSection) params.set("section", sideSection); else params.delete("section");
+    params.set("meTab", meTab);
+    if (selectedMember?.id != null) params.set("member", String(selectedMember.id)); else params.delete("member");
+    const newUrl = `${window.location.pathname}?${params.toString()}`;
+    window.history.replaceState(null, "", newUrl);
+  }, [isAuthenticated, tab, sideSection, meTab, selectedMember]);
 
   const selfContact = sidebarContacts.find(c => c.relationship === "self") ?? null;
   const otherMembers = sidebarContacts.filter(c => c.relationship !== "self");
