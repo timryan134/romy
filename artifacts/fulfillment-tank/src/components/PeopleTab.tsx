@@ -910,7 +910,7 @@ function AddReminderForm({
   const [time, setTime] = useState("08:00");
   const [dayOfWeek, setDayOfWeek] = useState(1);
   const [dayOfMonth, setDayOfMonth] = useState(1);
-  const [delivery, setDelivery] = useState<"text" | "email" | "both">("email");
+  const [delivery, setDelivery] = useState<"text" | "email" | "both">("text");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
