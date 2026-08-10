@@ -930,6 +930,8 @@ function AddReminderForm({
     e.preventDefault();
     if (!description.trim()) { setError("Please enter what to remind you about."); return; }
     if (type === "once" && !date) { setError("Please pick a date."); return; }
+    if (type === "once" && !time) { setError("Please set a time — use the offset or the time picker."); return; }
+    if ((type === "daily" || type === "weekly" || type === "monthly") && !time) { setError("Please set a time of day."); return; }
     setSaving(true); setError(null);
 
     const body: Record<string, unknown> = {
