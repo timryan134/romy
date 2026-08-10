@@ -410,7 +410,6 @@ function LoginScreen({
               <div className="mt-10 border-t border-white/5 pt-8 flex flex-col gap-3">
                 {[
                   ["🏠", "Household CRM", "Track your people, reminders & conversations"],
-                  ["💬", "SMS with Romy", "Text Romy anytime for household help"],
                   ["📊", "Fulfillment tracking", "Keep both partners' needs in view"],
                 ].map(([icon, title, desc]) => (
                   <div key={title} className="flex items-start gap-3">

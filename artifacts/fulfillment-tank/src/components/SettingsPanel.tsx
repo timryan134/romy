@@ -1,16 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 
-type AppTab = "people" | "romy" | "settings" | "tracker" | "mtracker" | "emotions" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos" | "goals";
-
-const MODEL_OPTIONS = [
-  { value: "gpt-4o-mini", label: "GPT-4o mini — fast & cheap" },
-  { value: "gpt-4o", label: "GPT-4o — balanced" },
-  { value: "gpt-4.1", label: "GPT-4.1" },
-  { value: "gpt-5.6-terra", label: "GPT-5.6 Terra — most capable" },
-  { value: "o4-mini", label: "o4-mini — reasoning" },
-];
-const DEFAULT_MODEL = "gpt-5.6-terra";
-
+type AppTab = "people" | "settings" | "tracker" | "mtracker" | "emotions" | "ideas" | "stories" | "videos" | "experiences" | "hotthoughts" | "photos" | "goals";
 
 const LEGACY_ITEMS: { id: AppTab; label: string; icon: string; desc: string }[] = [
   { id: "tracker", label: "Tim's Tracker", icon: "📊", desc: "Fulfillment & intimacy tracker" },
@@ -26,68 +16,16 @@ const LEGACY_ITEMS: { id: AppTab; label: string; icon: string; desc: string }[] 
 ];
 
 export function SettingsPanel({ setTab, onLogout }: { setTab: (t: AppTab) => void; onLogout: () => void }) {
-  const BASE = import.meta.env.BASE_URL;
-  const [settings, setSettings] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [legacyOpen, setLegacyOpen] = useState(false);
-
-  useEffect(() => {
-    fetch(`${BASE}api/romy/settings`, { credentials: "include" })
-      .then(r => r.json())
-      .then(d => setSettings(d.settings ?? {}))
-      .finally(() => setLoading(false));
-  }, [BASE]);
-
-  async function save() {
-    setSaving(true);
-    try {
-      await fetch(`${BASE}api/romy/settings`, {
-        method: "PUT", credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ settings }),
-      });
-      setSaved(true);
-      setTimeout(() => setSaved(false), 3000);
-    } catch {}
-    setSaving(false);
-  }
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-
-      {/* AI Model */}
-      <div className="bg-[#13182a] border border-white/8 rounded-2xl px-6 py-4 flex items-center justify-between gap-4">
-        <div className="shrink-0">
-          <p className="text-sm font-semibold text-white">AI Model</p>
-          <p className="text-xs text-gray-500 mt-0.5">Used for all Romy AI calls</p>
-        </div>
-        <div className="flex items-center gap-3 flex-1 justify-end">
-          <select
-            value={settings.romy_model ?? DEFAULT_MODEL}
-            onChange={e => setSettings(prev => ({ ...prev, romy_model: e.target.value }))}
-            className="bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors"
-          >
-            {MODEL_OPTIONS.map(o => (
-              <option key={o.value} value={o.value} className="bg-[#13182a]">{o.label}</option>
-            ))}
-          </select>
-          <button
-            onClick={save}
-            disabled={saving || loading}
-            className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40 shrink-0"
-          >
-            {saving ? "Saving…" : saved ? "✓ Saved" : "Save"}
-          </button>
-        </div>
-      </div>
 
       {/* Account */}
       <div className="bg-[#13182a] border border-white/8 rounded-2xl px-6 py-4 flex items-center justify-between">
         <div>
           <p className="text-sm font-semibold text-white">Account</p>
-          <p className="text-xs text-gray-500 mt-0.5">Sign out of Romy</p>
+          <p className="text-xs text-gray-500 mt-0.5">Sign out of your account</p>
         </div>
         <button
           onClick={onLogout}

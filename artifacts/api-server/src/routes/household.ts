@@ -13,8 +13,6 @@ import {
   contactProjectsTable,
   contactGoalsTable,
   contactScheduleItemsTable,
-  romyTextsTable,
-  romyRemindersTable,
 } from "@workspace/db";
 import { eq, and, asc } from "drizzle-orm";
 
@@ -336,53 +334,6 @@ router.delete("/contacts/:contactId/schedule/:id", async (req: Request, res: Res
     .returning();
   if (!deleted) { res.status(404).json({ error: "Schedule item not found for this contact" }); return; }
   res.json({ ok: true });
-});
-
-// ── Messages (OpenPhone thread per contact) ───────────────────────────────────
-
-router.get("/contacts/:id/messages", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
-  const contactId = param(req.params.id);
-  const contact = await requireContact(contactId, req.householdId!, res);
-  if (!contact) return;
-
-  // Scope texts to this household first, then filter by phone/name
-  const householdTexts = await db.select().from(romyTextsTable)
-    .where(eq(romyTextsTable.householdId, contact.householdId));
-
-  let messages;
-  if (contact.phone) {
-    const cleanPhone = contact.phone.replace(/\D/g, "");
-    messages = householdTexts
-      .filter(r => r.phone.replace(/\D/g, "") === cleanPhone)
-      .sort((a, b) => new Date(a.sentAt).getTime() - new Date(b.sentAt).getTime());
-  } else {
-    const recipientKey = `${contact.firstName} ${contact.lastName ?? ""}`.trim().toLowerCase();
-    messages = householdTexts
-      .filter(r => r.recipient.toLowerCase() === recipientKey)
-      .sort((a, b) => new Date(a.sentAt).getTime() - new Date(b.sentAt).getTime());
-  }
-
-  res.json({ messages });
-});
-
-// ── Reminders for a contact (read-only) ──────────────────────────────────────
-
-router.get("/contacts/:id/reminders", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
-  const contactId = param(req.params.id);
-  const contact = await requireContact(contactId, req.householdId!, res);
-  if (!contact) return;
-
-  const ownerKey = `${contact.firstName} ${contact.lastName ?? ""}`.trim().toLowerCase();
-  const reminders = await db.select().from(romyRemindersTable)
-    .where(and(
-      eq(romyRemindersTable.householdId, contact.householdId),
-      eq(romyRemindersTable.owner, ownerKey),
-    ))
-    .orderBy(asc(romyRemindersTable.createdAt));
-
-  res.json({ reminders });
 });
 
 export default router;
