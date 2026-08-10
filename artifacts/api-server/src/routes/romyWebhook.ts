@@ -25,6 +25,29 @@ import {
 import { and, eq } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
 import { emitRomyEvent } from "../lib/romyEvents";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+const BRAIN_DIR = path.resolve(__dirname, "../../romy-brain");
+const BRAIN_FILE_ORDER = [
+  "receiving-texts.md",
+  "reminders.md",
+  "time-handling.md",
+  "formatting.md",
+];
+
+async function loadBrainDocs(): Promise<string> {
+  const sections: string[] = [];
+  for (const filename of BRAIN_FILE_ORDER) {
+    try {
+      const content = await fs.readFile(path.join(BRAIN_DIR, filename), "utf-8");
+      sections.push(content.trim());
+    } catch {
+      // file missing — skip
+    }
+  }
+  return sections.join("\n\n---\n\n");
+}
 
 const router = Router();
 
@@ -183,7 +206,7 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
   },
 ];
 
-function buildSystemPrompt(timezone: string, remindersText: string): string {
+async function buildSystemPrompt(timezone: string, remindersText: string): Promise<string> {
   const now = new Date();
   const localNow = now.toLocaleString("en-US", {
     timeZone: timezone,
@@ -191,48 +214,25 @@ function buildSystemPrompt(timezone: string, remindersText: string): string {
     hour: "2-digit", minute: "2-digit", timeZoneName: "short",
   });
   const utcNow = now.toISOString();
+  const brainDocs = await loadBrainDocs();
 
-  return `You are Romy, a friendly household assistant. People text you to manage reminders via SMS.
+  return `${brainDocs}
 
-You can CREATE, EDIT, and DELETE reminders. Be smart about intent:
-- "remind me", "send me a text before", "don't let me forget" → create
-- "change", "edit", "update", "move", "reschedule" → update
-- "cancel", "remove", "delete", "get rid of" → delete
+---
 
-Active reminders for this household:
+## Active Reminders (this household)
+
 ${remindersText}
 
-When editing or deleting, match the reminder from the list above using the id. Understand natural references:
-- "last reminder" → the reminder created most recently (highest id in the list)
-- "gym reminder" → reminder whose description mentions gym
-- "the adderall one" → reminder whose description mentions adderall
-If the reference is ambiguous, use reply to ask which one.
+---
 
-Reminder descriptions — always format them cleanly:
-- Write a short, natural sentence in title case. Example: "Go to the gym", "Take Adderall", "Call the dentist", "Pay rent".
-- Strip filler phrases like "remind me to", "don't let me forget to", "send me a text to", "I need to".
-- Capitalize the first word. Keep it concise — no more than 6–8 words.
-- Never just copy the raw text the user sent.
+## Current Time Context
 
-When creating or editing:
-- If you have enough info, act immediately — don't ask unnecessary questions.
-- If you're missing key info, ask ONE short question.
+- User's local time: ${localNow}
+- Server UTC: ${utcNow}
+- User's timezone: ${timezone}
 
-Reminder types:
-- One-time: fires at a specific date and time
-- Daily: fires every day at a set time
-- Weekly: fires on a specific day of the week at a set time
-- Monthly: fires on a specific day of the month at a set time
-
-Time handling (critical):
-- The user's local time is: ${localNow}
-- Server UTC time is: ${utcNow}
-- The user's timezone is: ${timezone}
-- ALL times the user mentions are in their local timezone (${timezone}). Convert to UTC ISO 8601 when setting dueAt.
-- If the computed dueAt would already be in the past, use the reply tool to tell the user and ask if they meant a different time.
-
-All reminder changes MUST go through the tools — never promise to send a text yourself outside this system.
-Keep all messages short — this is SMS.`;
+Keep all replies short — this is SMS.`;
 }
 
 // ── Webhook handler ───────────────────────────────────────────────────────────
@@ -278,7 +278,7 @@ router.post("/romy/webhook", async (req, res) => {
     const history = getHistory(fromPhone);
     const userMsg: Msg = { role: "user", content: messageBody.trim() };
     const allMsgs: OpenAI.Chat.ChatCompletionMessageParam[] = [
-      { role: "system", content: buildSystemPrompt(timezone, remindersText) },
+      { role: "system", content: await buildSystemPrompt(timezone, remindersText) },
       ...history,
       userMsg,
     ];

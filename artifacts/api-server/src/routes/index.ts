@@ -22,6 +22,7 @@ import emailAiRouter from "./emailAi";
 import householdRouter from "./household";
 import remindersRouter from "./reminders";
 import profileRouter from "./profile";
+import romyBrainRouter from "./romyBrain";
 import fulfillmentNeedsRouter from "./fulfillmentNeeds";
 
 const router: IRouter = Router();
@@ -49,6 +50,7 @@ router.use(emailAiRouter);
 router.use(householdRouter);
 router.use(remindersRouter);
 router.use(profileRouter);
+router.use(romyBrainRouter);
 router.use(fulfillmentNeedsRouter);
 
 export default router;

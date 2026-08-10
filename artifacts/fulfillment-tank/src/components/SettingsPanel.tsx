@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { RomyBrain } from "./RomyBrain";
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -94,6 +95,9 @@ export function SettingsPanel({ setTab, onLogout }: { setTab: (t: AppTab) => voi
           </div>
         </div>
       </div>
+
+      {/* Romy's Brain */}
+      <RomyBrain />
 
       {/* Account */}
       <div className="bg-[#13182a] border border-white/8 rounded-2xl px-6 py-4 flex items-center justify-between">
