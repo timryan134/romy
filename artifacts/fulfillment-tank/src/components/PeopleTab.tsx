@@ -1202,7 +1202,7 @@ function RemindersSubTab({ contactId, contact, BASE }: { contactId: number; cont
                   ? "bg-violet-600/30 text-violet-300 border border-violet-500/20"
                   : "text-gray-500 hover:text-gray-200 hover:bg-white/5"
               }`}>
-              {t.label}{counts[t.id] > 0 ? ` · ${counts[t.id]}` : ""}
+              {t.label}{t.id !== "past" && counts[t.id] > 0 ? ` · ${counts[t.id]}` : ""}
             </button>
           ))}
         </div>
