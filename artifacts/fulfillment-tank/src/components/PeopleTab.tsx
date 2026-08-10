@@ -914,8 +914,14 @@ function AddReminderForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function applyQuick(hours: number) {
-    const t = new Date(Date.now() + hours * 60 * 60 * 1000);
+  const [offsetHours, setOffsetHours] = useState("");
+  const [offsetMins, setOffsetMins] = useState("");
+
+  function applyOffset() {
+    const h = Math.max(0, parseInt(offsetHours || "0", 10));
+    const m = Math.max(0, parseInt(offsetMins  || "0", 10));
+    if (h === 0 && m === 0) return;
+    const t = new Date(Date.now() + (h * 60 + m) * 60 * 1000);
     setDate(t.toISOString().slice(0, 10));
     setTime(`${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}`);
   }
@@ -992,24 +998,29 @@ function AddReminderForm({
 
       {type === "once" && (
         <div className="space-y-3">
-          <div className="flex gap-1.5 flex-wrap">
-            {[
-              { label: "30m", hours: 0.5 },
-              { label: "1h",  hours: 1   },
-              { label: "2h",  hours: 2   },
-              { label: "4h",  hours: 4   },
-              { label: "8h",  hours: 8   },
-              { label: "1d",  hours: 24  },
-              { label: "2d",  hours: 48  },
-              { label: "1w",  hours: 168 },
-            ].map(({ label, hours }) => (
-              <button key={label} type="button"
-                className="text-xs bg-white/5 hover:bg-white/10 text-gray-300 px-2.5 py-1.5 rounded-lg transition-colors"
-                onClick={() => applyQuick(hours)}
-              >
-                In {label}
-              </button>
-            ))}
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 flex-1">
+              <input
+                type="number" min="0" placeholder="0"
+                value={offsetHours}
+                onChange={e => setOffsetHours(e.target.value)}
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm text-center focus:outline-none focus:border-purple-500 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              />
+              <span className="text-xs text-gray-500 shrink-0">hr</span>
+            </div>
+            <div className="flex items-center gap-1.5 flex-1">
+              <input
+                type="number" min="0" max="59" placeholder="0"
+                value={offsetMins}
+                onChange={e => setOffsetMins(e.target.value)}
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm text-center focus:outline-none focus:border-purple-500 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              />
+              <span className="text-xs text-gray-500 shrink-0">min</span>
+            </div>
+            <button type="button" onClick={applyOffset}
+              className="shrink-0 px-3 py-2.5 text-xs font-medium text-purple-300 bg-purple-600/20 hover:bg-purple-600/40 border border-purple-500/30 rounded-xl transition-colors">
+              Set
+            </button>
           </div>
           <div className="flex gap-2">
             <input type="date" className={selCls} style={{ flex: 2 }} value={date} onChange={e => setDate(e.target.value)} min={new Date().toISOString().slice(0,10)} />
