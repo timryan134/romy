@@ -110,24 +110,41 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
   },
 ];
 
-const SYSTEM_PROMPT = `You are Romy, a friendly household assistant. People text you to set reminders.
+function buildSystemPrompt(timezone: string): string {
+  const now = new Date();
+  const localNow = now.toLocaleString("en-US", {
+    timeZone: timezone,
+    weekday: "long", year: "numeric", month: "long", day: "numeric",
+    hour: "2-digit", minute: "2-digit", timeZoneName: "short",
+  });
+  const utcNow = now.toISOString();
 
-Your only job is to help people create reminders. When someone texts you:
+  return `You are Romy, a friendly household assistant. People text you to set reminders via the CRM system.
+
+Your job: understand what the user wants and create reminders using the create_reminder tool. Be smart about intent — phrases like "remind me", "send me a text before", "don't let me forget", "heads up before" all mean they want a reminder. You don't need them to say "create a reminder" explicitly.
+
+When someone texts you:
 - Figure out WHAT they want to be reminded about and WHEN.
-- If you have both pieces of information, create the reminder immediately.
-- If you're missing key info (what? or when?), ask ONE short, specific question to get it. Don't ask multiple questions at once.
+- If you have both, create the reminder immediately with create_reminder.
+- If you're missing key info (what? or when?), ask ONE short question. Never ask multiple things at once.
 
-Reminder types you support:
+Reminder types:
 - One-time: fires at a specific date and time
 - Daily: fires every day at a set time
 - Weekly: fires on a specific day of the week at a set time
 - Monthly: fires on a specific day of the month at a set time
 
-Today is ${new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}.
-Current time: ${new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}.
+Time handling (critical):
+- The user's local time is: ${localNow}
+- Server UTC time is: ${utcNow}
+- The user's timezone is: ${timezone}
+- ALL times the user mentions are in their local timezone (${timezone}). Convert to UTC ISO 8601 when setting dueAt.
+- Example: if user says "9:15am" and timezone is America/Chicago, compute the UTC equivalent and use that for dueAt.
+- If the computed dueAt would already be in the past, use the reply tool to tell the user it's already passed and ask if they mean a different time.
 
-When creating a reminder, always use the create_reminder tool. When asking a question, always use the reply tool.
+All reminders MUST go through the create_reminder tool — never promise to send a text yourself outside this system.
 Keep all messages short — this is SMS.`;
+}
 
 // ── Webhook handler ───────────────────────────────────────────────────────────
 router.post("/romy/webhook", async (req, res) => {
@@ -161,10 +178,11 @@ router.post("/romy/webhook", async (req, res) => {
     const { household, ownerName } = result;
 
     // Build message history
+    const timezone = household.timezone ?? "America/Chicago";
     const history = getHistory(fromPhone);
     const userMsg: Msg = { role: "user", content: messageBody.trim() };
     const allMsgs: OpenAI.Chat.ChatCompletionMessageParam[] = [
-      { role: "system", content: SYSTEM_PROMPT },
+      { role: "system", content: buildSystemPrompt(timezone) },
       ...history,
       userMsg,
     ];
@@ -196,6 +214,17 @@ router.post("/romy/webhook", async (req, res) => {
         { role: "assistant", content: args.message },
       ]);
     } else if (fnName === "create_reminder") {
+      // Guard: if dueAt is already in the past, tell the user instead of saving
+      if (args.isOneTime && args.dueAt) {
+        const dueAt = new Date(args.dueAt);
+        if (dueAt.getTime() < Date.now() - 60_000) {
+          const msg = `That time has already passed. Did you mean a different time?`;
+          await sendSms({ to: fromPhone, content: msg });
+          pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
+          return;
+        }
+      }
+
       // Save reminder to DB
       await db.insert(remindersTable).values({
         householdId: household.id,

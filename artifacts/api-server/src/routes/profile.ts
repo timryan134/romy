@@ -70,13 +70,14 @@ router.get("/profile", async (req: Request, res: Response) => {
     sex: row.ownerSex ?? "",
     profileComplete: row.profileComplete,
     householdName: row.name,
+    timezone: row.timezone ?? "America/Chicago",
   });
 });
 
 // ── PUT /api/profile ──────────────────────────────────────────────────────────
 router.put("/profile", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
-  const { firstName, lastName, phone, address, birthday, sex, householdName, markComplete } = req.body ?? {};
+  const { firstName, lastName, phone, address, birthday, sex, householdName, markComplete, timezone } = req.body ?? {};
 
   const updates: Record<string, unknown> = {};
   if (firstName !== undefined) updates.ownerFirstName = String(firstName).trim();
@@ -86,6 +87,7 @@ router.put("/profile", async (req: Request, res: Response) => {
   if (birthday !== undefined)  updates.ownerBirthday  = String(birthday).trim();
   if (sex !== undefined)       updates.ownerSex       = String(sex).trim();
   if (householdName !== undefined) updates.name       = String(householdName).trim() || "My Household";
+  if (timezone !== undefined)  updates.timezone       = String(timezone).trim();
   if (markComplete === true)   updates.profileComplete = true;
 
   const [updated] = await db.update(householdsTable)
@@ -109,6 +111,7 @@ router.put("/profile", async (req: Request, res: Response) => {
     sex: updated?.ownerSex ?? "",
     profileComplete: updated?.profileComplete ?? false,
     householdName: updated?.name ?? "",
+    timezone: updated?.timezone ?? "America/Chicago",
   });
 });
 

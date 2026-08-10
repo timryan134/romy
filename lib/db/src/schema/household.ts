@@ -15,6 +15,7 @@ export const householdsTable = pgTable("households", {
   ownerBirthday: varchar("owner_birthday", { length: 20 }), // YYYY-MM-DD
   ownerSex: varchar("owner_sex", { length: 10 }), // 'male' | 'female'
   profileComplete: boolean("profile_complete").notNull().default(false),
+  timezone: varchar("timezone", { length: 50 }).notNull().default("America/Chicago"),
 });
 
 export type Household = typeof householdsTable.$inferSelect;
