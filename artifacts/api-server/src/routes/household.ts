@@ -13,8 +13,10 @@ import {
   contactProjectsTable,
   contactGoalsTable,
   contactScheduleItemsTable,
+  contactHabitsTable,
+  habitCompletionsTable,
 } from "@workspace/db";
-import { eq, and, asc } from "drizzle-orm";
+import { eq, and, asc, inArray } from "drizzle-orm";
 
 const router: IRouter = Router();
 
@@ -334,6 +336,98 @@ router.delete("/contacts/:contactId/schedule/:id", async (req: Request, res: Res
     .returning();
   if (!deleted) { res.status(404).json({ error: "Schedule item not found for this contact" }); return; }
   res.json({ ok: true });
+});
+
+// ── Habits ────────────────────────────────────────────────────────────────────
+
+router.get("/contacts/:id/habits", async (req: Request, res: Response) => {
+  if (!auth(req, res)) return;
+  const contactId = param(req.params.id);
+  if (!await requireContact(contactId, req.householdId!, res)) return;
+  const habits = await db.select().from(contactHabitsTable)
+    .where(and(eq(contactHabitsTable.contactId, contactId), eq(contactHabitsTable.active, true)))
+    .orderBy(asc(contactHabitsTable.createdAt));
+  let completions: (typeof habitCompletionsTable.$inferSelect)[] = [];
+  if (habits.length > 0) {
+    completions = await db.select().from(habitCompletionsTable)
+      .where(inArray(habitCompletionsTable.habitId, habits.map(h => h.id)));
+  }
+  res.json({ habits, completions });
+});
+
+router.post("/contacts/:id/habits", async (req: Request, res: Response) => {
+  if (!auth(req, res)) return;
+  const contactId = param(req.params.id);
+  if (!await requireContact(contactId, req.householdId!, res)) return;
+  const { title, description, frequencyType, frequencyConfig } = req.body ?? {};
+  if (!title?.trim()) { res.status(400).json({ error: "title required" }); return; }
+  const [habit] = await db.insert(contactHabitsTable)
+    .values({ contactId, title: title.trim(), description, frequencyType: frequencyType ?? "daily", frequencyConfig: frequencyConfig ?? null })
+    .returning();
+  res.json({ habit });
+});
+
+router.patch("/contacts/:contactId/habits/:id", async (req: Request, res: Response) => {
+  if (!auth(req, res)) return;
+  const contactId = param(req.params.contactId);
+  const id = param(req.params.id);
+  if (!await requireContact(contactId, req.householdId!, res)) return;
+  const { title, description, frequencyType, frequencyConfig } = req.body ?? {};
+  const [habit] = await db.update(contactHabitsTable)
+    .set({
+      ...(title !== undefined ? { title } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(frequencyType !== undefined ? { frequencyType } : {}),
+      ...(frequencyConfig !== undefined ? { frequencyConfig } : {}),
+      updatedAt: new Date(),
+    })
+    .where(and(eq(contactHabitsTable.id, id), eq(contactHabitsTable.contactId, contactId)))
+    .returning();
+  if (!habit) { res.status(404).json({ error: "Habit not found" }); return; }
+  res.json({ habit });
+});
+
+router.delete("/contacts/:contactId/habits/:id", async (req: Request, res: Response) => {
+  if (!auth(req, res)) return;
+  const contactId = param(req.params.contactId);
+  const id = param(req.params.id);
+  if (!await requireContact(contactId, req.householdId!, res)) return;
+  // Soft-delete so history is preserved
+  const [habit] = await db.update(contactHabitsTable)
+    .set({ active: false, updatedAt: new Date() })
+    .where(and(eq(contactHabitsTable.id, id), eq(contactHabitsTable.contactId, contactId)))
+    .returning();
+  if (!habit) { res.status(404).json({ error: "Habit not found" }); return; }
+  res.json({ ok: true });
+});
+
+// Toggle completion for today (or a given date)
+router.post("/contacts/:contactId/habits/:id/complete", async (req: Request, res: Response) => {
+  if (!auth(req, res)) return;
+  const contactId = param(req.params.contactId);
+  const habitId = param(req.params.id);
+  if (!await requireContact(contactId, req.householdId!, res)) return;
+  // Verify habit belongs to this contact
+  const [habit] = await db.select().from(contactHabitsTable)
+    .where(and(eq(contactHabitsTable.id, habitId), eq(contactHabitsTable.contactId, contactId))).limit(1);
+  if (!habit) { res.status(404).json({ error: "Habit not found" }); return; }
+
+  const date: string = req.body?.date ?? new Date().toISOString().slice(0, 10);
+
+  // Check if already completed for this date
+  const [existing] = await db.select().from(habitCompletionsTable)
+    .where(and(eq(habitCompletionsTable.habitId, habitId), eq(habitCompletionsTable.completedDate, date))).limit(1);
+
+  if (existing) {
+    // Toggle off
+    await db.delete(habitCompletionsTable).where(eq(habitCompletionsTable.id, existing.id));
+    res.json({ completed: false, date });
+  } else {
+    const [completion] = await db.insert(habitCompletionsTable)
+      .values({ habitId, completedDate: date })
+      .returning();
+    res.json({ completed: true, date, completion });
+  }
 });
 
 export default router;

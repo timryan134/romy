@@ -1,4 +1,4 @@
-import { pgTable, serial, text, varchar, boolean, integer, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, varchar, boolean, integer, timestamp, jsonb } from "drizzle-orm/pg-core";
 
 // ── Households ────────────────────────────────────────────────────────────────
 export const householdsTable = pgTable("households", {
@@ -84,6 +84,35 @@ export const contactGoalsTable = pgTable("contact_goals", {
 
 export type ContactGoal = typeof contactGoalsTable.$inferSelect;
 export type InsertContactGoal = typeof contactGoalsTable.$inferInsert;
+
+// ── Contact Habits ────────────────────────────────────────────────────────────
+export const contactHabitsTable = pgTable("contact_habits", {
+  id: serial("id").primaryKey(),
+  contactId: integer("contact_id").notNull(),
+  title: varchar("title", { length: 200 }).notNull(),
+  description: text("description"),
+  // 'daily' | 'weekly' | 'multiple_weekly' | 'specific_days' | 'monthly' | 'last_weekday_of_month'
+  frequencyType: varchar("frequency_type", { length: 30 }).notNull().default("daily"),
+  // weekly: { day: 0-6 }  multiple_weekly: { count: 2-6 }  specific_days: { days: [0-6] }
+  // monthly: { day: 1-31 }  last_weekday_of_month: { weekday: 0-6 }
+  frequencyConfig: jsonb("frequency_config"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type ContactHabit = typeof contactHabitsTable.$inferSelect;
+export type InsertContactHabit = typeof contactHabitsTable.$inferInsert;
+
+export const habitCompletionsTable = pgTable("habit_completions", {
+  id: serial("id").primaryKey(),
+  habitId: integer("habit_id").notNull(),
+  completedDate: varchar("completed_date", { length: 20 }).notNull(), // YYYY-MM-DD
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type HabitCompletion = typeof habitCompletionsTable.$inferSelect;
+export type InsertHabitCompletion = typeof habitCompletionsTable.$inferInsert;
 
 // ── Contact Schedule Items ────────────────────────────────────────────────────
 export const contactScheduleItemsTable = pgTable("contact_schedule_items", {
