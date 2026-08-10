@@ -1183,29 +1183,51 @@ function RemindersSubTab({ contactId, contact, BASE }: { contactId: number; cont
         document.body
       )}
 
-      {reminders.length === 0 ? (
-        <div className="text-center py-6">
-          <p className="text-sm text-gray-500">No reminders yet.</p>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {reminders.map(r => (
-            <div key={r.id} className="flex items-start gap-3 bg-white/3 border border-white/8 rounded-xl px-4 py-3">
-              <div className="flex-1 min-w-0">
-                <p className="text-sm text-gray-200 font-medium">{r.description}</p>
-                <p className="text-xs text-gray-500 mt-0.5">{reminderScheduleLabel(r)}</p>
-              </div>
-              <button
-                onClick={() => handleDelete(r.id)}
-                disabled={deleting === r.id}
-                className="text-gray-600 hover:text-red-400 transition-colors text-xs mt-0.5 shrink-0 disabled:opacity-40"
-              >
-                {deleting === r.id ? "…" : "✕"}
-              </button>
+      {(() => {
+        const now = new Date();
+        const repeating = reminders.filter(r => !r.isOneTime && r.active);
+        const upcoming  = reminders.filter(r => r.isOneTime && r.active && (!r.dueAt || new Date(r.dueAt) >= now));
+        const past      = reminders.filter(r => !r.active || (r.isOneTime && r.dueAt && new Date(r.dueAt) < now));
+
+        const ReminderRow = ({ r, compact = false }: { r: Reminder; compact?: boolean }) => (
+          <div key={r.id} className={`flex items-start gap-3 bg-white/3 border border-white/8 rounded-xl px-4 ${compact ? "py-2" : "py-3"}`}>
+            <div className="flex-1 min-w-0">
+              <p className={`${compact ? "text-xs text-gray-400" : "text-sm text-gray-200 font-medium"}`}>{r.description}</p>
+              <p className="text-xs text-gray-500 mt-0.5">{reminderScheduleLabel(r)}</p>
             </div>
-          ))}
-        </div>
-      )}
+            <button
+              onClick={() => handleDelete(r.id)}
+              disabled={deleting === r.id}
+              className="text-gray-600 hover:text-red-400 transition-colors text-xs mt-0.5 shrink-0 disabled:opacity-40"
+            >
+              {deleting === r.id ? "…" : "✕"}
+            </button>
+          </div>
+        );
+
+        const Section = ({ label, items, compact = false, empty }: { label: string; items: Reminder[]; compact?: boolean; empty?: string }) => (
+          <div className="space-y-2">
+            <p className="text-xs text-gray-500 uppercase tracking-wider font-medium">{label}</p>
+            {items.length === 0
+              ? <p className="text-xs text-gray-600 px-1">{empty ?? "None"}</p>
+              : items.map(r => <ReminderRow key={r.id} r={r} compact={compact} />)
+            }
+          </div>
+        );
+
+        return (
+          <div className="space-y-5">
+            <Section label="Repeating" items={repeating} empty="No repeating reminders" />
+            <Section label="One-time" items={upcoming} empty="No upcoming reminders" />
+            {past.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-xs text-gray-600 uppercase tracking-wider font-medium">Past</p>
+                {past.map(r => <ReminderRow key={r.id} r={r} compact />)}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }
