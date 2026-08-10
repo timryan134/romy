@@ -208,6 +208,12 @@ When editing or deleting, match the reminder from the list above using the id. U
 - "the adderall one" → reminder whose description mentions adderall
 If the reference is ambiguous, use reply to ask which one.
 
+Reminder descriptions — always format them cleanly:
+- Write a short, natural sentence in title case. Example: "Go to the gym", "Take Adderall", "Call the dentist", "Pay rent".
+- Strip filler phrases like "remind me to", "don't let me forget to", "send me a text to", "I need to".
+- Capitalize the first word. Keep it concise — no more than 6–8 words.
+- Never just copy the raw text the user sent.
+
 When creating or editing:
 - If you have enough info, act immediately — don't ask unnecessary questions.
 - If you're missing key info, ask ONE short question.
