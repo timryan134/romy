@@ -998,29 +998,40 @@ function AddReminderForm({
 
       {type === "once" && (
         <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 flex-1">
-              <input
-                type="number" min="0" placeholder="0"
-                value={offsetHours}
-                onChange={e => setOffsetHours(e.target.value)}
-                className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm text-center focus:outline-none focus:border-purple-500 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-              />
-              <span className="text-xs text-gray-500 shrink-0">hr</span>
+          {/* From-now shortcut */}
+          <div>
+            <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">From now</label>
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 flex-1">
+                <input
+                  type="number" min="0" placeholder="0"
+                  value={offsetHours}
+                  onChange={e => setOffsetHours(e.target.value)}
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm text-center focus:outline-none focus:border-purple-500 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
+                <span className="text-xs text-gray-500 shrink-0">hr</span>
+              </div>
+              <div className="flex items-center gap-1.5 flex-1">
+                <input
+                  type="number" min="0" max="59" placeholder="0"
+                  value={offsetMins}
+                  onChange={e => setOffsetMins(e.target.value)}
+                  className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm text-center focus:outline-none focus:border-purple-500 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
+                <span className="text-xs text-gray-500 shrink-0">min</span>
+              </div>
+              <button type="button" onClick={applyOffset}
+                className="shrink-0 px-3 py-2.5 text-xs font-medium text-purple-300 bg-purple-600/20 hover:bg-purple-600/40 border border-purple-500/30 rounded-xl transition-colors">
+                Set
+              </button>
             </div>
-            <div className="flex items-center gap-1.5 flex-1">
-              <input
-                type="number" min="0" max="59" placeholder="0"
-                value={offsetMins}
-                onChange={e => setOffsetMins(e.target.value)}
-                className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm text-center focus:outline-none focus:border-purple-500 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-              />
-              <span className="text-xs text-gray-500 shrink-0">min</span>
-            </div>
-            <button type="button" onClick={applyOffset}
-              className="shrink-0 px-3 py-2.5 text-xs font-medium text-purple-300 bg-purple-600/20 hover:bg-purple-600/40 border border-purple-500/30 rounded-xl transition-colors">
-              Set
-            </button>
+          </div>
+
+          {/* Specific date/time — the actual source of truth */}
+          <div className="flex items-center gap-3">
+            <div className="flex-1 h-px bg-white/8" />
+            <span className="text-xs text-gray-600">or pick exact date & time</span>
+            <div className="flex-1 h-px bg-white/8" />
           </div>
           <div className="flex gap-2">
             <input type="date" className={selCls} style={{ flex: 2 }} value={date} onChange={e => setDate(e.target.value)} min={new Date().toISOString().slice(0,10)} />
