@@ -5550,8 +5550,12 @@ export default function Home() {
         {tab === "experiences" && <ExperiencesTab />}
         {tab === "hotthoughts" && <HotThoughtsTab />}
         {tab === "photos" && <PhotosTab initialItemId={deepLinkItemId} />}
-        {tab === "people" && sideSection !== "fulfillment" && (() => {
+        {tab === "people" && (() => {
           const BASE = import.meta.env.BASE_URL;
+          // Panels that don't need the contact guard
+          if (sideSection === "fulfillment") return <FulfillmentTab />;
+          if (sideSection === "home") return <HomeProfilePanel />;
+          if (sideSection === "profile") return <MyProfilePanel />;
           // Viewing a specific household member
           if (selectedMember) {
             return (
@@ -5599,9 +5603,6 @@ export default function Home() {
           // Self contact not set up yet — show manage view
           return <PeopleTab />;
         })()}
-        {sideSection === "fulfillment" && <FulfillmentTab />}
-        {sideSection === "home" && <HomeProfilePanel />}
-        {sideSection === "profile" && <MyProfilePanel />}
         {tab === "settings" && <SettingsPanel setTab={setTab} onLogout={logout} />}
         </div>
         </div>
