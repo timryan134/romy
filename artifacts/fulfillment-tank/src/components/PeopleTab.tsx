@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 
 // ── Celebration ────────────────────────────────────────────────────────────────
 function playCelebrationSound() {
@@ -1106,25 +1107,32 @@ function RemindersSubTab({ contactId, contact, BASE }: { contactId: number; cont
 
   return (
     <div className="space-y-3">
-      {!showForm && (
-        <button
-          onClick={() => setShowForm(true)}
-          className="w-full py-2.5 text-sm font-medium text-purple-400 hover:text-purple-300 border border-purple-500/30 hover:border-purple-500/60 rounded-xl transition-colors"
+      <button
+        onClick={() => setShowForm(true)}
+        className="w-full py-2.5 text-sm font-medium text-purple-400 hover:text-purple-300 border border-purple-500/30 hover:border-purple-500/60 rounded-xl transition-colors"
+      >
+        + Add reminder
+      </button>
+
+      {showForm && createPortal(
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: "rgba(0,0,0,0.65)", backdropFilter: "blur(4px)" }}
+          onMouseDown={e => { if (e.target === e.currentTarget) setShowForm(false); }}
         >
-          + Add reminder
-        </button>
+          <div className="w-full max-w-lg" onMouseDown={e => e.stopPropagation()}>
+            <AddReminderForm
+              ownerName={fullName(contact)}
+              BASE={BASE}
+              onCreated={r => { setReminders(prev => [r, ...prev]); setShowForm(false); }}
+              onCancel={() => setShowForm(false)}
+            />
+          </div>
+        </div>,
+        document.body
       )}
 
-      {showForm && (
-        <AddReminderForm
-          ownerName={fullName(contact)}
-          BASE={BASE}
-          onCreated={r => { setReminders(prev => [r, ...prev]); setShowForm(false); }}
-          onCancel={() => setShowForm(false)}
-        />
-      )}
-
-      {reminders.length === 0 && !showForm ? (
+      {reminders.length === 0 ? (
         <div className="text-center py-6">
           <p className="text-sm text-gray-500">No reminders yet.</p>
         </div>
