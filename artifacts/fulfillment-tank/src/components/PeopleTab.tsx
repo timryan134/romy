@@ -992,13 +992,22 @@ function AddReminderForm({
 
       {type === "once" && (
         <div className="space-y-3">
-          <div className="flex gap-2 flex-wrap">
-            {[1, 4, 24, 48].map(h => (
-              <button key={h} type="button"
-                className="text-xs bg-white/5 hover:bg-white/10 text-gray-300 px-3 py-1.5 rounded-lg transition-colors"
-                onClick={() => applyQuick(h)}
+          <div className="flex gap-1.5 flex-wrap">
+            {[
+              { label: "30m", hours: 0.5 },
+              { label: "1h",  hours: 1   },
+              { label: "2h",  hours: 2   },
+              { label: "4h",  hours: 4   },
+              { label: "8h",  hours: 8   },
+              { label: "1d",  hours: 24  },
+              { label: "2d",  hours: 48  },
+              { label: "1w",  hours: 168 },
+            ].map(({ label, hours }) => (
+              <button key={label} type="button"
+                className="text-xs bg-white/5 hover:bg-white/10 text-gray-300 px-2.5 py-1.5 rounded-lg transition-colors"
+                onClick={() => applyQuick(hours)}
               >
-                In {h < 24 ? `${h}h` : `${h/24}d`}
+                In {label}
               </button>
             ))}
           </div>
