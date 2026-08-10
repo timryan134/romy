@@ -115,7 +115,8 @@ type Todo = { id: number; contactId: number; title: string; done: boolean; prior
 type Project = { id: number; contactId: number; name: string; description?: string; status: string; dueDate?: string; createdAt: string; updatedAt: string };
 type Goal = { id: number; contactId: number; title: string; description?: string; targetDate?: string; status: string; createdAt: string; updatedAt: string };
 type ScheduleItem = { id: number; contactId: number; title: string; dayOfWeek: number; startTime?: string; endTime?: string; color: string; recurring: boolean; weekOf?: string; notes?: string; done: boolean; priority?: string | null; createdAt: string };
-type ContactTab = "overview" | "todos" | "schedule" | "projects" | "goals";
+type Reminder = { id: number; owner: string; description: string; frequency?: string; intervalMinutes?: number; dayOfWeek?: number; dayOfMonth?: number; daysBefore: number; active: boolean; reminderTime?: string; isOneTime?: boolean; dueAt?: string; deliveryChannel?: string };
+type ContactTab = "overview" | "todos" | "schedule" | "projects" | "goals" | "reminders";
 
 const AVATAR_COLORS = ["#7c3aed","#2563eb","#059669","#d97706","#dc2626","#db2777","#0891b2","#65a30d"];
 const DOW_LABELS = ["", "Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
@@ -869,6 +870,270 @@ function GoalsSubTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   );
 }
 
+// ── Reminder helpers ───────────────────────────────────────────────────────────
+const DAY_NAMES = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const MONTH_NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+function reminderScheduleLabel(r: Reminder): string {
+  if (r.isOneTime && r.dueAt) {
+    const d = new Date(r.dueAt);
+    return `One-time · ${MONTH_NAMES[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} at ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  }
+  if (r.frequency === "daily") return `Daily${r.reminderTime ? ` at ${fmt12(r.reminderTime)}` : ""}`;
+  if (r.frequency === "weekly" && r.dayOfWeek != null)
+    return `Every ${DAY_NAMES[r.dayOfWeek]}${r.reminderTime ? ` at ${fmt12(r.reminderTime)}` : ""}`;
+  if (r.frequency === "monthly" && r.dayOfMonth != null)
+    return `Monthly · day ${r.dayOfMonth}${r.reminderTime ? ` at ${fmt12(r.reminderTime)}` : ""}`;
+  return r.frequency ?? "one-time";
+}
+
+function fmt12(hhmm: string) {
+  const [h, m] = hhmm.split(":").map(Number);
+  const ampm = h >= 12 ? "pm" : "am";
+  return `${h % 12 || 12}:${String(m).padStart(2,"0")} ${ampm}`;
+}
+
+// ── Add Reminder Form ──────────────────────────────────────────────────────────
+type ReminderType = "once" | "daily" | "weekly" | "monthly";
+
+function AddReminderForm({
+  ownerName, BASE,
+  onCreated, onCancel,
+}: {
+  ownerName: string; BASE: string;
+  onCreated: (r: Reminder) => void; onCancel: () => void;
+}) {
+  const [description, setDescription] = useState("");
+  const [type, setType] = useState<ReminderType>("once");
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("08:00");
+  const [dayOfWeek, setDayOfWeek] = useState(1);
+  const [dayOfMonth, setDayOfMonth] = useState(1);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function applyQuick(hours: number) {
+    const t = new Date(Date.now() + hours * 60 * 60 * 1000);
+    setDate(t.toISOString().slice(0, 10));
+    setTime(`${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}`);
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!description.trim()) { setError("Please enter what to remind you about."); return; }
+    if (type === "once" && !date) { setError("Please pick a date."); return; }
+    setSaving(true); setError(null);
+
+    const body: Record<string, unknown> = {
+      owner: ownerName.toLowerCase(),
+      description: description.trim(),
+    };
+    if (type === "once") {
+      body.isOneTime = true;
+      body.dueAt = new Date(`${date}T${time}:00`).toISOString();
+    } else {
+      body.isOneTime = false;
+      body.frequency = type;
+      body.reminderTime = time;
+      if (type === "weekly") body.dayOfWeek = dayOfWeek;
+      if (type === "monthly") body.dayOfMonth = dayOfMonth;
+    }
+
+    try {
+      const res = await fetch(`${BASE}api/reminders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      onCreated(data.reminder);
+    } catch (err: any) {
+      setError(err.message ?? "Failed to save reminder.");
+      setSaving(false);
+    }
+  }
+
+  const inputCls = "w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-purple-500 transition-colors";
+  const selCls = `${inputCls} appearance-none cursor-pointer [color-scheme:dark]`;
+  const typeBtnCls = (active: boolean) =>
+    `flex-1 py-2 text-xs rounded-lg font-medium transition-colors ${active ? "bg-purple-600 text-white" : "bg-white/5 text-gray-400 hover:bg-white/10"}`;
+
+  return (
+    <form onSubmit={handleSubmit} className="bg-white/3 border border-white/10 rounded-2xl p-5 space-y-4">
+      <p className="text-sm font-medium text-white">New reminder</p>
+
+      <div>
+        <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">What to remind you?</label>
+        <textarea
+          className={`${inputCls} resize-none`}
+          rows={2}
+          placeholder="e.g. Take out the trash, Call to check in…"
+          value={description}
+          onChange={e => setDescription(e.target.value)}
+          autoFocus
+        />
+      </div>
+
+      <div>
+        <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">When</label>
+        <div className="flex gap-1.5">
+          {(["once","daily","weekly","monthly"] as ReminderType[]).map(t => (
+            <button key={t} type="button" className={typeBtnCls(type === t)} onClick={() => setType(t)}>
+              {t === "once" ? "One-time" : t.charAt(0).toUpperCase() + t.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {type === "once" && (
+        <div className="space-y-3">
+          <div className="flex gap-2 flex-wrap">
+            {[1, 4, 24, 48].map(h => (
+              <button key={h} type="button"
+                className="text-xs bg-white/5 hover:bg-white/10 text-gray-300 px-3 py-1.5 rounded-lg transition-colors"
+                onClick={() => applyQuick(h)}
+              >
+                In {h < 24 ? `${h}h` : `${h/24}d`}
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <input type="date" className={selCls} style={{ flex: 2 }} value={date} onChange={e => setDate(e.target.value)} min={new Date().toISOString().slice(0,10)} />
+            <input type="time" className={selCls} style={{ flex: 1 }} value={time} onChange={e => setTime(e.target.value)} />
+          </div>
+        </div>
+      )}
+
+      {type === "daily" && (
+        <div>
+          <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Time of day</label>
+          <input type="time" className={selCls} value={time} onChange={e => setTime(e.target.value)} />
+        </div>
+      )}
+
+      {type === "weekly" && (
+        <div className="space-y-3">
+          <div>
+            <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Day of week</label>
+            <div className="flex gap-1">
+              {DAY_NAMES.map((name, i) => (
+                <button key={i} type="button"
+                  className={`flex-1 py-1.5 text-xs rounded-lg transition-colors ${dayOfWeek === i ? "bg-purple-600 text-white" : "bg-white/5 text-gray-400 hover:bg-white/10"}`}
+                  onClick={() => setDayOfWeek(i)}
+                >
+                  {name.slice(0,2)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Time</label>
+            <input type="time" className={selCls} value={time} onChange={e => setTime(e.target.value)} />
+          </div>
+        </div>
+      )}
+
+      {type === "monthly" && (
+        <div className="space-y-3">
+          <div>
+            <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Day of month</label>
+            <select className={selCls} value={dayOfMonth} onChange={e => setDayOfMonth(Number(e.target.value))}>
+              {Array.from({length:31},(_,i)=>i+1).map(d => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Time</label>
+            <input type="time" className={selCls} value={time} onChange={e => setTime(e.target.value)} />
+          </div>
+        </div>
+      )}
+
+      {error && <p className="text-xs text-red-400">{error}</p>}
+
+      <div className="flex gap-2 pt-1">
+        <button type="button" onClick={onCancel}
+          className="flex-1 py-2.5 text-sm text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 rounded-xl transition-colors">
+          Cancel
+        </button>
+        <button type="submit" disabled={saving}
+          className="flex-1 py-2.5 text-sm font-semibold text-white bg-purple-600 hover:bg-purple-500 disabled:opacity-40 rounded-xl transition-colors">
+          {saving ? "Saving…" : "Set reminder"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ── Reminders Sub-tab ─────────────────────────────────────────────────────────
+function RemindersSubTab({ contactId, contact, BASE }: { contactId: number; contact: Contact; BASE: string }) {
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [deleting, setDeleting] = useState<number | null>(null);
+
+  useEffect(() => {
+    fetch(`${BASE}api/contacts/${contactId}/reminders`, { credentials: "include" })
+      .then(r => r.json()).then(d => setReminders(d.reminders ?? [])).finally(() => setLoading(false));
+  }, [contactId, BASE]);
+
+  async function handleDelete(id: number) {
+    setDeleting(id);
+    await fetch(`${BASE}api/reminders/${id}`, { method: "DELETE", credentials: "include" });
+    setReminders(prev => prev.filter(r => r.id !== id));
+    setDeleting(null);
+  }
+
+  if (loading) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
+
+  return (
+    <div className="space-y-3">
+      {!showForm && (
+        <button
+          onClick={() => setShowForm(true)}
+          className="w-full py-2.5 text-sm font-medium text-purple-400 hover:text-purple-300 border border-purple-500/30 hover:border-purple-500/60 rounded-xl transition-colors"
+        >
+          + Add reminder
+        </button>
+      )}
+
+      {showForm && (
+        <AddReminderForm
+          ownerName={fullName(contact)}
+          BASE={BASE}
+          onCreated={r => { setReminders(prev => [r, ...prev]); setShowForm(false); }}
+          onCancel={() => setShowForm(false)}
+        />
+      )}
+
+      {reminders.length === 0 && !showForm ? (
+        <div className="text-center py-6">
+          <p className="text-sm text-gray-500">No reminders yet.</p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {reminders.map(r => (
+            <div key={r.id} className="flex items-start gap-3 bg-white/3 border border-white/8 rounded-xl px-4 py-3">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm text-gray-200 font-medium">{r.description}</p>
+                <p className="text-xs text-gray-500 mt-0.5">{reminderScheduleLabel(r)}</p>
+              </div>
+              <button
+                onClick={() => handleDelete(r.id)}
+                disabled={deleting === r.id}
+                className="text-gray-600 hover:text-red-400 transition-colors text-xs mt-0.5 shrink-0 disabled:opacity-40"
+              >
+                {deleting === r.id ? "…" : "✕"}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Contact Profile ────────────────────────────────────────────────────────────
 export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab, onTabChange, hideTabs }: {
   contact: Contact; BASE: string;
@@ -886,6 +1151,7 @@ export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab,
     { id: "schedule", label: "Schedule" },
     { id: "projects", label: "Projects" },
     { id: "goals", label: "Goals" },
+    { id: "reminders", label: "Reminders" },
   ];
 
   return (
@@ -911,6 +1177,7 @@ export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab,
         {subTab === "schedule" && <ScheduleTab contactId={contact.id} BASE={BASE} />}
         {subTab === "projects" && <ProjectsTab contactId={contact.id} BASE={BASE} />}
         {subTab === "goals" && <GoalsSubTab contactId={contact.id} BASE={BASE} />}
+        {subTab === "reminders" && <RemindersSubTab contactId={contact.id} contact={contact} BASE={BASE} />}
       </div>
     </div>
   );

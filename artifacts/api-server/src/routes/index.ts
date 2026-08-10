@@ -20,6 +20,7 @@ import meditationSoundsRouter from "./meditationSounds";
 import photosRouter from "./photos";
 import emailAiRouter from "./emailAi";
 import householdRouter from "./household";
+import remindersRouter from "./reminders";
 import profileRouter from "./profile";
 import fulfillmentNeedsRouter from "./fulfillmentNeeds";
 
@@ -46,6 +47,7 @@ router.use(meditationSoundsRouter);
 router.use(photosRouter);
 router.use(emailAiRouter);
 router.use(householdRouter);
+router.use(remindersRouter);
 router.use(profileRouter);
 router.use(fulfillmentNeedsRouter);
 
