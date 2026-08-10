@@ -57,10 +57,9 @@ async function findHousehold(fromPhone: string) {
   const households = await db.select().from(householdsTable);
   const matched = households.find(h => h.ownerPhone && normalizePhone(h.ownerPhone) === normalizePhone(fromPhone));
   if (matched) {
-    return {
-      household: matched,
-      ownerName: matched.ownerName ?? matched.ownerEmail ?? "you",
-    };
+    const ownerName = [matched.ownerFirstName, matched.ownerLastName]
+      .filter(Boolean).join(" ") || matched.ownerEmail || "you";
+    return { household: matched, ownerName };
   }
 
   return null;
