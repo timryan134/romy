@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useRef, type ReactNode } from "react";
+import { toast } from "sonner";
+import { useRomyEvents } from "@/hooks/useRomyEvents";
 import { useAuth } from "@/lib/useAuth";
 import {
   LogEntry,
@@ -4878,6 +4880,23 @@ function getInitialItemId(): string | undefined {
 
 export default function Home() {
   const { isLoading: authLoading, isAuthenticated, householdName, profileComplete, sendOtp, verifyOtp, logout, refreshProfile } = useAuth();
+
+  // ── Romy real-time events ─────────────────────────────────────────────────
+  const { status: romyStatus } = useRomyEvents({
+    onIncoming: (body) => {
+      toast("📱 Romy got a text", {
+        description: body.length > 80 ? body.slice(0, 80) + "…" : body,
+        duration: 5000,
+      });
+    },
+    onDone: (reply) => {
+      toast("✅ Romy replied", {
+        description: reply.length > 80 ? reply.slice(0, 80) + "…" : reply,
+        duration: 4000,
+      });
+    },
+  });
+
   // Track the email that logged in so we can pass it to the setup modal
   const [loginEmail, setLoginEmail] = useState("");
   const [tab, setTab] = useState<AppTab>(getInitialTab);
@@ -5070,9 +5089,23 @@ export default function Home() {
       {/* ── Left Sidebar ── */}
       <aside className="w-56 shrink-0 bg-[#090d18] border-r border-white/8 flex flex-col">
         {/* Logo */}
-        <div className="px-5 border-b border-white/8 flex flex-col justify-center h-10 shrink-0">
-          <h1 className="text-base font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent tracking-tight leading-tight">Romy</h1>
-          <p className="text-xs text-gray-600 leading-tight">{householdName ?? "Household"}</p>
+        <div className="px-5 border-b border-white/8 flex flex-col justify-center h-10 shrink-0 overflow-hidden">
+          <div className="flex items-center gap-2">
+            <h1 className="text-base font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent tracking-tight leading-tight shrink-0">Romy</h1>
+            {romyStatus === "thinking" && (
+              <span className="flex items-center gap-0.5 shrink-0">
+                <span className="w-1 h-1 rounded-full bg-purple-400 animate-bounce [animation-delay:0ms]" />
+                <span className="w-1 h-1 rounded-full bg-violet-400 animate-bounce [animation-delay:150ms]" />
+                <span className="w-1 h-1 rounded-full bg-cyan-400 animate-bounce [animation-delay:300ms]" />
+              </span>
+            )}
+          </div>
+          <p className="text-xs leading-tight transition-all duration-300">
+            {romyStatus === "thinking"
+              ? <span className="bg-gradient-to-r from-purple-500/80 to-cyan-500/80 bg-clip-text text-transparent font-medium">thinking…</span>
+              : <span className="text-gray-600">{householdName ?? "Household"}</span>
+            }
+          </p>
         </div>
 
         {/* Nav */}

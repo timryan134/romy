@@ -24,6 +24,7 @@ import {
 } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
+import { emitRomyEvent } from "../lib/romyEvents";
 
 const router = Router();
 
@@ -251,6 +252,9 @@ router.post("/romy/webhook", async (req, res) => {
 
     console.log(`[romy-webhook] inbound from ${fromPhone}: ${messageBody}`);
 
+    // Notify browser clients immediately — text received
+    emitRomyEvent({ type: "incoming", body: messageBody.trim(), from: fromPhone });
+
     // Find household
     const result = await findHousehold(fromPhone);
     if (!result) {
@@ -272,6 +276,9 @@ router.post("/romy/webhook", async (req, res) => {
       ...history,
       userMsg,
     ];
+
+    // Tell browser clients Romy is now thinking
+    emitRomyEvent({ type: "thinking" });
 
     // Call AI
     const completion = await openai.chat.completions.create({
@@ -295,6 +302,7 @@ router.post("/romy/webhook", async (req, res) => {
     if (fnName === "reply") {
       await sendSms({ to: fromPhone, content: args.message });
       pushHistory(fromPhone, [userMsg, { role: "assistant", content: args.message }]);
+      emitRomyEvent({ type: "done", reply: args.message });
 
     } else if (fnName === "create_reminder") {
       // Guard: if dueAt is already in the past, tell the user instead of saving
@@ -304,6 +312,7 @@ router.post("/romy/webhook", async (req, res) => {
           const msg = `That time has already passed. Did you mean a different time?`;
           await sendSms({ to: fromPhone, content: msg });
           pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
+          emitRomyEvent({ type: "done", reply: msg });
           return;
         }
       }
@@ -325,6 +334,7 @@ router.post("/romy/webhook", async (req, res) => {
 
       const confirmation = args.confirmationMessage ?? "Got it! Reminder set.";
       await sendSms({ to: fromPhone, content: confirmation });
+      emitRomyEvent({ type: "done", reply: confirmation });
       conversations.delete(fromPhone);
       console.log(`[romy-webhook] reminder created for ${ownerName}: "${args.description}"`);
 
@@ -335,6 +345,7 @@ router.post("/romy/webhook", async (req, res) => {
         const msg = "I couldn't find that reminder. Can you describe it again?";
         await sendSms({ to: fromPhone, content: msg });
         pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
+        emitRomyEvent({ type: "done", reply: msg });
         return;
       }
 
@@ -345,6 +356,7 @@ router.post("/romy/webhook", async (req, res) => {
           const msg = `That time has already passed. Did you mean a different time?`;
           await sendSms({ to: fromPhone, content: msg });
           pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
+          emitRomyEvent({ type: "done", reply: msg });
           return;
         }
       }
@@ -365,6 +377,7 @@ router.post("/romy/webhook", async (req, res) => {
 
       const confirmation = args.confirmationMessage ?? "Done! Reminder updated.";
       await sendSms({ to: fromPhone, content: confirmation });
+      emitRomyEvent({ type: "done", reply: confirmation });
       conversations.delete(fromPhone);
       console.log(`[romy-webhook] reminder ${args.id} updated for ${ownerName}`);
 
@@ -374,6 +387,7 @@ router.post("/romy/webhook", async (req, res) => {
         const msg = "I couldn't find that reminder. Can you describe it again?";
         await sendSms({ to: fromPhone, content: msg });
         pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
+        emitRomyEvent({ type: "done", reply: msg });
         return;
       }
 
@@ -382,6 +396,7 @@ router.post("/romy/webhook", async (req, res) => {
 
       const confirmation = args.confirmationMessage ?? "Done! Reminder deleted.";
       await sendSms({ to: fromPhone, content: confirmation });
+      emitRomyEvent({ type: "done", reply: confirmation });
       conversations.delete(fromPhone);
       console.log(`[romy-webhook] reminder ${args.id} deleted for ${ownerName}`);
     }
