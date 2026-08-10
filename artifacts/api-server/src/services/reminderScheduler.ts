@@ -89,7 +89,9 @@ function shouldFire(
   if (reminder.isOneTime && reminder.dueAt) {
     // One-time: fire if dueAt is within the next 5 minutes
     const diff = reminder.dueAt.getTime() - now.getTime();
-    return diff >= 0 && diff <= 5 * 60 * 1000;
+    // Use strict < (not <=) so a reminder due at exactly :00 doesn't pass
+    // both the :55 run (diff = 5min exactly) and the :00 run (diff = 0).
+    return diff >= 0 && diff < 5 * 60 * 1000;
   }
 
   if (reminder.frequency === "daily") {
