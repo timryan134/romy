@@ -3,6 +3,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
 import router from "./routes";
+import romyWebhookRouter from "./routes/romyWebhook";
 import { logger } from "./lib/logger";
 import { authMiddleware } from "./middlewares/authMiddleware";
 
@@ -31,6 +32,9 @@ app.use(cors({ credentials: true, origin: true }));
 app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+// Romy webhook — must be before authMiddleware (no session cookie from OpenPhone)
+app.use("/api", romyWebhookRouter);
+
 app.use(authMiddleware);
 
 app.use("/api", router);

@@ -1,0 +1,227 @@
+/**
+ * Romy inbound SMS webhook (OpenPhone → POST /romy/webhook)
+ *
+ * Flow:
+ *  1. OpenPhone delivers an inbound message
+ *  2. We find the household from the sender's phone number
+ *  3. We maintain a short conversation history in memory (keyed by phone)
+ *  4. We call the AI with tool-calling:
+ *     - `reply`          — ask a clarifying question or confirm
+ *     - `create_reminder` — save the reminder and confirm
+ *  5. We send the AI's response back via OpenPhone SMS
+ */
+
+import { Router } from "express";
+import { openai } from "@workspace/integrations-openai-ai-server";
+import type OpenAI from "openai";
+import {
+  db,
+  householdsTable,
+  householdContactsTable,
+  remindersTable,
+} from "@workspace/db";
+import { eq } from "drizzle-orm";
+import { sendSms } from "../lib/openphone";
+
+const router = Router();
+
+// ── In-memory conversation history ────────────────────────────────────────────
+type Msg = { role: "user" | "assistant"; content: string };
+const conversations = new Map<string, { msgs: Msg[]; expiresAt: number }>();
+const TTL_MS = 10 * 60 * 1000; // 10 minutes idle
+
+function getHistory(phone: string): Msg[] {
+  const entry = conversations.get(phone);
+  if (!entry || Date.now() > entry.expiresAt) return [];
+  return entry.msgs;
+}
+
+function pushHistory(phone: string, msgs: Msg[]) {
+  const existing = getHistory(phone);
+  const all = [...existing, ...msgs].slice(-20); // keep last 20 turns
+  conversations.set(phone, { msgs: all, expiresAt: Date.now() + TTL_MS });
+}
+
+// ── Household lookup by phone ─────────────────────────────────────────────────
+async function findHousehold(fromPhone: string) {
+  // 1. Check household contacts
+  const contacts = await db.select().from(householdContactsTable);
+  const contact = contacts.find(c => c.phone && normalizePhone(c.phone) === normalizePhone(fromPhone));
+  if (contact) {
+    const [household] = await db.select().from(householdsTable)
+      .where(eq(householdsTable.id, contact.householdId)).limit(1);
+    return { household, ownerName: `${contact.firstName} ${contact.lastName ?? ""}`.trim() };
+  }
+
+  // 2. Check household owner phone
+  const households = await db.select().from(householdsTable);
+  const matched = households.find(h => h.ownerPhone && normalizePhone(h.ownerPhone) === normalizePhone(fromPhone));
+  if (matched) {
+    return {
+      household: matched,
+      ownerName: matched.ownerName ?? matched.ownerEmail ?? "you",
+    };
+  }
+
+  return null;
+}
+
+function normalizePhone(p: string) {
+  return p.replace(/\D/g, "");
+}
+
+// ── AI tools ──────────────────────────────────────────────────────────────────
+const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
+  {
+    type: "function",
+    function: {
+      name: "reply",
+      description: "Send a message back to the user — use for clarifying questions or confirmations that don't involve creating a reminder.",
+      parameters: {
+        type: "object",
+        properties: {
+          message: { type: "string", description: "The message to send back to the user." },
+        },
+        required: ["message"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "create_reminder",
+      description: "Create a reminder for the user. Use this when you have enough information: what to remind them about and when.",
+      parameters: {
+        type: "object",
+        properties: {
+          description: { type: "string", description: "What to remind the user about." },
+          isOneTime: { type: "boolean", description: "True for a one-time reminder, false for repeating." },
+          dueAt: { type: "string", description: "ISO 8601 datetime for one-time reminders. Required when isOneTime is true." },
+          frequency: { type: "string", enum: ["daily", "weekly", "monthly"], description: "Frequency for repeating reminders." },
+          reminderTime: { type: "string", description: "Time of day in HH:MM (24h) for repeating reminders." },
+          dayOfWeek: { type: "number", description: "0=Sunday … 6=Saturday. Required for weekly reminders." },
+          dayOfMonth: { type: "number", description: "1–31. Required for monthly reminders." },
+          confirmationMessage: { type: "string", description: "Short friendly confirmation message to send to the user." },
+        },
+        required: ["description", "isOneTime", "confirmationMessage"],
+      },
+    },
+  },
+];
+
+const SYSTEM_PROMPT = `You are Romy, a friendly household assistant. People text you to set reminders.
+
+Your only job is to help people create reminders. When someone texts you:
+- Figure out WHAT they want to be reminded about and WHEN.
+- If you have both pieces of information, create the reminder immediately.
+- If you're missing key info (what? or when?), ask ONE short, specific question to get it. Don't ask multiple questions at once.
+
+Reminder types you support:
+- One-time: fires at a specific date and time
+- Daily: fires every day at a set time
+- Weekly: fires on a specific day of the week at a set time
+- Monthly: fires on a specific day of the month at a set time
+
+Today is ${new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}.
+Current time: ${new Date().toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}.
+
+When creating a reminder, always use the create_reminder tool. When asking a question, always use the reply tool.
+Keep all messages short — this is SMS.`;
+
+// ── Webhook handler ───────────────────────────────────────────────────────────
+router.post("/romy/webhook", async (req, res) => {
+  res.sendStatus(200); // acknowledge immediately
+
+  try {
+    const body = req.body;
+    const fromPhone: string | undefined =
+      body?.data?.object?.from ?? body?.from;
+    const messageBody: string | undefined =
+      body?.data?.object?.body ?? body?.body;
+    const direction: string | undefined =
+      body?.data?.object?.direction ?? body?.direction;
+
+    // Only handle inbound messages
+    if (direction && direction !== "incoming") return;
+    if (!fromPhone || !messageBody?.trim()) return;
+
+    // Don't respond to our own number
+    const romyPhone = process.env.ROMY_PHONE;
+    if (romyPhone && normalizePhone(fromPhone) === normalizePhone(romyPhone)) return;
+
+    console.log(`[romy-webhook] inbound from ${fromPhone}: ${messageBody}`);
+
+    // Find household
+    const result = await findHousehold(fromPhone);
+    if (!result) {
+      console.log(`[romy-webhook] unknown sender ${fromPhone} — ignoring`);
+      return;
+    }
+    const { household, ownerName } = result;
+
+    // Build message history
+    const history = getHistory(fromPhone);
+    const userMsg: Msg = { role: "user", content: messageBody.trim() };
+    const allMsgs: OpenAI.Chat.ChatCompletionMessageParam[] = [
+      { role: "system", content: SYSTEM_PROMPT },
+      ...history,
+      userMsg,
+    ];
+
+    // Call AI
+    const completion = await openai.chat.completions.create({
+      model: "gpt-5.4-mini",
+      max_completion_tokens: 512,
+      messages: allMsgs,
+      tools: TOOLS,
+      tool_choice: "required",
+    });
+
+    const choice = completion.choices[0];
+    const toolCall = choice?.message?.tool_calls?.[0];
+    if (!toolCall) {
+      console.error("[romy-webhook] AI returned no tool call");
+      return;
+    }
+
+    const fnName = toolCall.function.name;
+    const args = JSON.parse(toolCall.function.arguments);
+
+    if (fnName === "reply") {
+      // Send question / acknowledgement
+      await sendSms({ to: fromPhone, content: args.message });
+      pushHistory(fromPhone, [
+        userMsg,
+        { role: "assistant", content: args.message },
+      ]);
+    } else if (fnName === "create_reminder") {
+      // Save reminder to DB
+      await db.insert(remindersTable).values({
+        householdId: household.id,
+        owner: ownerName.toLowerCase(),
+        description: args.description,
+        isOneTime: args.isOneTime ?? true,
+        dueAt: args.dueAt ? new Date(args.dueAt) : null,
+        frequency: args.frequency ?? null,
+        reminderTime: args.reminderTime ?? null,
+        dayOfWeek: args.dayOfWeek ?? null,
+        dayOfMonth: args.dayOfMonth ?? null,
+        deliveryChannel: "text",
+        active: true,
+        daysBefore: 0,
+      });
+
+      const confirmation = args.confirmationMessage ?? "Got it! Reminder set.";
+      await sendSms({ to: fromPhone, content: confirmation });
+
+      // Clear conversation after successful creation
+      conversations.delete(fromPhone);
+
+      console.log(`[romy-webhook] reminder created for ${ownerName}: "${args.description}"`);
+    }
+  } catch (err) {
+    console.error("[romy-webhook] error:", err);
+  }
+});
+
+export default router;
