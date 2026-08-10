@@ -66,7 +66,9 @@ async function findHousehold(fromPhone: string) {
 }
 
 function normalizePhone(p: string) {
-  return p.replace(/\D/g, "");
+  const digits = p.replace(/\D/g, "");
+  // Compare only the last 10 digits so "+15127741575" matches "5127741575"
+  return digits.slice(-10);
 }
 
 // ── AI tools ──────────────────────────────────────────────────────────────────
