@@ -252,8 +252,15 @@ router.post("/romy/webhook", async (req, res) => {
     if (direction && direction !== "incoming") return;
     if (!fromPhone || !messageBody?.trim()) return;
 
-    // Don't respond to our own number
+    // Only handle messages sent TO Romy's number — ignore webhooks for other numbers on the account
     const romyPhone = process.env.ROMY_PHONE;
+    const toPhone: string | undefined = body?.data?.object?.to ?? body?.to;
+    if (romyPhone && toPhone && normalizePhone(toPhone) !== normalizePhone(romyPhone)) {
+      console.log(`[romy-webhook] message was to ${toPhone}, not Romy's number — ignoring`);
+      return;
+    }
+
+    // Don't respond to our own outbound messages
     if (romyPhone && normalizePhone(fromPhone) === normalizePhone(romyPhone)) return;
 
     console.log(`[romy-webhook] inbound from ${fromPhone}: ${messageBody}`);
