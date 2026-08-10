@@ -61,6 +61,42 @@ router.post("/reminders", async (req: Request, res: Response) => {
   res.json({ reminder });
 });
 
+// ── PUT /api/reminders/:id ────────────────────────────────────────────────────
+router.put("/reminders/:id", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const id = Number(req.params.id);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  const {
+    description, isOneTime, dueAt,
+    frequency, dayOfWeek, dayOfMonth, daysBefore, reminderTime,
+    intervalMinutes, deliveryChannel, active,
+  } = req.body ?? {};
+
+  const updates: Record<string, unknown> = {};
+  if (description !== undefined) updates.description = description;
+  if (isOneTime !== undefined) updates.isOneTime = Boolean(isOneTime);
+  if (dueAt !== undefined) updates.dueAt = dueAt ? new Date(dueAt) : null;
+  if (frequency !== undefined) updates.frequency = frequency;
+  if (dayOfWeek !== undefined) updates.dayOfWeek = dayOfWeek;
+  if (dayOfMonth !== undefined) updates.dayOfMonth = dayOfMonth;
+  if (daysBefore !== undefined) updates.daysBefore = daysBefore;
+  if (reminderTime !== undefined) updates.reminderTime = reminderTime;
+  if (intervalMinutes !== undefined) updates.intervalMinutes = intervalMinutes;
+  if (deliveryChannel !== undefined) updates.deliveryChannel = deliveryChannel;
+  if (active !== undefined) updates.active = Boolean(active);
+
+  const [reminder] = await db.update(remindersTable)
+    .set(updates)
+    .where(and(eq(remindersTable.id, id), eq(remindersTable.householdId, req.householdId!)))
+    .returning();
+
+  if (!reminder) { res.status(404).json({ error: "Reminder not found" }); return; }
+
+  res.json({ reminder });
+});
+
 // ── DELETE /api/reminders/:id ─────────────────────────────────────────────────
 router.delete("/reminders/:id", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }

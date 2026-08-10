@@ -6,8 +6,10 @@
  *  2. We find the household from the sender's phone number
  *  3. We maintain a short conversation history in memory (keyed by phone)
  *  4. We call the AI with tool-calling:
- *     - `reply`          — ask a clarifying question or confirm
- *     - `create_reminder` — save the reminder and confirm
+ *     - `reply`             — ask a clarifying question or confirm
+ *     - `create_reminder`   — save a new reminder
+ *     - `update_reminder`   — edit an existing reminder
+ *     - `delete_reminder`   — delete an existing reminder
  *  5. We send the AI's response back via OpenPhone SMS
  */
 
@@ -20,7 +22,7 @@ import {
   householdContactsTable,
   remindersTable,
 } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
 
 const router = Router();
@@ -71,13 +73,46 @@ function normalizePhone(p: string) {
   return digits.slice(-10);
 }
 
+// ── Fetch reminders for a household ──────────────────────────────────────────
+async function fetchReminders(householdId: number) {
+  return db.select().from(remindersTable)
+    .where(and(eq(remindersTable.householdId, householdId), eq(remindersTable.active, true)));
+}
+
+function formatRemindersForPrompt(reminders: Awaited<ReturnType<typeof fetchReminders>>, timezone: string): string {
+  if (reminders.length === 0) return "No active reminders.";
+
+  return reminders.map(r => {
+    const parts: string[] = [`[id:${r.id}] "${r.description}" (owner: ${r.owner})`];
+    if (r.isOneTime && r.dueAt) {
+      const local = new Date(r.dueAt).toLocaleString("en-US", {
+        timeZone: timezone,
+        month: "short", day: "numeric", year: "numeric",
+        hour: "2-digit", minute: "2-digit", timeZoneName: "short",
+      });
+      parts.push(`one-time · due ${local}`);
+    } else if (r.frequency) {
+      let schedule = r.frequency;
+      if (r.frequency === "weekly" && r.dayOfWeek != null) {
+        const days = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+        schedule += ` on ${days[r.dayOfWeek]}`;
+      } else if (r.frequency === "monthly" && r.dayOfMonth != null) {
+        schedule += ` on day ${r.dayOfMonth}`;
+      }
+      if (r.reminderTime) schedule += ` at ${r.reminderTime}`;
+      parts.push(`repeating · ${schedule}`);
+    }
+    return parts.join(" · ");
+  }).join("\n");
+}
+
 // ── AI tools ──────────────────────────────────────────────────────────────────
 const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
   {
     type: "function",
     function: {
       name: "reply",
-      description: "Send a message back to the user — use for clarifying questions or confirmations that don't involve creating a reminder.",
+      description: "Send a message back to the user — use for clarifying questions or confirmations that don't involve creating/editing/deleting a reminder.",
       parameters: {
         type: "object",
         properties: {
@@ -91,7 +126,7 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "create_reminder",
-      description: "Create a reminder for the user. Use this when you have enough information: what to remind them about and when.",
+      description: "Create a new reminder for the user. Use this when you have enough information: what to remind them about and when.",
       parameters: {
         type: "object",
         properties: {
@@ -108,9 +143,46 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "update_reminder",
+      description: "Edit an existing reminder. Only include fields you want to change — omit fields that should stay the same. Match the reminder by id from the active reminders list in the system prompt.",
+      parameters: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The id of the reminder to update." },
+          description: { type: "string", description: "New description (if changing)." },
+          isOneTime: { type: "boolean", description: "Change whether it's one-time or repeating." },
+          dueAt: { type: "string", description: "New ISO 8601 datetime for one-time reminders." },
+          frequency: { type: "string", enum: ["daily", "weekly", "monthly"], description: "New frequency for repeating reminders." },
+          reminderTime: { type: "string", description: "New time of day in HH:MM (24h)." },
+          dayOfWeek: { type: "number", description: "0=Sunday … 6=Saturday." },
+          dayOfMonth: { type: "number", description: "1–31." },
+          confirmationMessage: { type: "string", description: "Short friendly confirmation message to send to the user." },
+        },
+        required: ["id", "confirmationMessage"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "delete_reminder",
+      description: "Delete an existing reminder by id. Use when the user asks to cancel, remove, or delete a reminder.",
+      parameters: {
+        type: "object",
+        properties: {
+          id: { type: "number", description: "The id of the reminder to delete." },
+          confirmationMessage: { type: "string", description: "Short friendly confirmation message to send to the user." },
+        },
+        required: ["id", "confirmationMessage"],
+      },
+    },
+  },
 ];
 
-function buildSystemPrompt(timezone: string): string {
+function buildSystemPrompt(timezone: string, remindersText: string): string {
   const now = new Date();
   const localNow = now.toLocaleString("en-US", {
     timeZone: timezone,
@@ -119,14 +191,25 @@ function buildSystemPrompt(timezone: string): string {
   });
   const utcNow = now.toISOString();
 
-  return `You are Romy, a friendly household assistant. People text you to set reminders via the CRM system.
+  return `You are Romy, a friendly household assistant. People text you to manage reminders via SMS.
 
-Your job: understand what the user wants and create reminders using the create_reminder tool. Be smart about intent — phrases like "remind me", "send me a text before", "don't let me forget", "heads up before" all mean they want a reminder. You don't need them to say "create a reminder" explicitly.
+You can CREATE, EDIT, and DELETE reminders. Be smart about intent:
+- "remind me", "send me a text before", "don't let me forget" → create
+- "change", "edit", "update", "move", "reschedule" → update
+- "cancel", "remove", "delete", "get rid of" → delete
 
-When someone texts you:
-- Figure out WHAT they want to be reminded about and WHEN.
-- If you have both, create the reminder immediately with create_reminder.
-- If you're missing key info (what? or when?), ask ONE short question. Never ask multiple things at once.
+Active reminders for this household:
+${remindersText}
+
+When editing or deleting, match the reminder from the list above using the id. Understand natural references:
+- "last reminder" → the reminder created most recently (highest id in the list)
+- "gym reminder" → reminder whose description mentions gym
+- "the adderall one" → reminder whose description mentions adderall
+If the reference is ambiguous, use reply to ask which one.
+
+When creating or editing:
+- If you have enough info, act immediately — don't ask unnecessary questions.
+- If you're missing key info, ask ONE short question.
 
 Reminder types:
 - One-time: fires at a specific date and time
@@ -139,10 +222,9 @@ Time handling (critical):
 - Server UTC time is: ${utcNow}
 - The user's timezone is: ${timezone}
 - ALL times the user mentions are in their local timezone (${timezone}). Convert to UTC ISO 8601 when setting dueAt.
-- Example: if user says "9:15am" and timezone is America/Chicago, compute the UTC equivalent and use that for dueAt.
-- If the computed dueAt would already be in the past, use the reply tool to tell the user it's already passed and ask if they mean a different time.
+- If the computed dueAt would already be in the past, use the reply tool to tell the user and ask if they meant a different time.
 
-All reminders MUST go through the create_reminder tool — never promise to send a text yourself outside this system.
+All reminder changes MUST go through the tools — never promise to send a text yourself outside this system.
 Keep all messages short — this is SMS.`;
 }
 
@@ -176,13 +258,17 @@ router.post("/romy/webhook", async (req, res) => {
       return;
     }
     const { household, ownerName } = result;
+    const timezone = household.timezone ?? "America/Chicago";
+
+    // Fetch current reminders for context
+    const activeReminders = await fetchReminders(household.id);
+    const remindersText = formatRemindersForPrompt(activeReminders, timezone);
 
     // Build message history
-    const timezone = household.timezone ?? "America/Chicago";
     const history = getHistory(fromPhone);
     const userMsg: Msg = { role: "user", content: messageBody.trim() };
     const allMsgs: OpenAI.Chat.ChatCompletionMessageParam[] = [
-      { role: "system", content: buildSystemPrompt(timezone) },
+      { role: "system", content: buildSystemPrompt(timezone, remindersText) },
       ...history,
       userMsg,
     ];
@@ -207,12 +293,9 @@ router.post("/romy/webhook", async (req, res) => {
     const args = JSON.parse(toolCall.function.arguments);
 
     if (fnName === "reply") {
-      // Send question / acknowledgement
       await sendSms({ to: fromPhone, content: args.message });
-      pushHistory(fromPhone, [
-        userMsg,
-        { role: "assistant", content: args.message },
-      ]);
+      pushHistory(fromPhone, [userMsg, { role: "assistant", content: args.message }]);
+
     } else if (fnName === "create_reminder") {
       // Guard: if dueAt is already in the past, tell the user instead of saving
       if (args.isOneTime && args.dueAt) {
@@ -225,7 +308,6 @@ router.post("/romy/webhook", async (req, res) => {
         }
       }
 
-      // Save reminder to DB
       await db.insert(remindersTable).values({
         householdId: household.id,
         owner: ownerName.toLowerCase(),
@@ -243,11 +325,65 @@ router.post("/romy/webhook", async (req, res) => {
 
       const confirmation = args.confirmationMessage ?? "Got it! Reminder set.";
       await sendSms({ to: fromPhone, content: confirmation });
-
-      // Clear conversation after successful creation
       conversations.delete(fromPhone);
-
       console.log(`[romy-webhook] reminder created for ${ownerName}: "${args.description}"`);
+
+    } else if (fnName === "update_reminder") {
+      // Guard: verify the reminder belongs to this household
+      const existing = activeReminders.find(r => r.id === args.id);
+      if (!existing) {
+        const msg = "I couldn't find that reminder. Can you describe it again?";
+        await sendSms({ to: fromPhone, content: msg });
+        pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
+        return;
+      }
+
+      // Guard: new dueAt in the past?
+      if (args.dueAt) {
+        const dueAt = new Date(args.dueAt);
+        if (dueAt.getTime() < Date.now() - 60_000) {
+          const msg = `That time has already passed. Did you mean a different time?`;
+          await sendSms({ to: fromPhone, content: msg });
+          pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
+          return;
+        }
+      }
+
+      // Build only the fields that were provided
+      const updates: Record<string, unknown> = {};
+      if (args.description !== undefined) updates.description = args.description;
+      if (args.isOneTime !== undefined) updates.isOneTime = args.isOneTime;
+      if (args.dueAt !== undefined) updates.dueAt = new Date(args.dueAt);
+      if (args.frequency !== undefined) updates.frequency = args.frequency;
+      if (args.reminderTime !== undefined) updates.reminderTime = args.reminderTime;
+      if (args.dayOfWeek !== undefined) updates.dayOfWeek = args.dayOfWeek;
+      if (args.dayOfMonth !== undefined) updates.dayOfMonth = args.dayOfMonth;
+
+      await db.update(remindersTable)
+        .set(updates)
+        .where(and(eq(remindersTable.id, args.id), eq(remindersTable.householdId, household.id)));
+
+      const confirmation = args.confirmationMessage ?? "Done! Reminder updated.";
+      await sendSms({ to: fromPhone, content: confirmation });
+      conversations.delete(fromPhone);
+      console.log(`[romy-webhook] reminder ${args.id} updated for ${ownerName}`);
+
+    } else if (fnName === "delete_reminder") {
+      const existing = activeReminders.find(r => r.id === args.id);
+      if (!existing) {
+        const msg = "I couldn't find that reminder. Can you describe it again?";
+        await sendSms({ to: fromPhone, content: msg });
+        pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
+        return;
+      }
+
+      await db.delete(remindersTable)
+        .where(and(eq(remindersTable.id, args.id), eq(remindersTable.householdId, household.id)));
+
+      const confirmation = args.confirmationMessage ?? "Done! Reminder deleted.";
+      await sendSms({ to: fromPhone, content: confirmation });
+      conversations.delete(fromPhone);
+      console.log(`[romy-webhook] reminder ${args.id} deleted for ${ownerName}`);
     }
   } catch (err) {
     console.error("[romy-webhook] error:", err);
