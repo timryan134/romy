@@ -909,6 +909,7 @@ function AddReminderForm({
   const [time, setTime] = useState("08:00");
   const [dayOfWeek, setDayOfWeek] = useState(1);
   const [dayOfMonth, setDayOfMonth] = useState(1);
+  const [delivery, setDelivery] = useState<"text" | "email" | "both">("email");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -927,6 +928,7 @@ function AddReminderForm({
     const body: Record<string, unknown> = {
       owner: ownerName.toLowerCase(),
       description: description.trim(),
+      deliveryChannel: delivery,
     };
     if (type === "once") {
       body.isOneTime = true;
@@ -1049,6 +1051,21 @@ function AddReminderForm({
           </div>
         </div>
       )}
+
+      {/* Delivery */}
+      <div>
+        <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Deliver via</label>
+        <div className="flex gap-1.5">
+          {(["email", "text", "both"] as const).map(ch => (
+            <button key={ch} type="button"
+              className={`flex-1 py-2 text-xs rounded-lg font-medium transition-colors ${delivery === ch ? "bg-purple-600 text-white" : "bg-white/5 text-gray-400 hover:bg-white/10"}`}
+              onClick={() => setDelivery(ch)}
+            >
+              {ch === "email" ? "📧 Email" : ch === "text" ? "💬 Text" : "📧 + 💬 Both"}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {error && <p className="text-xs text-red-400">{error}</p>}
 
