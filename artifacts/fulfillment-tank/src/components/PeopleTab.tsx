@@ -929,9 +929,23 @@ function AddReminderForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!description.trim()) { setError("Please enter what to remind you about."); return; }
-    if (type === "once" && !date) { setError("Please pick a date."); return; }
-    if (type === "once" && !time) { setError("Please set a time — use the offset or the time picker."); return; }
-    if ((type === "daily" || type === "weekly" || type === "monthly") && !time) { setError("Please set a time of day."); return; }
+
+    // Auto-apply "from now" offset if time is still blank but offset fields are filled
+    let resolvedDate = date;
+    let resolvedTime = time;
+    if (type === "once" && !resolvedTime) {
+      const h = Math.max(0, parseInt(offsetHours || "0", 10));
+      const m = Math.max(0, parseInt(offsetMins   || "0", 10));
+      if (h > 0 || m > 0) {
+        const t = new Date(Date.now() + (h * 60 + m) * 60 * 1000);
+        resolvedDate = t.toISOString().slice(0, 10);
+        resolvedTime = `${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}`;
+      }
+    }
+
+    if (type === "once" && !resolvedDate) { setError("Please pick a date."); return; }
+    if (type === "once" && !resolvedTime) { setError("Please set a time — use the offset or the time picker."); return; }
+    if ((type === "daily" || type === "weekly" || type === "monthly") && !resolvedTime) { setError("Please set a time of day."); return; }
     setSaving(true); setError(null);
 
     const body: Record<string, unknown> = {
@@ -941,7 +955,7 @@ function AddReminderForm({
     };
     if (type === "once") {
       body.isOneTime = true;
-      body.dueAt = new Date(`${date}T${time}:00`).toISOString();
+      body.dueAt = new Date(`${resolvedDate}T${resolvedTime}:00`).toISOString();
     } else {
       body.isOneTime = false;
       body.frequency = type;
