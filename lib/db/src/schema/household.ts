@@ -175,3 +175,20 @@ export const groupThreadsTable = pgTable("group_threads", {
 
 export type GroupThread = typeof groupThreadsTable.$inferSelect;
 export type InsertGroupThread = typeof groupThreadsTable.$inferInsert;
+
+// ── Memories ──────────────────────────────────────────────────────────────────
+// Free-form household or per-person notes Romy can recall.
+// contactId NULL  → household-level memory
+// contactId set   → memory attached to a specific contact
+export const memoriesTable = pgTable("memories", {
+  id: serial("id").primaryKey(),
+  householdId: integer("household_id").notNull(),
+  contactId: integer("contact_id"),           // nullable — NULL = household
+  label: varchar("label", { length: 200 }),   // short title / tag
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type Memory = typeof memoriesTable.$inferSelect;
+export type InsertMemory = typeof memoriesTable.$inferInsert;

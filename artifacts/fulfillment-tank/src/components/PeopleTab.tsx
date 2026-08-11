@@ -1,5 +1,6 @@
 import { AddressAutocomplete } from "./AddressAutocomplete";
 import { MiniMap } from "./MiniMap";
+import RememberTab from "./RememberTab";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { TagChips, TagPicker } from "./TagPicker";
@@ -123,7 +124,7 @@ type Habit = { id: number; contactId: number; title: string; description?: strin
 type HabitCompletion = { id: number; habitId: number; completedDate: string; createdAt: string };
 type ScheduleItem = { id: number; contactId: number; title: string; dayOfWeek: number; startTime?: string; endTime?: string; color: string; recurring: boolean; weekOf?: string; notes?: string; done: boolean; priority?: string | null; createdAt: string };
 type Reminder = { id: number; owner: string; description: string; frequency?: string; intervalMinutes?: number; dayOfWeek?: number; daysOfWeek?: string; dayOfMonth?: number; daysBefore: number; active: boolean; reminderTime?: string; isOneTime?: boolean; dueAt?: string; deliveryChannel?: string; referenceDate?: string; tags?: string };
-type ContactTab = "overview" | "todos" | "schedule" | "goals" | "habits" | "reminders";
+type ContactTab = "overview" | "todos" | "schedule" | "goals" | "habits" | "reminders" | "remember";
 
 const AVATAR_COLORS = ["#7c3aed","#2563eb","#059669","#d97706","#dc2626","#db2777","#0891b2","#65a30d"];
 const DOW_LABELS = ["", "Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
@@ -2004,6 +2005,7 @@ export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab,
     { id: "goals", label: "Goals" },
     { id: "habits", label: "Habits" },
     { id: "reminders", label: "Reminders" },
+    { id: "remember", label: "Remember" },
   ];
 
   return (
@@ -2031,6 +2033,7 @@ export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab,
         {subTab === "goals" && <GoalsSubTab contactId={contact.id} BASE={BASE} />}
         {subTab === "habits" && <HabitsSubTab contactId={contact.id} BASE={BASE} />}
         {subTab === "reminders" && <RemindersSubTab contactId={contact.id} contact={contact} BASE={BASE} />}
+        {subTab === "remember" && <RememberTab contactId={contact.id} BASE={BASE} />}
       </div>
     </div>
   );

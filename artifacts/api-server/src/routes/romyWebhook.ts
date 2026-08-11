@@ -26,6 +26,7 @@ import {
   shoppingStoresTable,
   shoppingItemsTable,
   groupThreadsTable,
+  memoriesTable,
 } from "@workspace/db";
 import { and, eq, isNotNull, or } from "drizzle-orm";
 import { sendSms, sendGroupSms } from "../lib/openphone";
@@ -151,6 +152,30 @@ function isConfirmationMessage(text: string): boolean {
     "will do", "sure", "absolutely",
   ];
   return CONFIRMATIONS.includes(t) || CONFIRMATIONS.some(c => t.startsWith(c + " "));
+}
+
+// ── Fetch memories for a household (all scopes) ───────────────────────────────
+async function fetchMemories(householdId: number) {
+  return db.select().from(memoriesTable)
+    .where(eq(memoriesTable.householdId, householdId));
+}
+
+function formatMemoriesForPrompt(
+  memories: Awaited<ReturnType<typeof fetchMemories>>,
+  contacts: { id: number; firstName: string; lastName: string | null }[],
+): string {
+  if (memories.length === 0) return "No memories saved yet.";
+  return memories.map(m => {
+    const contactName = m.contactId
+      ? (() => {
+          const c = contacts.find(x => x.id === m.contactId);
+          return c ? `${c.firstName}${c.lastName ? " " + c.lastName : ""}` : `contact #${m.contactId}`;
+        })()
+      : null;
+    const scope = contactName ? `[${contactName}]` : "[household]";
+    const labelPart = m.label ? ` (${m.label})` : "";
+    return `[id:${m.id}] ${scope}${labelPart}: ${m.content}`;
+  }).join("\n");
 }
 
 // ── Fetch reminders for a household ──────────────────────────────────────────
@@ -426,6 +451,23 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
   {
     type: "function",
     function: {
+      name: "save_memory",
+      description: "Save something important to remember for this household or a specific person. Use when the user says 'remember that…', 'don't forget…', 'make note that…', or tells you a fact they want available later.",
+      parameters: {
+        type: "object",
+        properties: {
+          content: { type: "string", description: "The thing to remember, written as a clear statement." },
+          label: { type: "string", description: "Short category label, e.g. 'Allergy', 'Preference', 'Account', 'Pet'. Optional." },
+          person_name: { type: "string", description: "First name of the specific person this is about, if applicable. Omit for household-wide facts." },
+          confirmation_message: { type: "string", description: "Short friendly confirmation to send to the user, e.g. 'Got it — I'll remember that 🧠'" },
+        },
+        required: ["content", "confirmation_message"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "send_eod_report",
       description: "Generate and send an end-of-day summary of completed tasks filtered by tag. Use when someone asks for their EOD report, daily summary, or wants to know what was done today.",
       parameters: {
@@ -446,6 +488,7 @@ async function buildSystemPrompt(
   timezone: string,
   remindersText: string,
   shoppingText: string,
+  memoriesText: string,
   groupContext?: { speakerName: string; otherParticipants: string; membersText: string },
   accountInfo?: { email?: string | null; phone?: string | null },
 ): Promise<string> {
@@ -487,6 +530,12 @@ If the user asks what email or phone is on their account, tell them directly fro
 
   return `${brainDocs}
 ${groupSection}${accountSection}
+---
+
+## Memories (things to remember)
+
+${memoriesText}
+
 ---
 
 ## Active Reminders (this household)
@@ -674,19 +723,19 @@ router.post("/romy/webhook", async (req, res) => {
     }
     // ───────────────────────────────────────────────────────────────────────
 
-    // Fetch current reminders and shopping context
-    const [activeReminders, shoppingText] = await Promise.all([
+    // Fetch current reminders, shopping context, and memories
+    const [activeReminders, shoppingText, allMemories, allContacts] = await Promise.all([
       fetchReminders(household.id),
       fetchShoppingContext(household.id),
+      fetchMemories(household.id),
+      db.select().from(householdContactsTable).where(eq(householdContactsTable.householdId, household.id)),
     ]);
     const remindersText = formatRemindersForPrompt(activeReminders, timezone);
+    const memoriesText = formatMemoriesForPrompt(allMemories, allContacts);
 
     // ── Group thread context ──────────────────────────────────────────────────
-    let groupContext: Parameters<typeof buildSystemPrompt>[3] | undefined;
+    let groupContext: Parameters<typeof buildSystemPrompt>[4] | undefined;
     if (isGroupThread && groupThread) {
-      const allContacts = await db.select().from(householdContactsTable)
-        .where(eq(householdContactsTable.householdId, household.id));
-
       // Find the contact whose phone matches the group thread
       const groupContact = allContacts.find(c => c.phone && normalizePhone(c.phone) === normalizePhone(groupThread!.contactPhone));
       const groupContactName = groupContact
@@ -737,7 +786,7 @@ router.post("/romy/webhook", async (req, res) => {
       : { role: "user", content: userMsg.content };
 
     const allMsgs: OpenAI.Chat.ChatCompletionMessageParam[] = [
-      { role: "system", content: await buildSystemPrompt(timezone, remindersText, shoppingText, groupContext, { email: household.ownerEmail, phone: household.ownerPhone }) },
+      { role: "system", content: await buildSystemPrompt(timezone, remindersText, shoppingText, memoriesText, groupContext, { email: household.ownerEmail, phone: household.ownerPhone }) },
       ...history,
       userMsgForAI,
     ];
@@ -1194,6 +1243,32 @@ router.post("/romy/webhook", async (req, res) => {
       emitRomyEvent({ type: "done", reply: reportText });
       pushHistory(fromPhone, [userMsg, { role: "assistant", content: reportText }]);
       console.log(`[romy-webhook] EOD report sent for tag "${tag}" — ${todayCompletions.length} completions`);
+
+    } else if (fnName === "save_memory") {
+      const { content, label, person_name, confirmation_message } = args;
+
+      // Resolve optional contact
+      let contactId: number | null = null;
+      if (person_name) {
+        const match = allContacts.find(c =>
+          c.firstName.toLowerCase() === (person_name as string).toLowerCase() ||
+          `${c.firstName} ${c.lastName ?? ""}`.trim().toLowerCase() === (person_name as string).toLowerCase()
+        );
+        if (match) contactId = match.id;
+      }
+
+      await db.insert(memoriesTable).values({
+        householdId: household.id,
+        contactId,
+        label: label?.trim() || null,
+        content: (content as string).trim(),
+      });
+
+      const confirmation = confirmation_message ?? "Got it — I'll remember that 🧠";
+      await romySend(fromPhone, confirmation);
+      emitRomyEvent({ type: "done", reply: confirmation });
+      pushHistory(fromPhone, [userMsg, { role: "assistant", content: confirmation }]);
+      console.log(`[romy-webhook] memory saved${contactId ? ` for contact #${contactId}` : " (household)"}: "${content}"`);
     }
     }); // end webhookContext.run
   } catch (err) {

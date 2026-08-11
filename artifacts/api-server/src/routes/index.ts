@@ -39,6 +39,7 @@ import eventsRouter from "./events";
 import reportsRouter from "./reports";
 import { scheduleAiRouter } from "./scheduleAi";
 import homeManagementRouter from "./homeManagement";
+import memoriesRouter from "./memories";
 
 const router: IRouter = Router();
 
@@ -82,5 +83,6 @@ router.use(eventsRouter);
 router.use(reportsRouter);
 router.use(scheduleAiRouter);
 router.use(homeManagementRouter);
+router.use(memoriesRouter);
 
 export default router;
