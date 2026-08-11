@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
+import { useUndo } from "@/lib/undoContext";
 
 type Store = { id: number; householdId: number; name: string; createdAt: string };
 type ShoppingItem = {
@@ -6,16 +7,14 @@ type ShoppingItem = {
   name: string; notes: string | null; quantity: string | null;
   inCart: boolean; createdAt: string; updatedAt: string;
 };
-type UndoEntry = { label: string; execute: () => Promise<void> };
 
 export function BuyTab() {
   const BASE = import.meta.env.BASE_URL;
+  const { pushUndo } = useUndo();
   const [stores, setStores] = useState<Store[]>([]);
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<"cart" | "all">("cart");
-  const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
-  const [undoing, setUndoing] = useState(false);
 
   // Add store form
   const [showAddStore, setShowAddStore] = useState(false);
@@ -31,22 +30,6 @@ export function BuyTab() {
 
   // Inline item-to-store assignment
   const [assigningStore, setAssigningStore] = useState<number | null>(null);
-
-  const pushUndo = useCallback((entry: UndoEntry) => {
-    setUndoStack(s => [...s, entry]);
-  }, []);
-
-  const handleUndo = async () => {
-    const last = undoStack[undoStack.length - 1];
-    if (!last) return;
-    setUndoing(true);
-    try {
-      await last.execute();
-      setUndoStack(s => s.slice(0, -1));
-    } finally {
-      setUndoing(false);
-    }
-  };
 
   useEffect(() => {
     setLoading(true);
@@ -105,7 +88,6 @@ export function BuyTab() {
           const data = await res.json();
           if (data.store) {
             setStores(s => [...s.filter(x => x.id !== data.store.id), data.store].sort((a, b) => a.name.localeCompare(b.name)));
-            // Re-assign affected items to new store id
             for (const item of affectedItems) {
               const pr = await fetch(`${BASE}api/shopping/items/${item.id}`, {
                 method: "PATCH", credentials: "include",
@@ -208,7 +190,6 @@ export function BuyTab() {
     const data = await res.json();
     if (data.item) {
       setItems(items => items.map(x => x.id === data.item.id ? data.item : x));
-      const newStore = stores.find(s => s.id === storeId);
       const oldStore = stores.find(s => s.id === prevStoreId);
       pushUndo({
         label: `Move "${prevItem?.name}" back to ${oldStore?.name ?? "no store"}`,
@@ -231,7 +212,6 @@ export function BuyTab() {
   const cartItems = items.filter(i => i.inCart);
   const allItems = items;
 
-  // Group cart items by store
   const storeGroups: { store: Store | null; items: ShoppingItem[] }[] = [];
   for (const store of stores) {
     const storeItems = cartItems.filter(i => i.storeId === store.id);
@@ -243,8 +223,6 @@ export function BuyTab() {
   const inputCls = "w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors";
   const selectCls = "bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors appearance-none [color-scheme:dark]";
 
-  const lastUndo = undoStack[undoStack.length - 1];
-
   return (
     <div className="max-w-2xl mx-auto space-y-5">
       {/* Header */}
@@ -255,28 +233,12 @@ export function BuyTab() {
             {cartItems.length} item{cartItems.length !== 1 ? "s" : ""} to buy · {stores.length} store{stores.length !== 1 ? "s" : ""}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {/* Undo button */}
-          {lastUndo && (
-            <button
-              onClick={handleUndo}
-              disabled={undoing}
-              title={lastUndo.label}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/10 bg-white/4 hover:bg-white/8 text-gray-400 hover:text-white text-xs font-medium transition-all disabled:opacity-40 max-w-[160px]"
-            >
-              <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-              </svg>
-              <span className="truncate">{lastUndo.label}</span>
-            </button>
-          )}
-          <button
-            onClick={() => { setShowAddItem(true); setShowAddStore(false); }}
-            className="px-4 py-2 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/20 text-violet-300 text-sm font-medium transition-all whitespace-nowrap"
-          >
-            + Add item
-          </button>
-        </div>
+        <button
+          onClick={() => { setShowAddItem(true); setShowAddStore(false); }}
+          className="px-4 py-2 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/20 text-violet-300 text-sm font-medium transition-all whitespace-nowrap"
+        >
+          + Add item
+        </button>
       </div>
 
       {/* View toggle */}
@@ -317,7 +279,7 @@ export function BuyTab() {
         </form>
       )}
 
-      {/* Cart view — grouped by store */}
+      {/* Cart view */}
       {view === "cart" && (
         <div className="space-y-6">
           {cartItems.length === 0 ? (
