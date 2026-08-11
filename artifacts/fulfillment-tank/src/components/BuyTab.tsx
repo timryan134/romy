@@ -327,14 +327,16 @@ function ItemRow({
               </select>
               <button onClick={onCancelAssign} className="text-xs text-gray-600 hover:text-white">✕</button>
             </div>
+          ) : store ? (
+            <button onClick={onStartAssign}
+              className="text-xs text-gray-600 hover:text-violet-400 transition-all">
+              📍 {store.name}
+            </button>
           ) : (
             <button onClick={onStartAssign}
               className="text-xs text-gray-600 hover:text-violet-400 transition-all opacity-0 group-hover:opacity-100">
-              {store ? `📍 ${store.name}` : "Set store"}
+              Set store
             </button>
-          )}
-          {store && !assigningStore && (
-            <span className="text-xs text-gray-600">📍 {store.name}</span>
           )}
         </div>
       </div>
