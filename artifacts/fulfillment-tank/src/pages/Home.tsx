@@ -235,7 +235,7 @@ function LoginScreen({
   verifyOtpPhone: (phone: string, code: string) => Promise<{ ok: boolean; profileComplete: boolean }>;
   verifyRomyCode: (code: string) => Promise<{ ok: boolean; profileComplete: boolean }>;
 }) {
-  const [mode, setMode] = useState<"email" | "phone" | "romy">("email");
+  const [mode, setMode] = useState<"email" | "phone" | "romy">("phone");
   const [step, setStep] = useState<"input" | "code">("input");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");

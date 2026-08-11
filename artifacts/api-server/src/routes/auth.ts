@@ -203,7 +203,7 @@ function normalisePhone(raw: string): string {
   return `+${digits}`;
 }
 
-// POST /api/auth/send-otp-phone  — open to anyone
+// POST /api/auth/send-otp-phone  — open to anyone, including first-time users
 router.post("/auth/send-otp-phone", async (req: Request, res: Response) => {
   const { phone } = req.body ?? {};
 
@@ -213,15 +213,6 @@ router.post("/auth/send-otp-phone", async (req: Request, res: Response) => {
   }
 
   const normalised = normalisePhone(phone);
-
-  // Only existing users can log in by phone
-  const [household] = await db.select().from(householdsTable)
-    .where(eq(householdsTable.ownerPhone, normalised)).limit(1);
-
-  if (!household) {
-    res.status(404).json({ error: "No account found for that number. Please log in with your email first." });
-    return;
-  }
 
   const code = generateOtp();
   const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
@@ -280,12 +271,17 @@ router.post("/auth/verify-otp-phone", async (req: Request, res: Response) => {
 
   await db.update(otpCodesTable).set({ used: true }).where(eq(otpCodesTable.id, row.id));
 
-  const [household] = await db.select().from(householdsTable)
+  // Find existing household by phone, or create one for first-time phone users
+  let [household] = await db.select().from(householdsTable)
     .where(eq(householdsTable.ownerPhone, normalised)).limit(1);
 
   if (!household) {
-    res.status(404).json({ error: "Account not found" });
-    return;
+    // First-time login via phone — create a new household (no email required)
+    const [created] = await db
+      .insert(householdsTable)
+      .values({ ownerPhone: normalised, name: "My Household" })
+      .returning();
+    household = created!;
   }
 
   const profile = USER_DISPLAY_NAMES[household.ownerEmail ?? ""];

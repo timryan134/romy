@@ -3,7 +3,7 @@ import { pgTable, serial, text, varchar, boolean, integer, timestamp, jsonb, uni
 // ── Households ────────────────────────────────────────────────────────────────
 export const householdsTable = pgTable("households", {
   id: serial("id").primaryKey(),
-  ownerEmail: varchar("owner_email", { length: 200 }).notNull().unique(),
+  ownerEmail: varchar("owner_email", { length: 200 }).unique(),
   name: varchar("name", { length: 200 }).notNull().default("My Household"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   // Owner profile — filled in via the profile-setup modal on first login
