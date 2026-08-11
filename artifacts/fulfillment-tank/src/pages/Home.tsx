@@ -427,7 +427,7 @@ export default function Home() {
       {/* ── Left Sidebar ── */}
       <aside data-dev-id="Nav.Sidebar" className="w-56 shrink-0 bg-[#090d18] border-r border-white/8 flex flex-col">
         {/* Logo */}
-        <div data-dev-id="Nav.Sidebar.Logo" className="px-5 border-b border-white/8 flex items-center gap-2 h-14 shrink-0 overflow-hidden">
+        <div data-dev-id="Nav.Sidebar.Logo" className="px-5 border-b border-white/8 flex items-center gap-4 h-14 shrink-0 overflow-hidden">
           <h1 className="text-lg font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent tracking-tight shrink-0">Romy</h1>
           {romyStatus === "thinking" ? (
             <>
