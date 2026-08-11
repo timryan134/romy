@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { BirthdayInput } from "./BirthdayInput";
+import { AddressAutocomplete } from "./AddressAutocomplete";
 
 interface Props {
   email: string;
@@ -276,9 +277,9 @@ export function ProfileSetupModal({ email, onComplete, onCancel }: Props) {
               )}
               <div>
                 <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Home address</label>
-                <input
+                <AddressAutocomplete
                   value={address}
-                  onChange={e => setAddress(e.target.value)}
+                  onChange={setAddress}
                   placeholder="123 Main St, Springfield, IL"
                   className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
                 />

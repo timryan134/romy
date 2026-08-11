@@ -367,7 +367,14 @@ export function BuyTab() {
               <div key={s.id} className="flex items-center gap-1.5 bg-white/4 border border-white/8 rounded-xl px-3 py-1.5">
                 <span className="text-xs text-gray-300">{s.name}</span>
                 <span className="text-xs text-gray-600 ml-1">({items.filter(i => i.storeId === s.id).length})</span>
-                <button onClick={() => deleteStore(s.id)} className="text-gray-700 hover:text-red-400 transition-all text-xs ml-1">✕</button>
+                <a
+                  href={`https://maps.google.com/?q=${encodeURIComponent(s.name)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-gray-600 hover:text-violet-400 transition-all text-xs ml-0.5"
+                  title="View on Google Maps"
+                >📍</a>
+                <button onClick={() => deleteStore(s.id)} className="text-gray-700 hover:text-red-400 transition-all text-xs ml-0.5">✕</button>
               </div>
             ))}
           </div>

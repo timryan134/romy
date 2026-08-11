@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { AddressAutocomplete } from "./AddressAutocomplete";
+import { MiniMap } from "./MiniMap";
 
 type HomeProfile = {
   householdName: string;
@@ -73,8 +75,12 @@ export function HomeProfilePanel() {
           </div>
           <div>
             <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Home address</label>
-            <textarea value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))}
-              rows={3} placeholder="Street, city, state…" className={`${inputCls} resize-none`} />
+            <AddressAutocomplete
+              value={form.address}
+              onChange={v => setForm(f => ({ ...f, address: v }))}
+              placeholder="Street, city, state…"
+              className={inputCls}
+            />
           </div>
           {error && <p className="text-xs text-red-400">{error}</p>}
           <div className="flex gap-2 pt-1">
@@ -106,7 +112,8 @@ export function HomeProfilePanel() {
           {/* Fields */}
           <div className={fieldCls}>
             <p className="text-xs text-gray-500 mb-1">Home address</p>
-            <p className="text-sm text-white whitespace-pre-wrap">{profile.address || <span className="text-gray-600 italic">Not set</span>}</p>
+            <p className="text-sm text-white whitespace-pre-wrap mb-3">{profile.address || <span className="text-gray-600 italic">Not set</span>}</p>
+            {profile.address && <MiniMap address={profile.address} />}
           </div>
 
           <div className={fieldCls}>

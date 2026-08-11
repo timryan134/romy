@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import { BirthdayInput } from "./BirthdayInput";
+import { AddressAutocomplete } from "./AddressAutocomplete";
+import { MiniMap } from "./MiniMap";
 
 interface Profile {
   firstName: string;
@@ -224,7 +226,19 @@ export function MyProfilePanel({ onClose }: Props) {
           ))}
 
           {/* Address */}
-          {field("Home address", input(profile.address, v => setProfile(p => p ? { ...p, address: v } : p), { placeholder: "123 Main St, Springfield, IL" }))}
+          {field("Home address", (
+            <AddressAutocomplete
+              value={profile.address}
+              onChange={v => setProfile(p => p ? { ...p, address: v } : p)}
+              placeholder="123 Main St, Springfield, IL"
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white text-sm focus:outline-none focus:border-purple-500 transition-colors placeholder:text-gray-600"
+            />
+          ))}
+          {profile.address && (
+            <div className="mt-1">
+              <MiniMap address={profile.address} />
+            </div>
+          )}
 
           {/* Birthday + Sex */}
           {field("Birthday", (

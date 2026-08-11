@@ -1,3 +1,5 @@
+import { AddressAutocomplete } from "./AddressAutocomplete";
+import { MiniMap } from "./MiniMap";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 
@@ -258,7 +260,6 @@ function OverviewTab({ contact, BASE, onUpdated, onDeleted }: { contact: Contact
         { key: "lastName", label: "Last name", placeholder: "Last name" },
         { key: "phone", label: "Phone", placeholder: "Phone" },
         { key: "email", label: "Email", placeholder: "Email" },
-        { key: "address", label: "Address", placeholder: "Address" },
         { key: "birthday", label: "Birthday", placeholder: "YYYY-MM-DD" },
       ].map(f => (
         <div key={f.key}>
@@ -267,6 +268,15 @@ function OverviewTab({ contact, BASE, onUpdated, onDeleted }: { contact: Contact
             className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
         </div>
       ))}
+      <div>
+        <label className="text-xs text-gray-500 block mb-1">Address</label>
+        <AddressAutocomplete
+          value={form.address ?? ""}
+          onChange={v => setForm(prev => ({ ...prev, address: v }))}
+          placeholder="Search address…"
+          className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors"
+        />
+      </div>
       <div>
         <label className="text-xs text-gray-500 block mb-1">Relationship</label>
         <select value={form.relationship ?? ""} onChange={e => setForm(prev => ({ ...prev, relationship: e.target.value }))}
@@ -313,7 +323,13 @@ function OverviewTab({ contact, BASE, onUpdated, onDeleted }: { contact: Contact
         {contact.phone && <div className="bg-white/3 border border-white/8 rounded-xl px-4 py-3"><p className="text-xs text-gray-500 mb-1">Phone</p><p className="text-sm text-white">{contact.phone}</p></div>}
         {contact.email && <div className="bg-white/3 border border-white/8 rounded-xl px-4 py-3"><p className="text-xs text-gray-500 mb-1">Email</p><p className="text-sm text-white">{contact.email}</p></div>}
         {contact.birthday && <div className="bg-white/3 border border-white/8 rounded-xl px-4 py-3"><p className="text-xs text-gray-500 mb-1">Birthday</p><p className="text-sm text-white">{contact.birthday}</p></div>}
-        {contact.address && <div className="bg-white/3 border border-white/8 rounded-xl px-4 py-3"><p className="text-xs text-gray-500 mb-1">Address</p><p className="text-sm text-white">{contact.address}</p></div>}
+        {contact.address && (
+          <div className="bg-white/3 border border-white/8 rounded-xl px-4 py-3 sm:col-span-2">
+            <p className="text-xs text-gray-500 mb-2">Address</p>
+            <p className="text-sm text-white mb-3">{contact.address}</p>
+            <MiniMap address={contact.address} />
+          </div>
+        )}
       </div>
       {contact.notes && (
         <div className="bg-white/3 border border-white/8 rounded-xl px-4 py-3">

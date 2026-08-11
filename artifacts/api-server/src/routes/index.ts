@@ -4,6 +4,7 @@ import { requireAuth } from "../middleware/requireAuth";
 // ── Public routes (no session required) ───────────────────────────────────────
 import healthRouter from "./health";
 import authRouter from "./auth";
+import configRouter from "./config";
 
 // ── Protected routes (requireAuth applied below) ───────────────────────────────
 import entriesRouter from "./entries";
@@ -38,6 +39,7 @@ const router: IRouter = Router();
 // Public — must come before requireAuth
 router.use(healthRouter);
 router.use(authRouter);
+router.use(configRouter);
 
 // All routes below require an authenticated session
 router.use(requireAuth);
