@@ -389,23 +389,20 @@ export default function Home() {
       {/* ── Left Sidebar ── */}
       <aside data-dev-id="Nav.Sidebar" className="w-56 shrink-0 bg-[#090d18] border-r border-white/8 flex flex-col">
         {/* Logo */}
-        <div data-dev-id="Nav.Sidebar.Logo" className="px-5 border-b border-white/8 flex flex-col justify-center h-10 shrink-0 overflow-hidden">
-          <div className="flex items-center gap-2">
-            <h1 className="text-base font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent tracking-tight leading-tight shrink-0">Romy</h1>
-            {romyStatus === "thinking" && (
+        <div data-dev-id="Nav.Sidebar.Logo" className="px-5 border-b border-white/8 flex items-center gap-2 h-14 shrink-0 overflow-hidden">
+          <h1 className="text-lg font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent tracking-tight shrink-0">Romy</h1>
+          {romyStatus === "thinking" ? (
+            <>
               <span className="flex items-center gap-0.5 shrink-0">
                 <span className="w-1 h-1 rounded-full bg-purple-400 animate-bounce [animation-delay:0ms]" />
                 <span className="w-1 h-1 rounded-full bg-violet-400 animate-bounce [animation-delay:150ms]" />
                 <span className="w-1 h-1 rounded-full bg-cyan-400 animate-bounce [animation-delay:300ms]" />
               </span>
-            )}
-          </div>
-          <p className="text-xs leading-tight transition-all duration-300">
-            {romyStatus === "thinking"
-              ? <span className="bg-gradient-to-r from-purple-500/80 to-cyan-500/80 bg-clip-text text-transparent font-medium">thinking…</span>
-              : <span className="text-gray-600">{householdName ?? "Household"}</span>
-            }
-          </p>
+              <span className="text-xs bg-gradient-to-r from-purple-500/80 to-cyan-500/80 bg-clip-text text-transparent font-medium truncate">thinking…</span>
+            </>
+          ) : (
+            <span className="text-xs text-gray-600 truncate">{householdName ?? "Household"}</span>
+          )}
         </div>
 
         {/* Nav */}
