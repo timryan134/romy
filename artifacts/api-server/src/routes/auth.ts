@@ -81,7 +81,7 @@ router.get("/auth/user", async (req: Request, res: Response) => {
   res.json({
     authenticated: true,
     householdId: req.householdId ?? null,
-    householdName: req.householdName ?? null,
+    householdName: household?.name ?? null,
     profileComplete: household?.profileComplete ?? false,
   });
 });
