@@ -51,7 +51,7 @@ function CyclingSubtitle() {
         setIdx(i => (i + 1) % SUBTITLE_PHRASES.length);
         setVisible(true);
       }, 600);
-    }, 3800);
+    }, 10600);
     return () => clearInterval(interval);
   }, []);
 
