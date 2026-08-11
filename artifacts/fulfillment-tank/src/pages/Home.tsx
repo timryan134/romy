@@ -10,6 +10,7 @@ import TasksTab from "@/components/TasksTab";
 import EventsTab from "@/components/EventsTab";
 import { HomeProfilePanel } from "@/components/HomeProfilePanel";
 import { SettingsPanel } from "@/components/SettingsPanel";
+import { RomyBrain } from "@/components/RomyBrain";
 import { ProfileSetupModal } from "@/components/ProfileSetupModal";
 import { MyProfilePanel } from "@/components/MyProfilePanel";
 import { DevViewToggle } from "@/lib/developerView";
@@ -308,6 +309,7 @@ export default function Home() {
   // Track the email that logged in so we can pass it to the setup modal
   const [loginEmail, setLoginEmail] = useState("");
   const [tab, setTab] = useState<AppTab>(getInitialTab);
+  const [settingsSection, setSettingsSection] = useState<"romy-brain" | null>(null);
   // ── My own sections nav ──────────────────────────────────────────────────────
   // "me" = viewing my own ContactProfile sub-tab; "fulfillment" = FulfillmentTab; null = other (settings etc)
   const [sideSection, setSideSection] = useState<"me" | "fulfillment" | "buy" | "tasks" | "events" | "manage" | "home" | "profile" | null>(
@@ -593,7 +595,23 @@ export default function Home() {
           // Self contact not set up yet — show manage view
           return <PeopleTab />;
         })()}
-        {tab === "settings" && <SettingsPanel onLogout={logout} />}
+        {tab === "settings" && settingsSection === "romy-brain" && (
+          <div>
+            <button
+              onClick={() => setSettingsSection(null)}
+              className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-white transition-colors mb-6"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              </svg>
+              Back to Settings
+            </button>
+            <RomyBrain />
+          </div>
+        )}
+        {tab === "settings" && !settingsSection && (
+          <SettingsPanel onLogout={logout} onOpenRomyBrain={() => setSettingsSection("romy-brain")} />
+        )}
         </div>
         </div>
       </main>

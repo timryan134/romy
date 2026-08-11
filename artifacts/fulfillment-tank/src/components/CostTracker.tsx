@@ -6,13 +6,19 @@ function usd(micros: number) {
   return (micros / 1_000_000).toLocaleString("en-US", {
     style: "currency",
     currency: "USD",
-    minimumFractionDigits: 4,
-    maximumFractionDigits: 4,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   });
 }
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+function formatMonthYear(iso: string) {
+  return new Date(iso).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
+function formatDateRange(start: string, end: string) {
+  const s = new Date(start).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const e = new Date(end).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return `${s} – ${e}`;
 }
 
 interface PeriodSummary {
@@ -23,6 +29,7 @@ interface PeriodSummary {
   aiMicros: number;
   aiRomyMicros: number;
   aiEmailMicros: number;
+  totalTokens: number;
   smsCount: number;
   aiRomyCount: number;
   aiEmailCount: number;
@@ -41,77 +48,94 @@ interface CostData {
   };
 }
 
-function BreakdownRow({ label, micros, count, unit }: { label: string; micros: number; count: number; unit: string }) {
+// ── Icons ──────────────────────────────────────────────────────────────────────
+
+function IconSms() {
   return (
-    <div className="flex items-center justify-between py-2 border-b border-white/5 last:border-0">
-      <div>
-        <p className="text-sm text-gray-300">{label}</p>
-        <p className="text-xs text-gray-600 mt-0.5">{count} {unit}{count !== 1 ? "s" : ""}</p>
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75}
+        d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+    </svg>
+  );
+}
+
+function IconAi() {
+  return (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75}
+        d="M9 3H7a2 2 0 00-2 2v2M9 3h6M9 3V1m6 2h2a2 2 0 012 2v2M15 3V1M3 9v6M21 9v6M9 21H7a2 2 0 01-2-2v-2M9 21h6m-6 0v2m6-2h2a2 2 0 002-2v-2M15 21v2M9 9h6v6H9z" />
+    </svg>
+  );
+}
+
+function IconCard() {
+  return (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75}
+        d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+    </svg>
+  );
+}
+
+function IconTrend() {
+  return (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+    </svg>
+  );
+}
+
+// ── Metric card ────────────────────────────────────────────────────────────────
+
+interface MetricCardProps {
+  icon: React.ReactNode;
+  iconColor: string;    // tailwind text color
+  iconBg: string;       // tailwind bg color
+  amount: number;
+  label: string;
+  sublabel: string;
+  highlight?: boolean;
+}
+
+function MetricCard({ icon, iconColor, iconBg, amount, label, sublabel, highlight }: MetricCardProps) {
+  return (
+    <div className={`flex-1 rounded-2xl px-5 py-5 flex flex-col gap-3 transition-all ${
+      highlight
+        ? "bg-violet-500/10 border border-violet-400/20"
+        : "bg-white/5 border border-white/8"
+    }`}>
+      <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${iconBg} ${iconColor}`}>
+        {icon}
       </div>
-      <p className="text-sm text-white font-medium tabular-nums">{usd(micros)}</p>
+      <div>
+        <p className="text-2xl font-semibold text-white tabular-nums leading-none">{usd(amount)}</p>
+        <p className="text-sm text-gray-300 mt-1.5">{label}</p>
+        <p className="text-xs text-gray-600 mt-0.5">{sublabel}</p>
+      </div>
     </div>
   );
 }
 
-function PeriodCard({ period, isCurrent }: { period: PeriodSummary; isCurrent?: boolean }) {
-  const [open, setOpen] = useState(isCurrent);
+// ── History row ────────────────────────────────────────────────────────────────
 
+function HistoryRow({ period }: { period: PeriodSummary }) {
   return (
-    <div className="bg-[#13182a] border border-white/8 rounded-2xl overflow-hidden">
-      <button
-        onClick={() => setOpen(v => !v)}
-        className="w-full flex items-center justify-between px-5 py-4 text-left"
-      >
-        <div>
-          <p className="text-sm font-medium text-white">
-            {isCurrent ? "Current period" : `${formatDate(period.start)} – ${formatDate(period.end)}`}
-          </p>
-          {isCurrent && (
-            <p className="text-xs text-gray-500 mt-0.5">
-              {formatDate(period.start)} – {formatDate(period.end)}
-            </p>
-          )}
-        </div>
-        <div className="flex items-center gap-3">
-          <span className={`text-base font-semibold tabular-nums ${isCurrent ? "text-violet-300" : "text-gray-300"}`}>
-            {usd(period.totalMicros)}
-          </span>
-          <svg
-            className={`w-4 h-4 text-gray-500 transition-transform ${open ? "rotate-180" : ""}`}
-            fill="none" stroke="currentColor" viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-          </svg>
-        </div>
-      </button>
-
-      {open && (
-        <div className="px-5 pb-4 border-t border-white/5">
-          <div className="mt-3">
-            {period.smsCount > 0 && (
-              <BreakdownRow label="OpenPhone SMS" micros={period.smsMicros} count={period.smsCount} unit="message" />
-            )}
-            {period.aiRomyCount > 0 && (
-              <BreakdownRow label="AI — Romy (gpt-5.4-mini)" micros={period.aiRomyMicros} count={period.aiRomyCount} unit="call" />
-            )}
-            {period.aiEmailCount > 0 && (
-              <BreakdownRow label="AI — Email (grok-3-latest)" micros={period.aiEmailMicros} count={period.aiEmailCount} unit="call" />
-            )}
-            {period.smsCount === 0 && period.aiRomyCount === 0 && period.aiEmailCount === 0 && (
-              <p className="text-xs text-gray-600 italic py-2">No usage this period</p>
-            )}
-          </div>
-          {period.totalMicros > 0 && (
-            <div className="mt-3 flex items-center justify-between pt-2 border-t border-white/8">
-              <p className="text-xs text-gray-500">Total</p>
-              <p className="text-sm font-semibold text-white tabular-nums">{usd(period.totalMicros)}</p>
-            </div>
-          )}
-        </div>
-      )}
+    <div className="flex items-center justify-between py-3 border-b border-white/5 last:border-0">
+      <div>
+        <p className="text-sm text-gray-300">{formatMonthYear(period.start)}</p>
+        <p className="text-xs text-gray-600 mt-0.5">{formatDateRange(period.start, period.end)}</p>
+      </div>
+      <div className="text-right">
+        <p className="text-sm font-medium text-white tabular-nums">{usd(period.totalMicros)}</p>
+        <p className="text-xs text-gray-600 mt-0.5">
+          {period.smsCount} SMS · {(period.aiRomyCount + period.aiEmailCount)} AI calls
+        </p>
+      </div>
     </div>
   );
 }
+
+// ── Main component ─────────────────────────────────────────────────────────────
 
 export function CostTracker() {
   const [data, setData] = useState<CostData | null>(null);
@@ -125,28 +149,73 @@ export function CostTracker() {
   }, []);
 
   if (error) return <p className="text-sm text-red-400">{error}</p>;
-  if (!data) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
+  if (!data) return <p className="text-sm text-gray-600 text-center py-6">Loading…</p>;
+
+  const { current, history } = data;
+  const totalAiCalls = current.aiRomyCount + current.aiEmailCount;
 
   return (
-    <div className="space-y-3">
-      {/* Current period */}
-      <PeriodCard period={data.current} isCurrent />
+    <div className="space-y-5">
 
-      {/* History */}
-      {data.history.length > 0 && (
-        <div className="space-y-2">
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-widest px-1 pt-1">
+      {/* This Month header */}
+      <div className="flex items-center gap-3">
+        <div className="w-8 h-8 rounded-xl bg-violet-500/15 text-violet-400 flex items-center justify-center">
+          <IconTrend />
+        </div>
+        <div>
+          <p className="text-sm font-semibold text-white leading-none">This Month</p>
+          <p className="text-xs text-gray-500 mt-1 flex items-center gap-1.5">
+            {formatMonthYear(current.start)}
+            <span className="inline-flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
+              live
+            </span>
+          </p>
+        </div>
+      </div>
+
+      {/* Three metric cards */}
+      <div className="flex gap-3">
+        <MetricCard
+          icon={<IconSms />}
+          iconColor="text-sky-400"
+          iconBg="bg-sky-400/15"
+          amount={current.smsMicros}
+          label="Text Messages"
+          sublabel={`${current.smsCount} message${current.smsCount !== 1 ? "s" : ""}`}
+        />
+        <MetricCard
+          icon={<IconAi />}
+          iconColor="text-violet-400"
+          iconBg="bg-violet-400/15"
+          amount={current.aiMicros}
+          label="AI (Romy / Email)"
+          sublabel={current.totalTokens > 0 ? `${current.totalTokens.toLocaleString()} tokens` : `${totalAiCalls} call${totalAiCalls !== 1 ? "s" : ""}`}
+        />
+        <MetricCard
+          icon={<IconCard />}
+          iconColor="text-emerald-400"
+          iconBg="bg-emerald-400/15"
+          amount={current.totalMicros}
+          label="Total Spend"
+          sublabel="combined"
+          highlight
+        />
+      </div>
+
+      {/* Billing history */}
+      {history.length > 0 && (
+        <div className="bg-white/3 border border-white/6 rounded-2xl px-5 py-1">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-widest pt-4 pb-2">
             Billing history
           </p>
-          {data.history.map((h, i) => (
-            <PeriodCard key={i} period={h} />
-          ))}
+          {history.map((h, i) => <HistoryRow key={i} period={h} />)}
         </div>
       )}
 
       {/* Pricing reference */}
       <details className="group">
-        <summary className="text-xs text-gray-600 hover:text-gray-400 cursor-pointer list-none flex items-center gap-1 px-1 pt-1">
+        <summary className="text-xs text-gray-600 hover:text-gray-400 cursor-pointer list-none flex items-center gap-1">
           <svg className="w-3 h-3 group-open:rotate-90 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
           </svg>
@@ -160,6 +229,7 @@ export function CostTracker() {
           <div className="flex justify-between"><span>grok-3-latest output</span><span className="tabular-nums">${data.pricing.grokOutputPerMillionDollars} / 1M tokens</span></div>
         </div>
       </details>
+
     </div>
   );
 }

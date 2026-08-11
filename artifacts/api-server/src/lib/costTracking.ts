@@ -114,6 +114,7 @@ function summarisePeriod(period: Period, events: typeof costEventsTable.$inferSe
 
   const aiRomyMicros  = events.filter(e => e.type === "ai_romy").reduce((s, e) => s + e.amountMicros, 0);
   const aiEmailMicros = events.filter(e => e.type === "ai_email").reduce((s, e) => s + e.amountMicros, 0);
+  const totalTokens   = aiEvents.reduce((s, e) => s + (e.inputTokens ?? 0) + (e.outputTokens ?? 0), 0);
 
   return {
     start:          period.start.toISOString(),
@@ -123,6 +124,7 @@ function summarisePeriod(period: Period, events: typeof costEventsTable.$inferSe
     aiMicros,
     aiRomyMicros,
     aiEmailMicros,
+    totalTokens,
     smsCount:       smsEvents.length,
     aiRomyCount:    events.filter(e => e.type === "ai_romy").length,
     aiEmailCount:   events.filter(e => e.type === "ai_email").length,
