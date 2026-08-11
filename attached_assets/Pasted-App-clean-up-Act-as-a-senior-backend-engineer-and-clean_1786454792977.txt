@@ -1,0 +1,88 @@
+App clean up
+
+Act as a senior backend engineer and clean up, organize, and refactor the entire backend of this application.
+Your goal is to improve the backend’s structure, readability, reliability, security, and maintainability without changing how the app currently works.
+Before making changes:
+1. Audit the entire backend.
+2. Identify:
+    * Duplicate code
+    * Dead or unused code
+    * Oversized files
+    * Poorly organized routes
+    * Business logic mixed into route handlers
+    * Inconsistent naming
+    * Inconsistent error handling
+    * Repeated database queries
+    * Hardcoded values
+    * Security issues
+    * Missing validation
+    * Missing authentication or authorization checks
+    * Circular dependencies
+    * Weak logging
+    * Environment variables that are not handled correctly
+3. Create a clear refactoring plan.
+4. Do not begin a large rewrite until you understand the existing architecture.
+Then refactor the backend using a clean, predictable structure. Where appropriate, separate the code into:
+* Routes
+* Controllers
+* Services
+* Database or repository functions
+* Models or schemas
+* Middleware
+* Authentication and authorization
+* Validation
+* Utilities
+* Configuration
+* Error handling
+* External API integrations
+* Background jobs
+Requirements:
+* Preserve all current functionality.
+* Preserve the existing database schema unless a change is absolutely necessary.
+* Do not rename API endpoints without a strong reason.
+* Do not remove code unless you confirm it is unused.
+* Do not replace working systems merely because another approach is more fashionable.
+* Do not add unnecessary abstractions, frameworks, or dependencies.
+* Keep the architecture simple enough for another developer to understand quickly.
+* Consolidate duplicated logic into reusable functions.
+* Move business logic out of route handlers.
+* Add consistent input validation.
+* Add consistent error responses.
+* Add centralized error-handling middleware where appropriate.
+* Make authentication and permission checks explicit.
+* Confirm that users cannot access another user’s private records.
+* Move secrets, URLs, IDs, and configuration values into environment variables where appropriate.
+* Ensure environment variables are validated when the app starts.
+* Improve logging without exposing passwords, tokens, personal information, or sensitive data.
+* Use transactions for multi-step database operations where partial completion could corrupt data.
+* Prevent duplicate submissions and obvious race conditions where practical.
+* Keep functions small and clearly named.
+* Add comments only where the reasoning is not obvious.
+* Remove unnecessary comments and abandoned experimental code.
+* Standardize naming conventions and file organization.
+* Update imports after moving files.
+* Fix all broken references caused by the refactor.
+Work incrementally:
+1. Create a written audit and proposed folder structure.
+2. Make a backup or checkpoint before major changes.
+3. Refactor one backend area at a time.
+4. After each area, run the relevant tests and verify the application still starts.
+5. Test important API endpoints after changes.
+6. Fix issues before moving to the next area.
+7. Do not leave the application in a partially broken state.
+Testing:
+* Inspect the existing test suite.
+* Repair outdated tests where appropriate.
+* Add tests for critical backend behavior that currently has no coverage.
+* Prioritize authentication, permissions, payments, database writes, external integrations, and destructive actions.
+* Do not create meaningless tests simply to increase test count.
+* Run the complete test suite when finished.
+At the end, provide:
+1. A summary of the original backend problems.
+2. A list of files created, moved, deleted, or significantly changed.
+3. The final backend folder structure.
+4. Any database or environment-variable changes.
+5. Any remaining risks or technical debt.
+6. A checklist of critical features that were tested.
+7. Exact instructions for running the backend and tests.
+Important: Do not perform a complete rewrite. Refactor the existing backend carefully while preserving behavior. If you discover an ambiguous or dangerous area, document it and choose the least disruptive solution.
