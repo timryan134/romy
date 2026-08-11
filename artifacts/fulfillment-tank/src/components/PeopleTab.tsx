@@ -132,8 +132,8 @@ const DOW_LABELS = ["", "Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 export function Avatar({ name, color, size = 40 }: { name: string; color: string; size?: number }) {
   return (
     <div
-      style={{ width: size, height: size, background: color, borderRadius: "50%", flexShrink: 0 }}
-      className="flex items-center justify-center text-white font-bold text-sm"
+      style={{ width: size, height: size, background: color, borderRadius: "50%", flexShrink: 0, fontSize: Math.max(9, Math.round(size * 0.38)) }}
+      className="flex items-center justify-center text-white font-bold leading-none select-none"
     >
       {name.split(" ").map(w => w[0]).join("").toUpperCase().slice(0, 2)}
     </div>
