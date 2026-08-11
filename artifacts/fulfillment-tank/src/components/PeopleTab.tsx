@@ -419,8 +419,29 @@ function TodosTab({ contactId, BASE }: { contactId: number; BASE: string }) {
 }
 
 // ── Schedule Sub-tab ───────────────────────────────────────────────────────────
+
+/** Converts a JS dayOfWeek (0=Sun…6=Sat) to schedule convention (1=Mon…7=Sun). */
+function jsToScheduleDay(jsDay: number): number { return jsDay === 0 ? 7 : jsDay; }
+
+/** Returns the set of schedule-day numbers (1–7) a reminder fires on. */
+function reminderScheduleDays(r: Reminder): number[] {
+  if (!r.active) return [];
+  if (r.isOneTime && r.dueAt) {
+    return [jsToScheduleDay(new Date(r.dueAt + "T12:00:00").getDay())];
+  }
+  if (r.frequency === "daily") return [1,2,3,4,5,6,7];
+  if ((r.frequency === "weekly" || r.frequency === "biweekly") && r.dayOfWeek != null) {
+    return [jsToScheduleDay(r.dayOfWeek)];
+  }
+  if (r.frequency === "specific_days" && r.daysOfWeek) {
+    return r.daysOfWeek.split(",").map(d => jsToScheduleDay(Number(d.trim())));
+  }
+  return [];
+}
+
 function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const [items, setItems] = useState<ScheduleItem[]>([]);
+  const [reminders, setReminders] = useState<Reminder[]>([]);
   const [loading, setLoading] = useState(true);
   const [addingDay, setAddingDay] = useState<number | null>(null);
   const [form, setForm] = useState({ title: "", startTime: "", endTime: "" });
@@ -435,10 +456,13 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const [dragOverDay, setDragOverDay] = useState<number | null>(null);
 
   useEffect(() => {
-    fetch(`${BASE}api/contacts/${contactId}/schedule`, { credentials: "include" })
-      .then(r => r.json())
-      .then(d => setItems((d.items ?? []).sort((a: ScheduleItem, b: ScheduleItem) => a.dayOfWeek - b.dayOfWeek)))
-      .finally(() => setLoading(false));
+    Promise.all([
+      fetch(`${BASE}api/contacts/${contactId}/schedule`, { credentials: "include" }).then(r => r.json()),
+      fetch(`${BASE}api/contacts/${contactId}/reminders`, { credentials: "include" }).then(r => r.json()),
+    ]).then(([sd, rd]) => {
+      setItems((sd.items ?? []).sort((a: ScheduleItem, b: ScheduleItem) => a.dayOfWeek - b.dayOfWeek));
+      setReminders((rd.reminders ?? []).filter((r: Reminder) => r.active));
+    }).finally(() => setLoading(false));
   }, [contactId, BASE]);
 
   function openForm(day: number) {
@@ -602,6 +626,13 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const byDay: Record<number, ScheduleItem[]> = {};
   for (const item of items) { (byDay[item.dayOfWeek] ??= []).push(item); }
 
+  const remindersByDay: Record<number, Reminder[]> = {};
+  for (const r of reminders) {
+    for (const day of reminderScheduleDays(r)) {
+      (remindersByDay[day] ??= []).push(r);
+    }
+  }
+
   const inp = "bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors";
 
   return (
@@ -623,6 +654,19 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
               </button>
             )}
           </div>
+
+          {/* Reminders for this day */}
+          {(remindersByDay[day] ?? []).map(r => (
+            <div key={`r-${r.id}`} className="flex items-center gap-2 mb-1 pl-2 pr-3 py-1.5 rounded-r-lg bg-amber-500/6 border-l-2 border-amber-500/40">
+              <svg className="w-3 h-3 shrink-0 text-amber-500/70" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+              </svg>
+              <p className="text-xs text-amber-200/70 truncate flex-1">{r.description}</p>
+              {r.reminderTime && (
+                <p className="text-xs text-amber-500/50 shrink-0 tabular-nums">{fmt12(r.reminderTime)}</p>
+              )}
+            </div>
+          ))}
 
           {/* Items directly under the day label */}
           <div className="mb-1" onDragOver={e => e.preventDefault()} onDrop={e => onDrop(e, day)}>
