@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 
 type Store = { id: number; householdId: number; name: string; createdAt: string };
 type ShoppingItem = {
@@ -6,6 +6,7 @@ type ShoppingItem = {
   name: string; notes: string | null; quantity: string | null;
   inCart: boolean; createdAt: string; updatedAt: string;
 };
+type UndoEntry = { label: string; execute: () => Promise<void> };
 
 export function BuyTab() {
   const BASE = import.meta.env.BASE_URL;
@@ -13,6 +14,8 @@ export function BuyTab() {
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<"cart" | "all">("cart");
+  const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
+  const [undoing, setUndoing] = useState(false);
 
   // Add store form
   const [showAddStore, setShowAddStore] = useState(false);
@@ -29,6 +32,22 @@ export function BuyTab() {
   // Inline item-to-store assignment
   const [assigningStore, setAssigningStore] = useState<number | null>(null);
 
+  const pushUndo = useCallback((entry: UndoEntry) => {
+    setUndoStack(s => [...s, entry]);
+  }, []);
+
+  const handleUndo = async () => {
+    const last = undoStack[undoStack.length - 1];
+    if (!last) return;
+    setUndoing(true);
+    try {
+      await last.execute();
+      setUndoStack(s => s.slice(0, -1));
+    } finally {
+      setUndoing(false);
+    }
+  };
+
   useEffect(() => {
     setLoading(true);
     Promise.all([
@@ -44,25 +63,62 @@ export function BuyTab() {
     e.preventDefault();
     if (!newStoreName.trim()) return;
     setSavingStore(true);
+    const name = newStoreName.trim();
     const res = await fetch(`${BASE}api/shopping/stores`, {
       method: "POST", credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: newStoreName.trim() }),
+      body: JSON.stringify({ name }),
     });
     const data = await res.json();
     if (data.store) {
       setStores(s => [...s.filter(x => x.id !== data.store.id), data.store].sort((a, b) => a.name.localeCompare(b.name)));
       setNewStoreName("");
       setShowAddStore(false);
+      const createdId = data.store.id;
+      pushUndo({
+        label: `Remove store "${name}"`,
+        execute: async () => {
+          await fetch(`${BASE}api/shopping/stores/${createdId}`, { method: "DELETE", credentials: "include" });
+          setStores(s => s.filter(x => x.id !== createdId));
+          setItems(items => items.map(it => it.storeId === createdId ? { ...it, storeId: null } : it));
+        },
+      });
     }
     setSavingStore(false);
   }
 
   async function deleteStore(id: number) {
+    const store = stores.find(s => s.id === id);
+    const affectedItems = items.filter(i => i.storeId === id);
     await fetch(`${BASE}api/shopping/stores/${id}`, { method: "DELETE", credentials: "include" });
     setStores(s => s.filter(x => x.id !== id));
-    // Un-assign items that had this store
     setItems(items => items.map(it => it.storeId === id ? { ...it, storeId: null } : it));
+    if (store) {
+      pushUndo({
+        label: `Restore store "${store.name}"`,
+        execute: async () => {
+          const res = await fetch(`${BASE}api/shopping/stores`, {
+            method: "POST", credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: store.name }),
+          });
+          const data = await res.json();
+          if (data.store) {
+            setStores(s => [...s.filter(x => x.id !== data.store.id), data.store].sort((a, b) => a.name.localeCompare(b.name)));
+            // Re-assign affected items to new store id
+            for (const item of affectedItems) {
+              const pr = await fetch(`${BASE}api/shopping/items/${item.id}`, {
+                method: "PATCH", credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ storeId: data.store.id }),
+              });
+              const pd = await pr.json();
+              if (pd.item) setItems(items => items.map(x => x.id === pd.item.id ? pd.item : x));
+            }
+          }
+        },
+      });
+    }
   }
 
   async function addItem(e: React.FormEvent) {
@@ -82,28 +138,68 @@ export function BuyTab() {
     const data = await res.json();
     if (data.item) {
       setItems(i => [...i, data.item].sort((a, b) => a.name.localeCompare(b.name)));
+      const createdId = data.item.id;
+      const name = data.item.name;
       setNewItemName("");
       setNewItemStore("");
       setNewItemQty("");
       setShowAddItem(false);
+      pushUndo({
+        label: `Remove "${name}"`,
+        execute: async () => {
+          await fetch(`${BASE}api/shopping/items/${createdId}`, { method: "DELETE", credentials: "include" });
+          setItems(i => i.filter(x => x.id !== createdId));
+        },
+      });
     }
     setSavingItem(false);
   }
 
   async function toggleCart(item: ShoppingItem) {
+    const wasInCart = item.inCart;
     const res = await fetch(`${BASE}api/shopping/items/${item.id}/cart`, {
       method: "POST", credentials: "include",
     });
     const data = await res.json();
-    if (data.item) setItems(items => items.map(x => x.id === data.item.id ? data.item : x));
+    if (data.item) {
+      setItems(items => items.map(x => x.id === data.item.id ? data.item : x));
+      pushUndo({
+        label: wasInCart ? `Add "${item.name}" back to cart` : `Remove "${item.name}" from cart`,
+        execute: async () => {
+          const r2 = await fetch(`${BASE}api/shopping/items/${item.id}/cart`, { method: "POST", credentials: "include" });
+          const d2 = await r2.json();
+          if (d2.item) setItems(items => items.map(x => x.id === d2.item.id ? d2.item : x));
+        },
+      });
+    }
   }
 
-  async function deleteItem(id: number) {
-    await fetch(`${BASE}api/shopping/items/${id}`, { method: "DELETE", credentials: "include" });
-    setItems(i => i.filter(x => x.id !== id));
+  async function deleteItem(item: ShoppingItem) {
+    await fetch(`${BASE}api/shopping/items/${item.id}`, { method: "DELETE", credentials: "include" });
+    setItems(i => i.filter(x => x.id !== item.id));
+    pushUndo({
+      label: `Restore "${item.name}"`,
+      execute: async () => {
+        const res = await fetch(`${BASE}api/shopping/items`, {
+          method: "POST", credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: item.name,
+            storeId: item.storeId,
+            quantity: item.quantity,
+            notes: item.notes,
+            inCart: item.inCart,
+          }),
+        });
+        const data = await res.json();
+        if (data.item) setItems(i => [...i, data.item].sort((a, b) => a.name.localeCompare(b.name)));
+      },
+    });
   }
 
   async function assignItemStore(itemId: number, storeId: number | null) {
+    const prevItem = items.find(i => i.id === itemId);
+    const prevStoreId = prevItem?.storeId ?? null;
     const res = await fetch(`${BASE}api/shopping/items/${itemId}`, {
       method: "PATCH", credentials: "include",
       headers: { "Content-Type": "application/json" },
@@ -112,6 +208,20 @@ export function BuyTab() {
     const data = await res.json();
     if (data.item) {
       setItems(items => items.map(x => x.id === data.item.id ? data.item : x));
+      const newStore = stores.find(s => s.id === storeId);
+      const oldStore = stores.find(s => s.id === prevStoreId);
+      pushUndo({
+        label: `Move "${prevItem?.name}" back to ${oldStore?.name ?? "no store"}`,
+        execute: async () => {
+          const r2 = await fetch(`${BASE}api/shopping/items/${itemId}`, {
+            method: "PATCH", credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ storeId: prevStoreId }),
+          });
+          const d2 = await r2.json();
+          if (d2.item) setItems(items => items.map(x => x.id === d2.item.id ? d2.item : x));
+        },
+      });
     }
     setAssigningStore(null);
   }
@@ -123,12 +233,9 @@ export function BuyTab() {
 
   // Group cart items by store
   const storeGroups: { store: Store | null; items: ShoppingItem[] }[] = [];
-  const assignedStoreIds = new Set(cartItems.filter(i => i.storeId != null).map(i => i.storeId!));
   for (const store of stores) {
     const storeItems = cartItems.filter(i => i.storeId === store.id);
-    if (storeItems.length > 0 || view === "all") {
-      storeGroups.push({ store, items: storeItems });
-    }
+    if (storeItems.length > 0) storeGroups.push({ store, items: storeItems });
   }
   const unassigned = cartItems.filter(i => i.storeId == null);
   if (unassigned.length > 0) storeGroups.push({ store: null, items: unassigned });
@@ -136,8 +243,10 @@ export function BuyTab() {
   const inputCls = "w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors";
   const selectCls = "bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors appearance-none [color-scheme:dark]";
 
+  const lastUndo = undoStack[undoStack.length - 1];
+
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="max-w-2xl mx-auto space-y-5">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -146,12 +255,28 @@ export function BuyTab() {
             {cartItems.length} item{cartItems.length !== 1 ? "s" : ""} to buy · {stores.length} store{stores.length !== 1 ? "s" : ""}
           </p>
         </div>
-        <button
-          onClick={() => { setShowAddItem(true); setShowAddStore(false); }}
-          className="px-4 py-2 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/20 text-violet-300 text-sm font-medium transition-all"
-        >
-          + Add item
-        </button>
+        <div className="flex items-center gap-2">
+          {/* Undo button */}
+          {lastUndo && (
+            <button
+              onClick={handleUndo}
+              disabled={undoing}
+              title={lastUndo.label}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/10 bg-white/4 hover:bg-white/8 text-gray-400 hover:text-white text-xs font-medium transition-all disabled:opacity-40 max-w-[160px]"
+            >
+              <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+              </svg>
+              <span className="truncate">{lastUndo.label}</span>
+            </button>
+          )}
+          <button
+            onClick={() => { setShowAddItem(true); setShowAddStore(false); }}
+            className="px-4 py-2 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/20 text-violet-300 text-sm font-medium transition-all whitespace-nowrap"
+          >
+            + Add item
+          </button>
+        </div>
       </div>
 
       {/* View toggle */}
@@ -219,7 +344,7 @@ export function BuyTab() {
                   <ItemRow
                     key={item.id} item={item} stores={stores}
                     onToggle={() => toggleCart(item)}
-                    onDelete={() => deleteItem(item.id)}
+                    onDelete={() => deleteItem(item)}
                     onAssignStore={storeId => assignItemStore(item.id, storeId)}
                     assigningStore={assigningStore === item.id}
                     onStartAssign={() => setAssigningStore(item.id)}
@@ -241,7 +366,7 @@ export function BuyTab() {
             <ItemRow
               key={item.id} item={item} stores={stores}
               onToggle={() => toggleCart(item)}
-              onDelete={() => deleteItem(item.id)}
+              onDelete={() => deleteItem(item)}
               onAssignStore={storeId => assignItemStore(item.id, storeId)}
               assigningStore={assigningStore === item.id}
               onStartAssign={() => setAssigningStore(item.id)}
@@ -297,7 +422,6 @@ function ItemRow({
   onAssignStore: (storeId: number | null) => void;
   assigningStore: boolean; onStartAssign: () => void; onCancelAssign: () => void;
 }) {
-  const store = stores.find(s => s.id === item.storeId);
   return (
     <div className={`flex items-center gap-3 bg-white/3 border border-white/8 rounded-xl px-4 py-3 group transition-colors hover:bg-white/5 ${item.inCart ? "" : "opacity-50"}`}>
       <button
@@ -310,26 +434,36 @@ function ItemRow({
       </button>
       <div className="flex-1 min-w-0">
         <p className={`text-sm ${item.inCart ? "text-gray-200" : "text-gray-400 line-through"}`}>{item.name}</p>
-        <div className="flex items-center gap-2 mt-0.5">
-          {item.quantity && <span className="text-xs text-gray-600">{item.quantity}</span>}
-          {assigningStore && (
-            <div className="flex items-center gap-1">
-              <select
-                autoFocus
-                defaultValue={item.storeId ?? ""}
-                onChange={e => onAssignStore(e.target.value ? Number(e.target.value) : null)}
-                className="bg-[#13182a] border border-white/15 rounded-lg px-2 py-0.5 text-xs text-white focus:outline-none focus:border-violet-500 [color-scheme:dark]"
-              >
-                <option value="">No store</option>
-                {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-              <button onClick={onCancelAssign} className="text-xs text-gray-600 hover:text-white">✕</button>
-            </div>
-          )}
-        </div>
+        {(item.quantity || assigningStore) && (
+          <div className="flex items-center gap-2 mt-0.5">
+            {item.quantity && <span className="text-xs text-gray-600">{item.quantity}</span>}
+            {assigningStore && (
+              <div className="flex items-center gap-1">
+                <select
+                  autoFocus
+                  defaultValue={item.storeId ?? ""}
+                  onChange={e => onAssignStore(e.target.value ? Number(e.target.value) : null)}
+                  className="bg-[#13182a] border border-white/15 rounded-lg px-2 py-0.5 text-xs text-white focus:outline-none focus:border-violet-500 [color-scheme:dark]"
+                >
+                  <option value="">No store</option>
+                  {stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+                <button onClick={onCancelAssign} className="text-xs text-gray-600 hover:text-white">✕</button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
-      <button onClick={onDelete}
-        className="text-gray-700 hover:text-red-400 transition-all text-xs opacity-0 group-hover:opacity-100 flex-shrink-0">✕</button>
+      <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-all flex-shrink-0">
+        {!assigningStore && (
+          <button onClick={onStartAssign}
+            className="text-xs text-gray-600 hover:text-violet-400 transition-all">
+            store
+          </button>
+        )}
+        <button onClick={onDelete}
+          className="text-gray-700 hover:text-red-400 transition-all text-xs">✕</button>
+      </div>
     </div>
   );
 }
