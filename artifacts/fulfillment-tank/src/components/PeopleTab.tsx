@@ -120,7 +120,7 @@ type FrequencyConfig = { day?: number; days?: number[]; count?: number; weekday?
 type Habit = { id: number; contactId: number; title: string; description?: string; frequencyType: FrequencyType; frequencyConfig: FrequencyConfig; active: boolean; createdAt: string; updatedAt: string };
 type HabitCompletion = { id: number; habitId: number; completedDate: string; createdAt: string };
 type ScheduleItem = { id: number; contactId: number; title: string; dayOfWeek: number; startTime?: string; endTime?: string; color: string; recurring: boolean; weekOf?: string; notes?: string; done: boolean; priority?: string | null; createdAt: string };
-type Reminder = { id: number; owner: string; description: string; frequency?: string; intervalMinutes?: number; dayOfWeek?: number; daysOfWeek?: string; dayOfMonth?: number; daysBefore: number; active: boolean; reminderTime?: string; isOneTime?: boolean; dueAt?: string; deliveryChannel?: string; referenceDate?: string };
+type Reminder = { id: number; owner: string; description: string; frequency?: string; intervalMinutes?: number; dayOfWeek?: number; daysOfWeek?: string; dayOfMonth?: number; daysBefore: number; active: boolean; reminderTime?: string; isOneTime?: boolean; dueAt?: string; deliveryChannel?: string; referenceDate?: string; tags?: string };
 type ContactTab = "overview" | "todos" | "schedule" | "projects" | "goals" | "reminders";
 
 const AVATAR_COLORS = ["#7c3aed","#2563eb","#059669","#d97706","#dc2626","#db2777","#0891b2","#65a30d"];
@@ -1259,6 +1259,8 @@ function AddReminderForm({
   const [biweeklyDay, setBiweeklyDay] = useState(2); // Tuesday default
   const [biweeklyStart, setBiweeklyStart] = useState(() => nextWeekday(2)); // next Tuesday
   const [delivery, setDelivery] = useState<"text" | "email" | "both">("text");
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagInput, setTagInput] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1302,6 +1304,7 @@ function AddReminderForm({
       owner: ownerName.toLowerCase(),
       description: description.trim(),
       deliveryChannel: delivery,
+      tags: tags.length > 0 ? tags : undefined,
     };
     if (type === "once") {
       body.isOneTime = true;
@@ -1542,6 +1545,49 @@ function AddReminderForm({
         </div>
       </div>
 
+      {/* Tags */}
+      <div>
+        <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Tags <span className="normal-case text-gray-600">(optional — for reports)</span></label>
+        {tags.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 mb-2">
+            {tags.map(tag => (
+              <span key={tag} className="flex items-center gap-1 px-2.5 py-1 bg-purple-600/20 border border-purple-500/30 rounded-full text-xs text-purple-300">
+                {tag}
+                <button type="button" onClick={() => setTags(t => t.filter(x => x !== tag))} className="text-purple-400 hover:text-white transition-colors leading-none">×</button>
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="flex gap-2">
+          <input
+            type="text"
+            className={`${inputCls} flex-1`}
+            placeholder='e.g. "Mikenzies EOD Report" or "chores"'
+            value={tagInput}
+            onChange={e => setTagInput(e.target.value)}
+            onKeyDown={e => {
+              if ((e.key === "Enter" || e.key === ",") && tagInput.trim()) {
+                e.preventDefault();
+                const t = tagInput.trim().replace(/,$/, "");
+                if (t && !tags.includes(t)) setTags(prev => [...prev, t]);
+                setTagInput("");
+              }
+            }}
+          />
+          <button type="button"
+            onClick={() => {
+              const t = tagInput.trim().replace(/,$/, "");
+              if (t && !tags.includes(t)) setTags(prev => [...prev, t]);
+              setTagInput("");
+            }}
+            disabled={!tagInput.trim()}
+            className="px-3 py-2 text-xs rounded-xl bg-white/5 hover:bg-white/10 text-gray-400 hover:text-white disabled:opacity-30 transition-colors border border-white/10"
+          >
+            Add
+          </button>
+        </div>
+      </div>
+
       {error && <p className="text-xs text-red-400">{error}</p>}
 
       <div className="flex gap-2 pt-1">
@@ -1594,21 +1640,33 @@ function RemindersSubTab({ contactId, contact, BASE }: { contactId: number; cont
     { id: "past",      label: "Past"      },
   ];
 
-  const ReminderRow = ({ r, compact = false }: { r: Reminder; compact?: boolean }) => (
-    <div className={`flex items-start gap-3 bg-white/3 border border-white/8 rounded-xl px-4 ${compact ? "py-2" : "py-3"}`}>
-      <div className="flex-1 min-w-0">
-        <p className={compact ? "text-xs text-gray-400" : "text-sm text-gray-200 font-medium"}>{r.description}</p>
-        <p className="text-xs text-gray-500 mt-0.5">{reminderScheduleLabel(r)}</p>
+  const ReminderRow = ({ r, compact = false }: { r: Reminder; compact?: boolean }) => {
+    const tagList = r.tags ? r.tags.split(",").map(t => t.trim()).filter(Boolean) : [];
+    return (
+      <div className={`flex items-start gap-3 bg-white/3 border border-white/8 rounded-xl px-4 ${compact ? "py-2" : "py-3"}`}>
+        <div className="flex-1 min-w-0">
+          <p className={compact ? "text-xs text-gray-400" : "text-sm text-gray-200 font-medium"}>{r.description}</p>
+          <p className="text-xs text-gray-500 mt-0.5">{reminderScheduleLabel(r)}</p>
+          {tagList.length > 0 && (
+            <div className="flex flex-wrap gap-1 mt-1.5">
+              {tagList.map(tag => (
+                <span key={tag} className="px-2 py-0.5 bg-purple-600/15 border border-purple-500/20 rounded-full text-xs text-purple-400">
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        <button
+          onClick={() => handleDelete(r.id)}
+          disabled={deleting === r.id}
+          className="text-gray-600 hover:text-red-400 transition-colors text-xs mt-0.5 shrink-0 disabled:opacity-40"
+        >
+          {deleting === r.id ? "…" : "✕"}
+        </button>
       </div>
-      <button
-        onClick={() => handleDelete(r.id)}
-        disabled={deleting === r.id}
-        className="text-gray-600 hover:text-red-400 transition-colors text-xs mt-0.5 shrink-0 disabled:opacity-40"
-      >
-        {deleting === r.id ? "…" : "✕"}
-      </button>
-    </div>
-  );
+    );
+  };
 
   const visibleItems = section === "repeating" ? repeating : section === "one-time" ? upcoming : past;
   const emptyMsg = section === "repeating" ? "No repeating reminders" : section === "one-time" ? "No upcoming reminders" : "No past reminders";

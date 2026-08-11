@@ -21,6 +21,7 @@ import {
   householdsTable,
   householdContactsTable,
   remindersTable,
+  taskCompletionsTable,
 } from "@workspace/db";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
@@ -176,10 +177,13 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
           description: { type: "string", description: "What to remind the user about." },
           isOneTime: { type: "boolean", description: "True for a one-time reminder, false for repeating." },
           dueAt: { type: "string", description: "ISO 8601 datetime for one-time reminders. Required when isOneTime is true." },
-          frequency: { type: "string", enum: ["daily", "weekly", "monthly"], description: "Frequency for repeating reminders." },
+          frequency: { type: "string", enum: ["daily", "weekly", "biweekly", "specific_days", "monthly"], description: "Frequency for repeating reminders." },
           reminderTime: { type: "string", description: "Time of day in HH:MM (24h) for repeating reminders." },
-          dayOfWeek: { type: "number", description: "0=Sunday … 6=Saturday. Required for weekly reminders." },
+          dayOfWeek: { type: "number", description: "0=Sunday … 6=Saturday. Required for weekly/biweekly reminders." },
           dayOfMonth: { type: "number", description: "1–31. Required for monthly reminders." },
+          daysOfWeek: { type: "array", items: { type: "number" }, description: "Array of day numbers (0=Sun…6=Sat) for specific_days reminders." },
+          referenceDate: { type: "string", description: "YYYY-MM-DD. Required for biweekly — the first firing date." },
+          tags: { type: "array", items: { type: "string" }, description: "Optional tags to categorize the reminder, e.g. ['Mikenzies EOD Report', 'chores']. Use when the user mentions reporting, accountability, or categories." },
           confirmationMessage: { type: "string", description: "Short friendly confirmation message to send to the user." },
         },
         required: ["description", "isOneTime", "confirmationMessage"],
@@ -198,10 +202,13 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
           description: { type: "string", description: "New description (if changing)." },
           isOneTime: { type: "boolean", description: "Change whether it's one-time or repeating." },
           dueAt: { type: "string", description: "New ISO 8601 datetime for one-time reminders." },
-          frequency: { type: "string", enum: ["daily", "weekly", "monthly"], description: "New frequency for repeating reminders." },
+          frequency: { type: "string", enum: ["daily", "weekly", "biweekly", "specific_days", "monthly"], description: "New frequency for repeating reminders." },
           reminderTime: { type: "string", description: "New time of day in HH:MM (24h)." },
           dayOfWeek: { type: "number", description: "0=Sunday … 6=Saturday." },
           dayOfMonth: { type: "number", description: "1–31." },
+          daysOfWeek: { type: "array", items: { type: "number" }, description: "Array of day numbers for specific_days reminders." },
+          referenceDate: { type: "string", description: "YYYY-MM-DD anchor for biweekly reminders." },
+          tags: { type: "array", items: { type: "string" }, description: "New tags list (replaces existing tags)." },
           confirmationMessage: { type: "string", description: "Short friendly confirmation message to send to the user." },
         },
         required: ["id", "confirmationMessage"],
@@ -220,6 +227,23 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
           confirmationMessage: { type: "string", description: "Short friendly confirmation message to send to the user." },
         },
         required: ["id", "confirmationMessage"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "send_eod_report",
+      description: "Generate and send an end-of-day summary of completed tasks filtered by tag. Use when someone asks for their EOD report, daily summary, or wants to know what was done today.",
+      parameters: {
+        type: "object",
+        properties: {
+          tag: { type: "string", description: "The tag to filter completions by, e.g. 'Mikenzies EOD Report'. Required." },
+          recipient_name: { type: "string", description: "Whose report this is, for framing — e.g. 'Tim'. Defaults to the current user's name." },
+          recipient_phone: { type: "string", description: "If the report should also be sent to a different phone number (e.g. Mikenzie's phone), include it here." },
+          confirmation_message: { type: "string", description: "Short message to send to the requester confirming the report was sent." },
+        },
+        required: ["tag", "confirmation_message"],
       },
     },
   },
@@ -308,15 +332,23 @@ router.post("/romy/webhook", async (req, res) => {
       );
 
     if (pendingConfirmations.length > 0 && isConfirmationMessage(messageBody.trim())) {
+      const now = new Date();
       for (const r of pendingConfirmations) {
         await db.update(remindersTable)
           .set({ awaitingConfirmation: false, lastFollowupAt: null })
           .where(eq(remindersTable.id, r.id));
+        // Log to task_completions for EOD reporting
+        await db.insert(taskCompletionsTable).values({
+          householdId: household.id,
+          reminderId: r.id,
+          description: r.description,
+          tags: r.tags ?? null,
+          completedBy: ownerName,
+          completedAt: now,
+        });
       }
       const tasks = pendingConfirmations.map(r => `"${r.description}"`).join(", ");
-      const reply = pendingConfirmations.length === 1
-        ? `✓ Got it! Marked as done: ${tasks}`
-        : `✓ Got it! Marked as done: ${tasks}`;
+      const reply = `✓ Got it! Marked as done: ${tasks}`;
       await sendSms({ to: fromPhone, content: reply });
       emitRomyEvent({ type: "done", body: `Confirmed: ${tasks}`, from: fromPhone });
       console.log(`[romy-webhook] confirmation received for ${tasks}`);
@@ -387,6 +419,9 @@ router.post("/romy/webhook", async (req, res) => {
         reminderTime: args.reminderTime ?? null,
         dayOfWeek: args.dayOfWeek ?? null,
         dayOfMonth: args.dayOfMonth ?? null,
+        daysOfWeek: Array.isArray(args.daysOfWeek) ? args.daysOfWeek.join(",") : null,
+        referenceDate: args.referenceDate ?? null,
+        tags: Array.isArray(args.tags) ? args.tags.join(",") : null,
         deliveryChannel: "text",
         active: true,
         daysBefore: 0,
@@ -430,6 +465,9 @@ router.post("/romy/webhook", async (req, res) => {
       if (args.reminderTime !== undefined) updates.reminderTime = args.reminderTime;
       if (args.dayOfWeek !== undefined) updates.dayOfWeek = args.dayOfWeek;
       if (args.dayOfMonth !== undefined) updates.dayOfMonth = args.dayOfMonth;
+      if (args.daysOfWeek !== undefined) updates.daysOfWeek = Array.isArray(args.daysOfWeek) ? args.daysOfWeek.join(",") : null;
+      if (args.referenceDate !== undefined) updates.referenceDate = args.referenceDate;
+      if (args.tags !== undefined) updates.tags = Array.isArray(args.tags) ? args.tags.join(",") : null;
 
       await db.update(remindersTable)
         .set(updates)
@@ -459,6 +497,58 @@ router.post("/romy/webhook", async (req, res) => {
       emitRomyEvent({ type: "done", reply: confirmation });
       conversations.delete(fromPhone);
       console.log(`[romy-webhook] reminder ${args.id} deleted for ${ownerName}`);
+
+    } else if (fnName === "send_eod_report") {
+      const { tag, recipient_name, recipient_phone, confirmation_message } = args;
+      const personName = recipient_name ?? ownerName;
+
+      // Query today's completions filtered by tag
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      const todayEnd = new Date();
+      todayEnd.setHours(23, 59, 59, 999);
+
+      const allCompletions = await db.select().from(taskCompletionsTable)
+        .where(eq(taskCompletionsTable.householdId, household.id));
+
+      const needle = (tag ?? "").toLowerCase();
+      const todayCompletions = allCompletions.filter(c => {
+        if (!c.completedAt) return false;
+        const ts = c.completedAt.getTime();
+        if (ts < todayStart.getTime() || ts > todayEnd.getTime()) return false;
+        if (needle) {
+          const tags = (c.tags ?? "").split(",").map(t => t.trim().toLowerCase());
+          return tags.some(t => t.includes(needle));
+        }
+        return true;
+      });
+
+      let reportText: string;
+      if (todayCompletions.length === 0) {
+        reportText = `No tasks completed today${tag ? ` tagged "${tag}"` : ""}.`;
+      } else {
+        const items = todayCompletions.map(c => c.description);
+        if (items.length === 1) {
+          reportText = `Here's ${personName}'s day: ${items[0]}. ✓`;
+        } else {
+          const last = items.splice(-1)[0];
+          reportText = `Here's ${personName}'s day: ${items.join(", ")}, and ${last}. ✓`;
+        }
+      }
+
+      // Send to the requester
+      const confirmMsg = confirmation_message ?? `EOD report sent!`;
+      if (recipient_phone && normalizePhone(recipient_phone) !== normalizePhone(fromPhone)) {
+        // Send report to recipient, confirmation to requester
+        await sendSms({ to: recipient_phone, content: reportText });
+        await sendSms({ to: fromPhone, content: `${confirmMsg}\n\n${reportText}` });
+      } else {
+        await sendSms({ to: fromPhone, content: reportText });
+      }
+
+      emitRomyEvent({ type: "done", reply: reportText });
+      pushHistory(fromPhone, [userMsg, { role: "assistant", content: reportText }]);
+      console.log(`[romy-webhook] EOD report sent for tag "${tag}" — ${todayCompletions.length} completions`);
     }
   } catch (err) {
     console.error("[romy-webhook] error:", err);

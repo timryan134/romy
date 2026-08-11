@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { db, remindersTable, householdContactsTable } from "@workspace/db";
-import { and, asc, eq } from "drizzle-orm";
+import { db, remindersTable, householdContactsTable, taskCompletionsTable } from "@workspace/db";
+import { and, asc, desc, eq } from "drizzle-orm";
 
 const router: IRouter = Router();
 
@@ -35,7 +35,7 @@ router.post("/reminders", async (req: Request, res: Response) => {
   const {
     owner, description, isOneTime, dueAt,
     frequency, dayOfWeek, daysOfWeek, dayOfMonth, daysBefore, reminderTime,
-    intervalMinutes, deliveryChannel, referenceDate,
+    intervalMinutes, deliveryChannel, referenceDate, tags,
   } = req.body ?? {};
 
   if (!description || typeof description !== "string") {
@@ -44,6 +44,8 @@ router.post("/reminders", async (req: Request, res: Response) => {
 
   // daysOfWeek can be sent as an array [1,3,5] — store as "1,3,5"
   const daysOfWeekStr = Array.isArray(daysOfWeek) ? daysOfWeek.join(",") : (daysOfWeek ?? null);
+  // tags can be sent as an array ["chores","Mikenzies EOD Report"] — store comma-separated
+  const tagsStr = Array.isArray(tags) ? tags.join(",") : (tags ?? null);
 
   const [reminder] = await db.insert(remindersTable).values({
     householdId: req.householdId!,
@@ -60,6 +62,7 @@ router.post("/reminders", async (req: Request, res: Response) => {
     intervalMinutes: intervalMinutes ?? null,
     deliveryChannel: deliveryChannel ?? "email",
     referenceDate: referenceDate ?? null,
+    tags: tagsStr,
     active: true,
   }).returning();
 
@@ -76,7 +79,7 @@ router.put("/reminders/:id", async (req: Request, res: Response) => {
   const {
     description, isOneTime, dueAt,
     frequency, dayOfWeek, daysOfWeek, dayOfMonth, daysBefore, reminderTime,
-    intervalMinutes, deliveryChannel, referenceDate, active,
+    intervalMinutes, deliveryChannel, referenceDate, tags, active,
   } = req.body ?? {};
 
   const updates: Record<string, unknown> = {};
@@ -92,6 +95,7 @@ router.put("/reminders/:id", async (req: Request, res: Response) => {
   if (intervalMinutes !== undefined) updates.intervalMinutes = intervalMinutes;
   if (deliveryChannel !== undefined) updates.deliveryChannel = deliveryChannel;
   if (referenceDate !== undefined) updates.referenceDate = referenceDate;
+  if (tags !== undefined) updates.tags = Array.isArray(tags) ? tags.join(",") : tags;
   if (active !== undefined) updates.active = Boolean(active);
 
   const [reminder] = await db.update(remindersTable)
@@ -102,6 +106,38 @@ router.put("/reminders/:id", async (req: Request, res: Response) => {
   if (!reminder) { res.status(404).json({ error: "Reminder not found" }); return; }
 
   res.json({ reminder });
+});
+
+// ── GET /api/task-completions ─────────────────────────────────────────────────
+// Returns today's completions by default; pass ?date=YYYY-MM-DD for a specific day
+// or ?tag=xxx to filter by tag.
+router.get("/task-completions", async (req: Request, res: Response) => {
+  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
+
+  const dateParam = req.query.date as string | undefined;
+  const tagParam  = req.query.tag  as string | undefined;
+
+  const allForHousehold = await db.select().from(taskCompletionsTable)
+    .where(eq(taskCompletionsTable.householdId, req.householdId!))
+    .orderBy(desc(taskCompletionsTable.completedAt));
+
+  const targetDate = dateParam ?? new Date().toISOString().slice(0, 10);
+
+  let completions = allForHousehold.filter(c => {
+    if (!c.completedAt) return false;
+    const d = c.completedAt.toISOString().slice(0, 10);
+    return d === targetDate;
+  });
+
+  if (tagParam) {
+    const needle = tagParam.toLowerCase();
+    completions = completions.filter(c => {
+      const tags = (c.tags ?? "").split(",").map(t => t.trim().toLowerCase());
+      return tags.some(t => t.includes(needle));
+    });
+  }
+
+  res.json({ completions, date: targetDate });
 });
 
 // ── DELETE /api/reminders/:id ─────────────────────────────────────────────────

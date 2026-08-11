@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, varchar, boolean, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, varchar, boolean, timestamp, text } from "drizzle-orm/pg-core";
 
 export const remindersTable = pgTable("reminders", {
   id: serial("id").primaryKey(),
@@ -20,6 +20,8 @@ export const remindersTable = pgTable("reminders", {
   // Biweekly anchor: the date of the first intended firing (YYYY-MM-DD).
   // Scheduler fires when dayOfWeek matches AND (today − referenceDate) % 14 === 0.
   referenceDate: varchar("reference_date", { length: 20 }),
+  // Tags — comma-separated, e.g. "Mikenzies EOD Report,chores"
+  tags: varchar("tags", { length: 500 }),
   // ── Confirmation tracking ──────────────────────────────────────────────────
   awaitingConfirmation: boolean("awaiting_confirmation").notNull().default(false),
   confirmationPhone: varchar("confirmation_phone", { length: 30 }),   // phone the SMS was sent to

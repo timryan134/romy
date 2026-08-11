@@ -4,3 +4,4 @@ export * from "./fulfillment";
 export * from "./household";
 export * from "./fulfillmentNeeds";
 export * from "./reminders";
+export * from "./taskCompletions";
