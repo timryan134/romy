@@ -73,6 +73,96 @@ function CyclingSubtitle() {
   );
 }
 
+// ── Member Switcher dropdown ──────────────────────────────────────────────────
+function MemberSwitcher({
+  contacts,
+  navPerson,
+  householdName,
+  onChange,
+}: {
+  contacts: Contact[];
+  navPerson: "home" | Contact;
+  householdName: string | null;
+  onChange: (p: "home" | Contact) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  // Close on outside click
+  useEffect(() => {
+    if (!open) return;
+    function handler(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  const label = navPerson === "home"
+    ? householdName ?? "The Household"
+    : fullName(navPerson);
+  const avatarEl = navPerson === "home"
+    ? <span className="w-5 h-5 rounded-full bg-white/8 flex items-center justify-center shrink-0">
+        <svg className="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
+      </span>
+    : <Avatar name={fullName(navPerson)} color={navPerson.avatarColor} size={20} />;
+
+  // Order: self first, then others
+  const self = contacts.find(c => c.relationship === "self");
+  const others = contacts.filter(c => c.relationship !== "self");
+  const ordered = [...(self ? [self] : []), ...others];
+
+  return (
+    <div ref={ref} className="relative px-2 py-2 border-b border-white/8">
+      <button
+        onClick={() => setOpen(o => !o)}
+        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/8 transition-colors text-left border border-white/8 hover:border-white/12"
+      >
+        {avatarEl}
+        <span className="flex-1 text-sm font-medium text-gray-200 truncate">{label}</span>
+        <svg className={`w-3.5 h-3.5 text-gray-500 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="absolute left-2 right-2 top-full mt-1 z-50 bg-[#111827] border border-white/12 rounded-xl shadow-2xl shadow-black/60 py-1 overflow-hidden">
+          {/* Home option */}
+          <button
+            onClick={() => { onChange("home"); setOpen(false); }}
+            className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm transition-colors text-left ${navPerson === "home" ? "bg-violet-600/15 text-violet-300" : "text-gray-400 hover:bg-white/6 hover:text-gray-200"}`}
+          >
+            <span className="w-5 h-5 rounded-full bg-white/8 flex items-center justify-center shrink-0">
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
+            </span>
+            <span className="flex-1 truncate">{householdName ?? "The Household"}</span>
+            {navPerson === "home" && <svg className="w-3.5 h-3.5 text-violet-400 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>}
+          </button>
+
+          {ordered.length > 0 && <div className="mx-3 my-1 border-t border-white/8" />}
+
+          {/* Contacts */}
+          {ordered.map(c => {
+            const isActive = navPerson !== "home" && navPerson.id === c.id;
+            return (
+              <button
+                key={c.id}
+                onClick={() => { onChange(c); setOpen(false); }}
+                className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm transition-colors text-left ${isActive ? "bg-violet-600/15 text-violet-300" : "text-gray-400 hover:bg-white/6 hover:text-gray-200"}`}
+              >
+                <Avatar name={fullName(c)} color={c.avatarColor} size={20} />
+                <span className="flex-1 truncate">{fullName(c)}</span>
+                {c.relationship && <span className="text-[10px] text-gray-600 shrink-0">{c.relationship}</span>}
+                {isActive && <svg className="w-3.5 h-3.5 text-violet-400 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function NavInfoTooltip({ text }: { text: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -388,6 +478,8 @@ export default function Home() {
   const [meTab, setMeTab] = useState<ContactTab>(getInitialMeTab);
   const [selectedMember, setSelectedMember] = useState<Contact | null>(null);
   const [sidebarContacts, setSidebarContacts] = useState<Contact[]>([]);
+  // navPerson: "home" = household admin view; Contact = personal nav for that person
+  const [navPerson, setNavPerson] = useState<"home" | Contact>("home");
   const BASE_CONTACTS = import.meta.env.BASE_URL;
 
   useEffect(() => {
@@ -400,7 +492,19 @@ export default function Home() {
         const memberId = getInitialMemberId();
         if (memberId !== null) {
           const match = contacts.find(c => c.id === memberId);
-          if (match) setSelectedMember(match);
+          if (match) {
+            setSelectedMember(match);
+            setNavPerson(match);
+          }
+        } else {
+          // Default navPerson to self contact
+          const self = contacts.find(c => c.relationship === "self");
+          const initSection = getInitialSection();
+          if (initSection === "home" || initSection === "manage") {
+            setNavPerson("home");
+          } else if (self) {
+            setNavPerson(self);
+          }
         }
       });
   }, [isAuthenticated, BASE_CONTACTS]);
@@ -418,6 +522,45 @@ export default function Home() {
   }, [isAuthenticated, tab, sideSection, meTab, selectedMember]);
 
   const selfContact = sidebarContacts.find(c => c.relationship === "self") ?? null;
+
+  // ── Switch the nav context when the dropdown changes ─────────────────────
+  function handleNavPersonChange(person: "home" | Contact) {
+    setNavPerson(person);
+    if (person === "home") {
+      setSelectedMember(null);
+      setTab("people");
+      setSideSection("home");
+    } else if (selfContact && person.id === selfContact.id) {
+      setSelectedMember(null);
+      setTab("people");
+      setSideSection("me");
+      setMeTab("schedule");
+    } else {
+      setSelectedMember(person);
+      setTab("people");
+      setSideSection("me");
+      setMeTab("schedule");
+    }
+  }
+
+  // ── Navigate to a personal section for whichever person is active ────────
+  function navToPersonSection(section: "me", meTabId: ContactTab): void;
+  function navToPersonSection(section: "fulfillment" | "buy" | "tasks" | "chores" | "events" | "reports"): void;
+  function navToPersonSection(section: string, meTabId?: ContactTab) {
+    setTab("people");
+    if (section === "me" && meTabId) {
+      setSideSection("me");
+      setMeTab(meTabId);
+      if (navPerson !== "home" && selfContact && navPerson.id !== selfContact.id) {
+        setSelectedMember(navPerson);
+      } else {
+        setSelectedMember(null);
+      }
+    } else {
+      setSideSection(section as typeof sideSection);
+      setSelectedMember(null);
+    }
+  }
 
   if (authLoading) {
     return (
@@ -474,100 +617,19 @@ export default function Home() {
           )}
         </div>
 
+        {/* ── Member Switcher dropdown ── */}
+        <MemberSwitcher
+          contacts={sidebarContacts}
+          navPerson={navPerson}
+          householdName={householdName}
+          onChange={handleNavPersonChange}
+        />
+
         {/* Nav */}
         <nav className="flex-1 px-2 py-3 overflow-y-auto flex flex-col gap-4">
 
-          {/* ── My sections ── */}
-          <div className="space-y-0.5">
-            {([
-              { id: "schedule" as ContactTab, label: "Schedule", tip: "Your week at a glance. Shows recurring schedule items, active habits, and reminders by day. Switch between Day, Week, and Month views. Drag items to reorder.", icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg> },
-              { id: "goals" as ContactTab,    label: "Goals",    tip: "Set and track long-term personal goals with target dates and progress status.", icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg> },
-              { id: "habits" as ContactTab,   label: "Habits",   tip: "Build routines that stick. Track streaks and log completions daily, weekly, or on custom schedules.", icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg> },
-              { id: "reminders" as ContactTab, label: "Reminders", tip: "Smart nudges Romy sends you via SMS — one-time or recurring, timed to the minute.", icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg> },
-            ]).map(({ id, label, icon, tip }) => {
-              const isActive = sideSection === "me" && !selectedMember && meTab === id;
-              return (
-                <button key={id}
-                  data-dev-id={`Nav.Sidebar.${label}Button`}
-                  onClick={() => { setTab("people"); setSideSection("me"); setMeTab(id); setSelectedMember(null); }}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
-                    isActive ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
-                  }`}>
-                  {icon}<span className="flex-1 truncate">{label}</span><NavInfoTooltip text={tip} />
-                </button>
-              );
-            })}
-            {/* Fulfillment */}
-            <button
-              data-dev-id="Nav.Sidebar.FulfillmentButton"
-              onClick={() => { setSideSection("fulfillment"); setSelectedMember(null); }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
-                sideSection === "fulfillment" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
-              }`}>
-              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>
-              <span className="flex-1 truncate">Fulfillment</span>
-              <NavInfoTooltip text="Track how fulfilled each partner feels across key life areas. Rate and reflect regularly to keep both people's needs visible." />
-            </button>
-            {/* Buy */}
-            <button
-              data-dev-id="Nav.Sidebar.BuyButton"
-              onClick={() => { setSideSection("buy"); setSelectedMember(null); }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
-                sideSection === "buy" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
-              }`}>
-              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
-              <span className="flex-1 truncate">Buy</span>
-              <NavInfoTooltip text="Shared shopping list organized by store. Add items anytime and check them off together." />
-            </button>
-            {/* Tasks */}
-            <button
-              data-dev-id="Nav.Sidebar.TasksButton"
-              onClick={() => { setSideSection("tasks"); setSelectedMember(null); }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
-                sideSection === "tasks" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
-              }`}>
-              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
-              <span className="flex-1 truncate">Tasks</span>
-              <NavInfoTooltip text="One-off to-dos tied to your contact profile — things to get done once, not on a repeating schedule." />
-            </button>
-            {/* Chores */}
-            <button
-              data-dev-id="Nav.Sidebar.ChoresButton"
-              onClick={() => { setSideSection("chores"); setSelectedMember(null); }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
-                sideSection === "chores" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
-              }`}>
-              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-              <span className="flex-1 truncate">Chores</span>
-              <NavInfoTooltip text="Household repeating tasks like cleaning, maintenance, or errands. Romy groups them by overdue, due today, and upcoming based on their interval." />
-            </button>
-            {/* Events */}
-            <button
-              data-dev-id="Nav.Sidebar.EventsButton"
-              onClick={() => { setSideSection("events"); setSelectedMember(null); }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
-                sideSection === "events" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
-              }`}>
-              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-              <span className="flex-1 truncate">Events</span>
-              <NavInfoTooltip text="Upcoming events tied to your contacts — appointments, plans, birthdays, and occasions to remember." />
-            </button>
-            {/* Reports */}
-            <button
-              data-dev-id="Nav.Sidebar.ReportsButton"
-              onClick={() => { setSideSection("reports"); setSelectedMember(null); }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
-                sideSection === "reports" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
-              }`}>
-              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-              <span className="flex-1 truncate">Reports</span>
-              <NavInfoTooltip text="Schedule daily, weekly, or monthly digests Romy sends you — covering tasks, habits, goals, chores, events, and more." />
-            </button>
-          </div>
-
-          {/* ── Admin ── */}
-          <div>
-            <p className="px-3 text-[10px] uppercase tracking-widest text-gray-600 font-semibold mb-1.5">Admin</p>
+          {navPerson === "home" ? (
+            /* ── Home / Admin nav ── */
             <div className="space-y-0.5">
               <button
                 data-dev-id="Nav.Sidebar.HomeProfileButton"
@@ -600,7 +662,96 @@ export default function Home() {
                 <NavInfoTooltip text="Configure Romy's AI behavior, SMS cost tracking, notification preferences, and your account details." />
               </button>
             </div>
-          </div>
+          ) : (
+            /* ── Personal sections nav (self or any member) ── */
+            <div className="space-y-0.5">
+              {([
+                { id: "schedule" as ContactTab, label: "Schedule", tip: "Your week at a glance — habits, reminders, and schedule items by day.", icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg> },
+                { id: "goals" as ContactTab,    label: "Goals",    tip: "Long-term personal goals with target dates and progress status.", icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg> },
+                { id: "habits" as ContactTab,   label: "Habits",   tip: "Build routines that stick. Track streaks and log completions daily, weekly, or on custom schedules.", icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg> },
+                { id: "reminders" as ContactTab, label: "Reminders", tip: "Smart nudges Romy sends via SMS — one-time or recurring, timed to the minute.", icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg> },
+              ]).map(({ id, label, icon, tip }) => {
+                const isSelf = selfContact && navPerson !== "home" && navPerson.id === selfContact.id;
+                const isActive = sideSection === "me" && meTab === id && (isSelf ? !selectedMember : selectedMember?.id === (navPerson as Contact).id);
+                return (
+                  <button key={id}
+                    data-dev-id={`Nav.Sidebar.${label}Button`}
+                    onClick={() => navToPersonSection("me", id)}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
+                      isActive ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
+                    }`}>
+                    {icon}<span className="flex-1 truncate">{label}</span><NavInfoTooltip text={tip} />
+                  </button>
+                );
+              })}
+              {/* Fulfillment */}
+              <button
+                data-dev-id="Nav.Sidebar.FulfillmentButton"
+                onClick={() => navToPersonSection("fulfillment")}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
+                  sideSection === "fulfillment" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
+                }`}>
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>
+                <span className="flex-1 truncate">Fulfillment</span>
+                <NavInfoTooltip text="Track how fulfilled each partner feels across key life areas. Rate and reflect regularly to keep both people's needs visible." />
+              </button>
+              {/* Buy */}
+              <button
+                data-dev-id="Nav.Sidebar.BuyButton"
+                onClick={() => navToPersonSection("buy")}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
+                  sideSection === "buy" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
+                }`}>
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+                <span className="flex-1 truncate">Buy</span>
+                <NavInfoTooltip text="Shared shopping list organized by store. Add items anytime and check them off together." />
+              </button>
+              {/* Tasks */}
+              <button
+                data-dev-id="Nav.Sidebar.TasksButton"
+                onClick={() => navToPersonSection("tasks")}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
+                  sideSection === "tasks" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
+                }`}>
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+                <span className="flex-1 truncate">Tasks</span>
+                <NavInfoTooltip text="One-off to-dos tied to your contact profile — things to get done once, not on a repeating schedule." />
+              </button>
+              {/* Chores */}
+              <button
+                data-dev-id="Nav.Sidebar.ChoresButton"
+                onClick={() => navToPersonSection("chores")}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
+                  sideSection === "chores" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
+                }`}>
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                <span className="flex-1 truncate">Chores</span>
+                <NavInfoTooltip text="Household repeating tasks like cleaning, maintenance, or errands." />
+              </button>
+              {/* Events */}
+              <button
+                data-dev-id="Nav.Sidebar.EventsButton"
+                onClick={() => navToPersonSection("events")}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
+                  sideSection === "events" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
+                }`}>
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                <span className="flex-1 truncate">Events</span>
+                <NavInfoTooltip text="Upcoming events tied to your contacts — appointments, plans, birthdays, and occasions to remember." />
+              </button>
+              {/* Reports */}
+              <button
+                data-dev-id="Nav.Sidebar.ReportsButton"
+                onClick={() => navToPersonSection("reports")}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
+                  sideSection === "reports" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
+                }`}>
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                <span className="flex-1 truncate">Reports</span>
+                <NavInfoTooltip text="Schedule daily, weekly, or monthly digests Romy sends you." />
+              </button>
+            </div>
+          )}
 
         </nav>
 
@@ -647,26 +798,19 @@ export default function Home() {
           if (sideSection === "home") return <HomeProfilePanel />;
           if (sideSection === "profile") return <MyProfilePanel />;
           if (sideSection === "reports") return <ReportsTab BASE={BASE} />;
-          // Viewing a specific household member
+          // Viewing a specific household member — drive their active tab from the sidebar
           if (selectedMember) {
             return (
               <div className="max-w-5xl mx-auto">
-                <div className="flex items-center gap-4 mb-6">
-                  <button onClick={() => setSelectedMember(null)} className="text-sm text-gray-500 hover:text-white transition-all flex items-center gap-1.5">
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
-                    Back
-                  </button>
-                  <div className="flex items-center gap-3">
-                    <Avatar name={fullName(selectedMember)} color={selectedMember.avatarColor} size={36} />
-                    <h2 className="text-lg font-bold text-white">{fullName(selectedMember)}</h2>
-                    {selectedMember.relationship && <span className="text-xs text-gray-500">{selectedMember.relationship}</span>}
-                  </div>
-                </div>
                 <ContactProfile
                   contact={selectedMember}
                   BASE={BASE}
-                  onUpdated={c => { setSidebarContacts(prev => prev.map(x => x.id === c.id ? c : x)); setSelectedMember(c); }}
-                  onDeleted={() => { setSidebarContacts(prev => prev.filter(x => x.id !== selectedMember.id)); setSelectedMember(null); }}
+                  activeTab={meTab}
+                  onTabChange={setMeTab}
+                  hideTabs
+                  allContacts={sidebarContacts}
+                  onUpdated={c => { setSidebarContacts(prev => prev.map(x => x.id === c.id ? c : x)); setSelectedMember(c); setNavPerson(c); }}
+                  onDeleted={() => { setSidebarContacts(prev => prev.filter(x => x.id !== selectedMember.id)); setSelectedMember(null); setNavPerson("home"); }}
                 />
               </div>
             );
