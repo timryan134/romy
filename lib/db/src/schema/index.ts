@@ -6,3 +6,4 @@ export * from "./fulfillmentNeeds";
 export * from "./reminders";
 export * from "./taskCompletions";
 export * from "./shopping";
+export * from "./tasks";

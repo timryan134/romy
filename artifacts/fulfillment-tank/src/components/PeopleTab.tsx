@@ -460,9 +460,6 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const [calView, setCalView] = useState<"day" | "week" | "month">("week");
   const [dayOffset, setDayOffset] = useState(0);
   const [monthOffset, setMonthOffset] = useState(0);
-  const [addingDay, setAddingDay] = useState<number | null>(null);
-  const [form, setForm] = useState({ title: "", startTime: "", endTime: "" });
-  const [saving, setSaving] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
   const togglingIds = useRef<Set<number>>(new Set());
   // Drag state
@@ -483,28 +480,6 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
       setHabits((hd.habits ?? []).filter((h: Habit) => h.active));
     }).finally(() => setLoading(false));
   }, [contactId, BASE]);
-
-  function openForm(day: number) {
-    setAddingDay(day);
-    setForm({ title: "", startTime: "", endTime: "" });
-  }
-
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    if (!form.title.trim() || addingDay === null) return;
-    setSaving(true);
-    const res = await fetch(`${BASE}api/contacts/${contactId}/schedule`, {
-      method: "POST", credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: form.title, dayOfWeek: addingDay, startTime: form.startTime || undefined, endTime: form.endTime || undefined, color: "#7c3aed" }),
-    });
-    const data = await res.json();
-    if (data.item) {
-      setItems(prev => [...prev, data.item].sort((a, b) => a.dayOfWeek - b.dayOfWeek));
-      setAddingDay(null);
-    }
-    setSaving(false);
-  }
 
   async function del(id: number) {
     await fetch(`${BASE}api/contacts/${contactId}/schedule/${id}`, { method: "DELETE", credentials: "include" });
@@ -657,7 +632,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const inp = "bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors";
 
   // ── Plain function (not a component) — renders one day's reminders + items ───
-  function renderDay(day: number, showAddForm = false) {
+  function renderDay(day: number) {
     return (
       <>
         {(habitsByDay[day] ?? []).map(h => (
@@ -713,17 +688,6 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
               )}
             </div>
           ))}
-          {showAddForm && addingDay === day && (
-            <form onSubmit={save} className="flex flex-wrap gap-2 items-center py-1">
-              <input autoFocus value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Event name" className={`${inp} flex-1 min-w-32`} />
-              <input type="time" value={form.startTime} onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))} className={`${inp} [color-scheme:dark]`} />
-              <input type="time" value={form.endTime} onChange={e => setForm(f => ({ ...f, endTime: e.target.value }))} className={`${inp} [color-scheme:dark]`} />
-              <div className="flex gap-1.5">
-                <button type="button" onClick={() => setAddingDay(null)} className="px-3 py-1.5 rounded-lg text-xs text-gray-500 hover:text-white bg-white/5 hover:bg-white/10 transition-colors">Cancel</button>
-                <button type="submit" disabled={saving || !form.title.trim()} className="px-3 py-1.5 rounded-lg text-xs font-medium text-white bg-violet-600 hover:bg-violet-500 disabled:opacity-40 transition-colors">{saving ? "…" : "Add"}</button>
-              </div>
-            </form>
-          )}
         </div>
       </>
     );
@@ -785,12 +749,11 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
             </div>
             {navBtn(() => setDayOffset(dayOffset + 1), "right")}
           </div>
-          <div className="flex items-center justify-between mb-2">
+          <div className="mb-2">
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{DOW_LABELS[viewSchedDay]}</p>
-            <button onClick={() => openForm(viewSchedDay)} className="w-5 h-5 flex items-center justify-center rounded-full text-gray-600 hover:text-violet-400 hover:bg-violet-500/10 transition-all text-base leading-none">+</button>
           </div>
-          {((byDay[viewSchedDay] ?? []).length > 0 || (remindersByDay[viewSchedDay] ?? []).length > 0)
-            ? renderDay(viewSchedDay, true)
+          {((byDay[viewSchedDay] ?? []).length > 0 || (remindersByDay[viewSchedDay] ?? []).length > 0 || (habitsByDay[viewSchedDay] ?? []).length > 0)
+            ? renderDay(viewSchedDay)
             : <p className="text-sm text-gray-600 text-center py-8 italic">Nothing scheduled</p>}
         </div>
       )}
@@ -801,15 +764,12 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
           {[1,2,3,4,5,6,7].map(day => (
             <div key={day} onDragOver={e => onDayDragOver(e, day)} onDrop={e => onDrop(e, day)}
               className={`rounded-xl transition-colors ${dragOverDay === day && dragId.current !== null ? "bg-violet-500/8 ring-1 ring-violet-500/20" : ""}`}>
-              <div className="flex items-center justify-between py-2">
+              <div className="py-2">
                 <p className={`text-xs font-semibold uppercase tracking-wider ${day === todaySchedDay ? "text-violet-400" : "text-gray-400"}`}>
                   {DOW_LABELS[day]}{day === todaySchedDay ? " · today" : ""}
                 </p>
-                {addingDay !== day && (
-                  <button onClick={() => openForm(day)} className="w-5 h-5 mr-3 flex items-center justify-center rounded-full text-gray-600 hover:text-violet-400 hover:bg-violet-500/10 transition-all text-base leading-none">+</button>
-                )}
               </div>
-              {renderDay(day, true)}
+              {renderDay(day)}
             </div>
           ))}
         </div>

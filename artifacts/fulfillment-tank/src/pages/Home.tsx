@@ -38,6 +38,8 @@ import {
 import { PeopleTab, ContactProfile, Avatar, fullName, type Contact, type ContactTab } from "@/components/PeopleTab";
 import { FulfillmentTab } from "@/components/FulfillmentTab";
 import { BuyTab } from "@/components/BuyTab";
+import TasksTab from "@/components/TasksTab";
+import EventsTab from "@/components/EventsTab";
 import { HomeProfilePanel } from "@/components/HomeProfilePanel";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { ProfileSetupModal } from "@/components/ProfileSetupModal";
@@ -4889,7 +4891,7 @@ function CopyLinkButton({ tab, itemId }: { tab: AppTab; itemId: string }) {
 
 // ─── Main Home Component ──────────────────────────────────────────────────────
 
-const VALID_SECTIONS = ["me", "fulfillment", "buy", "manage", "home", "profile"] as const;
+const VALID_SECTIONS = ["me", "fulfillment", "buy", "tasks", "events", "manage", "home", "profile"] as const;
 const VALID_ME_TABS: ContactTab[] = ["schedule", "projects", "goals", "reminders"];
 
 function getInitialTab(): AppTab {
@@ -4939,7 +4941,7 @@ export default function Home() {
 
   // ── My own sections nav ──────────────────────────────────────────────────────
   // "me" = viewing my own ContactProfile sub-tab; "fulfillment" = FulfillmentTab; null = other (settings etc)
-  const [sideSection, setSideSection] = useState<"me" | "fulfillment" | "buy" | "manage" | "home" | "profile" | null>(
+  const [sideSection, setSideSection] = useState<"me" | "fulfillment" | "buy" | "tasks" | "events" | "manage" | "home" | "profile" | null>(
     () => getInitialSection() ?? "me"
   );
   const [meTab, setMeTab] = useState<ContactTab>(getInitialMeTab);
@@ -5205,6 +5207,24 @@ export default function Home() {
               }`}>
               <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
               Buy
+            </button>
+            {/* Tasks */}
+            <button
+              onClick={() => { setSideSection("tasks"); setSelectedMember(null); }}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
+                sideSection === "tasks" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
+              }`}>
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+              Tasks
+            </button>
+            {/* Events */}
+            <button
+              onClick={() => { setSideSection("events"); setSelectedMember(null); }}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
+                sideSection === "events" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
+              }`}>
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              Events
             </button>
           </div>
 
@@ -5656,6 +5676,8 @@ export default function Home() {
           // Panels that don't need the contact guard
           if (sideSection === "fulfillment") return <FulfillmentTab />;
           if (sideSection === "buy") return <BuyTab />;
+          if (sideSection === "tasks" && selfContact) return <TasksTab contactId={selfContact.id} BASE={BASE} />;
+          if (sideSection === "events" && selfContact) return <EventsTab contactId={selfContact.id} BASE={BASE} />;
           if (sideSection === "home") return <HomeProfilePanel />;
           if (sideSection === "profile") return <MyProfilePanel />;
           // Viewing a specific household member
