@@ -512,10 +512,14 @@ router.post("/romy/webhook", async (req, res) => {
       body?.data?.object?.body ?? body?.body;
     const direction: string | undefined =
       body?.data?.object?.direction ?? body?.direction;
+    // OpenPhone sends MMS attachments as an array of { url, type } objects
+    const mediaAttachments: { url: string; type: string }[] =
+      body?.data?.object?.media ?? body?.media ?? [];
 
     // Only handle inbound messages
     if (direction && direction !== "incoming") return;
-    if (!fromPhone || !messageBody?.trim()) return;
+    // Require either text or at least one media attachment
+    if (!fromPhone || (!messageBody?.trim() && mediaAttachments.length === 0)) return;
 
     const romyPhone = process.env.ROMY_PHONE;
 
@@ -697,11 +701,35 @@ router.post("/romy/webhook", async (req, res) => {
 
     // Build message history
     const history = getHistory(fromPhone);
-    const userMsg: Msg = { role: "user", content: messageBody.trim() };
+
+    // If media was attached, build a vision-capable content array
+    const imageAttachments = mediaAttachments.filter(m => m.type?.startsWith("image/"));
+    let userMsg: Msg;
+    if (imageAttachments.length > 0) {
+      const contentParts: OpenAI.Chat.ChatCompletionContentPart[] = [];
+      // Include text first (if any)
+      const textBody = messageBody?.trim() ?? "";
+      if (textBody) contentParts.push({ type: "text", text: textBody });
+      // Then each image
+      for (const img of imageAttachments) {
+        contentParts.push({ type: "image_url", image_url: { url: img.url, detail: "auto" } });
+      }
+      // If picture-only, add a hint so the AI knows there's no accompanying text
+      if (!textBody) contentParts.push({ type: "text", text: "(picture received, no caption)" });
+      userMsg = { role: "user", content: JSON.stringify(contentParts) };
+    } else {
+      userMsg = { role: "user", content: messageBody?.trim() ?? "" };
+    }
+
+    // For the actual OpenAI call, use the rich content when images are present
+    const userMsgForAI: OpenAI.Chat.ChatCompletionMessageParam = imageAttachments.length > 0
+      ? { role: "user", content: JSON.parse(userMsg.content) as OpenAI.Chat.ChatCompletionContentPart[] }
+      : { role: "user", content: userMsg.content };
+
     const allMsgs: OpenAI.Chat.ChatCompletionMessageParam[] = [
       { role: "system", content: await buildSystemPrompt(timezone, remindersText, shoppingText, groupContext) },
       ...history,
-      userMsg,
+      userMsgForAI,
     ];
 
     // Tell browser clients Romy is now thinking
