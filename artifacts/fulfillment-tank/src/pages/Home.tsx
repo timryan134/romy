@@ -298,8 +298,7 @@ function LoginScreen({
         {/* Tagline anchored to bottom-left */}
         <div className="absolute bottom-10 left-10 right-[30%] z-10">
           <p className="text-white/90 text-2xl font-light leading-snug">
-            Your household,<br />
-            <span className="text-purple-300 font-medium">thoughtfully managed.</span>
+            2nd Wife
           </p>
         </div>
       </div>
