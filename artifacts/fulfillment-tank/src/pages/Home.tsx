@@ -870,7 +870,7 @@ export default function Home() {
           </div>
         )}
         {tab === "settings" && !settingsSection && (
-          <SettingsPanel onLogout={logout} onOpenRomyBrain={() => setSettingsSection("romy-brain")} />
+          <SettingsPanel onLogout={logout} onOpenRomyBrain={() => setSettingsSection("romy-brain")} onHouseholdNameSaved={refreshProfile} />
         )}
         </div>
         </div>

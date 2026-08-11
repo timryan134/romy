@@ -17,7 +17,7 @@ const TIMEZONES = [
   { value: "Australia/Sydney",    label: "Sydney (AEST)" },
 ];
 
-export function SettingsPanel({ onLogout, onOpenRomyBrain }: { onLogout: () => void; onOpenRomyBrain: () => void }) {
+export function SettingsPanel({ onLogout, onOpenRomyBrain, onHouseholdNameSaved }: { onLogout: () => void; onOpenRomyBrain: () => void; onHouseholdNameSaved?: () => Promise<void> }) {
   const [timezone, setTimezone] = useState("America/Chicago");
   const [tzSaving, setTzSaving] = useState(false);
   const [tzSaved, setTzSaved] = useState(false);
@@ -49,6 +49,7 @@ export function SettingsPanel({ onLogout, onOpenRomyBrain }: { onLogout: () => v
       });
       setNameSaved(true);
       setTimeout(() => setNameSaved(false), 2000);
+      await onHouseholdNameSaved?.();
     } finally {
       setNameSaving(false);
     }
