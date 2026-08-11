@@ -23,6 +23,8 @@ import {
   remindersTable,
   taskCompletionsTable,
   contactTodosTable,
+  shoppingStoresTable,
+  shoppingItemsTable,
 } from "@workspace/db";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
@@ -34,6 +36,7 @@ const BRAIN_DIR = path.resolve(__dirname, "../romy-brain");
 const BRAIN_FILE_ORDER = [
   "receiving-texts.md",
   "reminders.md",
+  "shopping.md",
   "time-handling.md",
   "formatting.md",
 ];
@@ -122,6 +125,20 @@ function isConfirmationMessage(text: string): boolean {
 async function fetchReminders(householdId: number) {
   return db.select().from(remindersTable)
     .where(and(eq(remindersTable.householdId, householdId), eq(remindersTable.active, true)));
+}
+
+// ── Fetch shopping data for a household ───────────────────────────────────────
+async function fetchShoppingContext(householdId: number): Promise<string> {
+  const [stores, items] = await Promise.all([
+    db.select().from(shoppingStoresTable).where(eq(shoppingStoresTable.householdId, householdId)),
+    db.select().from(shoppingItemsTable).where(eq(shoppingItemsTable.householdId, householdId)),
+  ]);
+  if (items.length === 0) return "No saved shopping items yet.";
+  return items.map(item => {
+    const store = stores.find(s => s.id === item.storeId);
+    const status = item.inCart ? "in cart" : "not in cart";
+    return `[id:${item.id}] "${item.name}"${store ? ` (store: ${store.name})` : ""}${item.quantity ? ` qty: ${item.quantity}` : ""} — ${status}`;
+  }).join("\n");
 }
 
 function formatRemindersForPrompt(reminders: Awaited<ReturnType<typeof fetchReminders>>, timezone: string): string {
@@ -234,6 +251,69 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
   {
     type: "function",
     function: {
+      name: "add_to_cart",
+      description: "Mark an existing shopping item as in_cart = true. Use when the user mentions a known item they want to buy. Check the Shopping Items list in the system prompt first — if the item exists, use this tool.",
+      parameters: {
+        type: "object",
+        properties: {
+          item_id: { type: "number", description: "The id of the shopping item to add to cart." },
+          confirmation_message: { type: "string", description: "Short confirmation to send, e.g. 'Added Listerine to the HEB cart ✓'" },
+        },
+        required: ["item_id", "confirmation_message"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "create_shopping_item",
+      description: "Create a new shopping item the household buys. Optionally associate it with a store (creates the store if it doesn't exist). Use when the user mentions a product that isn't in the known items list yet.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Name of the item, e.g. 'Listerine'." },
+          store_name: { type: "string", description: "Name of the store where this is usually bought, e.g. 'HEB'. Creates the store if it doesn't exist." },
+          quantity: { type: "string", description: "Optional quantity, e.g. '2 bottles'." },
+          add_to_cart: { type: "boolean", description: "Whether to immediately add it to the cart. Default true." },
+          confirmation_message: { type: "string", description: "Short confirmation to send." },
+        },
+        required: ["name", "confirmation_message"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "remove_from_cart",
+      description: "Mark a shopping item as in_cart = false (purchased or no longer needed). Use when the user says they got something or wants to remove an item from the list.",
+      parameters: {
+        type: "object",
+        properties: {
+          item_id: { type: "number", description: "The id of the shopping item to remove from cart." },
+          confirmation_message: { type: "string", description: "Short confirmation to send." },
+        },
+        required: ["item_id", "confirmation_message"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "create_store",
+      description: "Create a new store in the household shopping list. Use when the user mentions a store that doesn't exist yet.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Name of the store, e.g. 'Walmart'." },
+          confirmation_message: { type: "string", description: "Short confirmation to send." },
+        },
+        required: ["name", "confirmation_message"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "reassign_task",
       description: "Move today's todo for a reminder from one household member to another. Use when someone says 'can you move [task] to [person]' or 'can [person] do [task] today instead'. Sends the new owner a heads-up text if they have a phone number.",
       parameters: {
@@ -268,7 +348,7 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
   },
 ];
 
-async function buildSystemPrompt(timezone: string, remindersText: string): Promise<string> {
+async function buildSystemPrompt(timezone: string, remindersText: string, shoppingText: string): Promise<string> {
   const now = new Date();
   const localNow = now.toLocaleString("en-US", {
     timeZone: timezone,
@@ -285,6 +365,12 @@ async function buildSystemPrompt(timezone: string, remindersText: string): Promi
 ## Active Reminders (this household)
 
 ${remindersText}
+
+---
+
+## Shopping Items (this household)
+
+${shoppingText}
 
 ---
 
@@ -400,15 +486,18 @@ router.post("/romy/webhook", async (req, res) => {
     }
     // ───────────────────────────────────────────────────────────────────────
 
-    // Fetch current reminders for context
-    const activeReminders = await fetchReminders(household.id);
+    // Fetch current reminders and shopping context
+    const [activeReminders, shoppingText] = await Promise.all([
+      fetchReminders(household.id),
+      fetchShoppingContext(household.id),
+    ]);
     const remindersText = formatRemindersForPrompt(activeReminders, timezone);
 
     // Build message history
     const history = getHistory(fromPhone);
     const userMsg: Msg = { role: "user", content: messageBody.trim() };
     const allMsgs: OpenAI.Chat.ChatCompletionMessageParam[] = [
-      { role: "system", content: await buildSystemPrompt(timezone, remindersText) },
+      { role: "system", content: await buildSystemPrompt(timezone, remindersText, shoppingText) },
       ...history,
       userMsg,
     ];
@@ -541,6 +630,79 @@ router.post("/romy/webhook", async (req, res) => {
       emitRomyEvent({ type: "done", reply: confirmation });
       conversations.delete(fromPhone);
       console.log(`[romy-webhook] reminder ${args.id} deleted for ${ownerName}`);
+
+    } else if (fnName === "add_to_cart") {
+      const { item_id, confirmation_message } = args;
+      const [item] = await db.update(shoppingItemsTable)
+        .set({ inCart: true, updatedAt: new Date() })
+        .where(and(eq(shoppingItemsTable.id, item_id), eq(shoppingItemsTable.householdId, household.id)))
+        .returning();
+      if (!item) {
+        const msg = "I couldn't find that item. Want me to create it?";
+        await sendSms({ to: fromPhone, content: msg });
+        pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
+        emitRomyEvent({ type: "done", reply: msg });
+      } else {
+        await sendSms({ to: fromPhone, content: confirmation_message });
+        emitRomyEvent({ type: "done", reply: confirmation_message });
+        conversations.delete(fromPhone);
+      }
+
+    } else if (fnName === "create_shopping_item") {
+      const { name, store_name, quantity, add_to_cart: addToCart, confirmation_message } = args;
+
+      // Find or create the store if specified
+      let storeId: number | null = null;
+      if (store_name) {
+        const existingStores = await db.select().from(shoppingStoresTable)
+          .where(eq(shoppingStoresTable.householdId, household.id));
+        const existingStore = existingStores.find(s =>
+          s.name.toLowerCase() === (store_name as string).toLowerCase()
+        );
+        if (existingStore) {
+          storeId = existingStore.id;
+        } else {
+          const [newStore] = await db.insert(shoppingStoresTable)
+            .values({ householdId: household.id, name: store_name as string })
+            .returning();
+          storeId = newStore.id;
+        }
+      }
+
+      await db.insert(shoppingItemsTable).values({
+        householdId: household.id,
+        name: name as string,
+        storeId,
+        quantity: quantity ?? null,
+        inCart: addToCart !== false, // default true
+      });
+
+      await sendSms({ to: fromPhone, content: confirmation_message });
+      emitRomyEvent({ type: "done", reply: confirmation_message });
+      conversations.delete(fromPhone);
+      console.log(`[romy-webhook] shopping item created: "${name}"${store_name ? ` at ${store_name}` : ""}`);
+
+    } else if (fnName === "remove_from_cart") {
+      const { item_id, confirmation_message } = args;
+      await db.update(shoppingItemsTable)
+        .set({ inCart: false, updatedAt: new Date() })
+        .where(and(eq(shoppingItemsTable.id, item_id), eq(shoppingItemsTable.householdId, household.id)));
+      await sendSms({ to: fromPhone, content: confirmation_message });
+      emitRomyEvent({ type: "done", reply: confirmation_message });
+      conversations.delete(fromPhone);
+
+    } else if (fnName === "create_store") {
+      const { name, confirmation_message } = args;
+      const existing = await db.select().from(shoppingStoresTable)
+        .where(eq(shoppingStoresTable.householdId, household.id));
+      const found = existing.find(s => s.name.toLowerCase() === (name as string).toLowerCase());
+      if (!found) {
+        await db.insert(shoppingStoresTable)
+          .values({ householdId: household.id, name: name as string });
+      }
+      await sendSms({ to: fromPhone, content: confirmation_message });
+      emitRomyEvent({ type: "done", reply: confirmation_message });
+      conversations.delete(fromPhone);
 
     } else if (fnName === "reassign_task") {
       const { reminder_id, reminder_description, new_owner_name, note, confirmation_message } = args;

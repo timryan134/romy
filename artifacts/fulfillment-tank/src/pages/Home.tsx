@@ -36,6 +36,7 @@ import {
 } from "recharts";
 import { PeopleTab, ContactProfile, Avatar, fullName, type Contact, type ContactTab } from "@/components/PeopleTab";
 import { FulfillmentTab } from "@/components/FulfillmentTab";
+import { BuyTab } from "@/components/BuyTab";
 import { HomeProfilePanel } from "@/components/HomeProfilePanel";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { ProfileSetupModal } from "@/components/ProfileSetupModal";
@@ -4870,7 +4871,7 @@ function CopyLinkButton({ tab, itemId }: { tab: AppTab; itemId: string }) {
 
 // ─── Main Home Component ──────────────────────────────────────────────────────
 
-const VALID_SECTIONS = ["me", "fulfillment", "manage", "home", "profile"] as const;
+const VALID_SECTIONS = ["me", "fulfillment", "buy", "manage", "home", "profile"] as const;
 const VALID_ME_TABS: ContactTab[] = ["schedule", "projects", "goals", "reminders"];
 
 function getInitialTab(): AppTab {
@@ -4880,7 +4881,7 @@ function getInitialTab(): AppTab {
 function getInitialItemId(): string | undefined {
   return new URLSearchParams(window.location.search).get("item") ?? undefined;
 }
-function getInitialSection(): "me" | "fulfillment" | "manage" | "home" | "profile" | null {
+function getInitialSection(): "me" | "fulfillment" | "buy" | "manage" | "home" | "profile" | null {
   const p = new URLSearchParams(window.location.search).get("section") as typeof VALID_SECTIONS[number] | null;
   return VALID_SECTIONS.includes(p as typeof VALID_SECTIONS[number]) ? p as typeof VALID_SECTIONS[number] : null;
 }
@@ -4920,7 +4921,7 @@ export default function Home() {
 
   // ── My own sections nav ──────────────────────────────────────────────────────
   // "me" = viewing my own ContactProfile sub-tab; "fulfillment" = FulfillmentTab; null = other (settings etc)
-  const [sideSection, setSideSection] = useState<"me" | "fulfillment" | "manage" | "home" | "profile" | null>(
+  const [sideSection, setSideSection] = useState<"me" | "fulfillment" | "buy" | "manage" | "home" | "profile" | null>(
     () => getInitialSection() ?? "me"
   );
   const [meTab, setMeTab] = useState<ContactTab>(getInitialMeTab);
@@ -5177,6 +5178,15 @@ export default function Home() {
               }`}>
               <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>
               Fulfillment
+            </button>
+            {/* Buy */}
+            <button
+              onClick={() => { setSideSection("buy"); setSelectedMember(null); }}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
+                sideSection === "buy" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
+              }`}>
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
+              Buy
             </button>
           </div>
 
@@ -5626,6 +5636,7 @@ export default function Home() {
           const BASE = import.meta.env.BASE_URL;
           // Panels that don't need the contact guard
           if (sideSection === "fulfillment") return <FulfillmentTab />;
+          if (sideSection === "buy") return <BuyTab />;
           if (sideSection === "home") return <HomeProfilePanel />;
           if (sideSection === "profile") return <MyProfilePanel />;
           // Viewing a specific household member

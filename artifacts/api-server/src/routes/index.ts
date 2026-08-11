@@ -24,6 +24,7 @@ import remindersRouter from "./reminders";
 import profileRouter from "./profile";
 import romyBrainRouter from "./romyBrain";
 import fulfillmentNeedsRouter from "./fulfillmentNeeds";
+import shoppingRouter from "./shopping";
 
 const router: IRouter = Router();
 
@@ -52,5 +53,6 @@ router.use(remindersRouter);
 router.use(profileRouter);
 router.use(romyBrainRouter);
 router.use(fulfillmentNeedsRouter);
+router.use(shoppingRouter);
 
 export default router;
