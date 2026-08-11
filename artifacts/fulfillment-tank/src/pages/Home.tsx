@@ -658,16 +658,6 @@ export default function Home() {
                 <NavInfoTooltip text="Your household's name, address, and shared details that Romy uses as context when helping you." />
               </button>
               <button
-                data-dev-id="Nav.Sidebar.HouseholdMembersButton"
-                onClick={() => { setSelectedMember(null); setTab("people"); setSideSection("manage"); }}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
-                  sideSection === "manage" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
-                }`}>
-                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                <span className="flex-1 truncate">Household Members</span>
-                <NavInfoTooltip text="Add and manage everyone in your household as contacts. Each person gets their own schedule, goals, habits, and reminders." />
-              </button>
-              <button
                 data-dev-id="Nav.Sidebar.SettingsButton"
                 onClick={() => { setTab("settings"); setSelectedMember(null); setSideSection(null); }}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
