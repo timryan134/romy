@@ -10,7 +10,6 @@ import {
   db,
   householdContactsTable,
   contactTodosTable,
-  contactProjectsTable,
   contactGoalsTable,
   contactScheduleItemsTable,
   contactHabitsTable,
@@ -94,7 +93,6 @@ router.delete("/contacts/:id", async (req: Request, res: Response) => {
   // Cascade: remove all child records before deleting the contact
   await Promise.all([
     db.delete(contactTodosTable).where(eq(contactTodosTable.contactId, id)),
-    db.delete(contactProjectsTable).where(eq(contactProjectsTable.contactId, id)),
     db.delete(contactGoalsTable).where(eq(contactGoalsTable.contactId, id)),
     db.delete(contactScheduleItemsTable).where(eq(contactScheduleItemsTable.contactId, id)),
   ]);
@@ -179,62 +177,6 @@ router.delete("/contacts/:contactId/todos/:id", async (req: Request, res: Respon
     .where(and(eq(contactTodosTable.id, id), eq(contactTodosTable.contactId, contactId)))
     .returning();
   if (!deleted) { res.status(404).json({ error: "Todo not found for this contact" }); return; }
-  res.json({ ok: true });
-});
-
-// ── Projects ──────────────────────────────────────────────────────────────────
-
-router.get("/contacts/:id/projects", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
-  const contactId = param(req.params.id);
-  if (!await requireContact(contactId, req.householdId!, res)) return;
-  const projects = await db.select().from(contactProjectsTable)
-    .where(eq(contactProjectsTable.contactId, contactId))
-    .orderBy(asc(contactProjectsTable.createdAt));
-  res.json({ projects });
-});
-
-router.post("/contacts/:id/projects", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
-  const contactId = param(req.params.id);
-  if (!await requireContact(contactId, req.householdId!, res)) return;
-  const { name, description, status, dueDate } = req.body ?? {};
-  if (!name?.trim()) { res.status(400).json({ error: "name required" }); return; }
-  const [project] = await db.insert(contactProjectsTable)
-    .values({ contactId, name: name.trim(), description, status: status ?? "todo", dueDate })
-    .returning();
-  res.json({ project });
-});
-
-router.patch("/contacts/:contactId/projects/:id", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
-  const contactId = param(req.params.contactId);
-  const id = param(req.params.id);
-  if (!await requireContact(contactId, req.householdId!, res)) return;
-  const { name, description, status, dueDate } = req.body ?? {};
-  const [project] = await db.update(contactProjectsTable)
-    .set({
-      ...(name !== undefined ? { name } : {}),
-      ...(description !== undefined ? { description } : {}),
-      ...(status !== undefined ? { status } : {}),
-      ...(dueDate !== undefined ? { dueDate } : {}),
-      updatedAt: new Date(),
-    })
-    .where(and(eq(contactProjectsTable.id, id), eq(contactProjectsTable.contactId, contactId)))
-    .returning();
-  if (!project) { res.status(404).json({ error: "Project not found for this contact" }); return; }
-  res.json({ project });
-});
-
-router.delete("/contacts/:contactId/projects/:id", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
-  const contactId = param(req.params.contactId);
-  const id = param(req.params.id);
-  if (!await requireContact(contactId, req.householdId!, res)) return;
-  const [deleted] = await db.delete(contactProjectsTable)
-    .where(and(eq(contactProjectsTable.id, id), eq(contactProjectsTable.contactId, contactId)))
-    .returning();
-  if (!deleted) { res.status(404).json({ error: "Project not found for this contact" }); return; }
   res.json({ ok: true });
 });
 

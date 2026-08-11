@@ -113,7 +113,6 @@ export type Contact = {
 export function fullName(c: Contact) { return [c.firstName, c.lastName].filter(Boolean).join(" "); }
 export type { ContactTab };
 type Todo = { id: number; contactId: number; title: string; done: boolean; priority: string; dueDate?: string; reminderId?: number | null; reminderDate?: string | null; createdAt: string };
-type Project = { id: number; contactId: number; name: string; description?: string; status: string; dueDate?: string; createdAt: string; updatedAt: string };
 type Goal = { id: number; contactId: number; title: string; description?: string; targetDate?: string; status: string; createdAt: string; updatedAt: string };
 type FrequencyType = "daily" | "weekly" | "multiple_weekly" | "specific_days" | "monthly" | "last_weekday_of_month";
 type FrequencyConfig = { day?: number; days?: number[]; count?: number; weekday?: number } | null;
@@ -121,7 +120,7 @@ type Habit = { id: number; contactId: number; title: string; description?: strin
 type HabitCompletion = { id: number; habitId: number; completedDate: string; createdAt: string };
 type ScheduleItem = { id: number; contactId: number; title: string; dayOfWeek: number; startTime?: string; endTime?: string; color: string; recurring: boolean; weekOf?: string; notes?: string; done: boolean; priority?: string | null; createdAt: string };
 type Reminder = { id: number; owner: string; description: string; frequency?: string; intervalMinutes?: number; dayOfWeek?: number; daysOfWeek?: string; dayOfMonth?: number; daysBefore: number; active: boolean; reminderTime?: string; isOneTime?: boolean; dueAt?: string; deliveryChannel?: string; referenceDate?: string; tags?: string };
-type ContactTab = "overview" | "todos" | "schedule" | "projects" | "goals" | "reminders";
+type ContactTab = "overview" | "todos" | "schedule" | "goals" | "reminders";
 
 const AVATAR_COLORS = ["#7c3aed","#2563eb","#059669","#d97706","#dc2626","#db2777","#0891b2","#65a30d"];
 const DOW_LABELS = ["", "Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
@@ -828,89 +827,6 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
       )}
     </div>
     </>
-  );
-}
-
-// ── Projects Sub-tab (Kanban) ──────────────────────────────────────────────────
-function ProjectsTab({ contactId, BASE }: { contactId: number; BASE: string }) {
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [newName, setNewName] = useState("");
-  const [adding, setAdding] = useState(false);
-  const COLS: { id: Project["status"]; label: string }[] = [
-    { id: "todo", label: "To Do" }, { id: "in_progress", label: "In Progress" }, { id: "done", label: "Done" },
-  ];
-
-  useEffect(() => {
-    fetch(`${BASE}api/contacts/${contactId}/projects`, { credentials: "include" })
-      .then(r => r.json()).then(d => setProjects(d.projects ?? [])).finally(() => setLoading(false));
-  }, [contactId, BASE]);
-
-  async function add(e: React.FormEvent) {
-    e.preventDefault();
-    if (!newName.trim()) return;
-    setAdding(true);
-    const res = await fetch(`${BASE}api/contacts/${contactId}/projects`, {
-      method: "POST", credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: newName.trim() }),
-    });
-    const data = await res.json();
-    if (data.project) { setProjects(p => [...p, data.project]); setNewName(""); }
-    setAdding(false);
-  }
-
-  async function moveStatus(id: number, status: string) {
-    const res = await fetch(`${BASE}api/contacts/${contactId}/projects/${id}`, {
-      method: "PATCH", credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    const data = await res.json();
-    if (data.project) setProjects(p => p.map(x => x.id === id ? data.project : x));
-  }
-
-  async function del(id: number) {
-    await fetch(`${BASE}api/contacts/${contactId}/projects/${id}`, { method: "DELETE", credentials: "include" });
-    setProjects(p => p.filter(x => x.id !== id));
-  }
-
-  if (loading) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
-
-  return (
-    <div className="space-y-4">
-      <form onSubmit={add} className="flex gap-2">
-        <input value={newName} onChange={e => setNewName(e.target.value)} placeholder="New project…"
-          className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors" />
-        <button type="submit" disabled={adding || !newName.trim()} className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">Add</button>
-      </form>
-      <div className="grid grid-cols-3 gap-3">
-        {COLS.map(col => (
-          <div key={col.id} className="bg-white/2 border border-white/6 rounded-2xl p-3">
-            <p className="text-xs text-gray-500 uppercase tracking-widest mb-3 font-medium">{col.label}</p>
-            <div className="space-y-2">
-              {projects.filter(p => p.status === col.id).map(p => (
-                <div key={p.id} className="bg-[#13182a] border border-white/8 rounded-xl px-3 py-2.5 group">
-                  <p className="text-sm text-gray-200 mb-2 leading-snug">{p.name}</p>
-                  <div className="flex gap-1 flex-wrap">
-                    {COLS.filter(c => c.id !== col.id).map(c => (
-                      <button key={c.id} onClick={() => moveStatus(p.id, c.id)}
-                        className="text-xs px-2 py-0.5 rounded-lg border border-white/10 text-gray-500 hover:text-white hover:bg-white/5 transition-all">
-                        → {c.label}
-                      </button>
-                    ))}
-                    <button onClick={() => del(p.id)} className="text-xs text-gray-600 hover:text-red-400 ml-auto transition-all">✕</button>
-                  </div>
-                </div>
-              ))}
-              {projects.filter(p => p.status === col.id).length === 0 && (
-                <p className="text-xs text-gray-700 text-center py-4 italic">Empty</p>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -1879,7 +1795,6 @@ export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab,
     { id: "overview", label: "Overview" },
     { id: "todos", label: "To-dos" },
     { id: "schedule", label: "Schedule" },
-    { id: "projects", label: "Projects" },
     { id: "goals", label: "Goals & Habits" },
     { id: "reminders", label: "Reminders" },
   ];
@@ -1905,7 +1820,6 @@ export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab,
         {subTab === "overview" && <OverviewTab contact={contact} BASE={BASE} onUpdated={onUpdated} onDeleted={onDeleted} />}
         {subTab === "todos" && <TodosTab contactId={contact.id} BASE={BASE} />}
         {subTab === "schedule" && <ScheduleTab contactId={contact.id} BASE={BASE} />}
-        {subTab === "projects" && <ProjectsTab contactId={contact.id} BASE={BASE} />}
         {subTab === "goals" && <GoalsAndHabitsSubTab contactId={contact.id} BASE={BASE} />}
         {subTab === "reminders" && <RemindersSubTab contactId={contact.id} contact={contact} BASE={BASE} />}
       </div>

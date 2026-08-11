@@ -58,21 +58,6 @@ export const contactTodosTable = pgTable("contact_todos", {
 export type ContactTodo = typeof contactTodosTable.$inferSelect;
 export type InsertContactTodo = typeof contactTodosTable.$inferInsert;
 
-// ── Contact Projects ──────────────────────────────────────────────────────────
-export const contactProjectsTable = pgTable("contact_projects", {
-  id: serial("id").primaryKey(),
-  contactId: integer("contact_id").notNull(),
-  name: varchar("name", { length: 200 }).notNull(),
-  description: text("description"),
-  status: varchar("status", { length: 20 }).notNull().default("todo"), // "todo" | "in_progress" | "done"
-  dueDate: varchar("due_date", { length: 20 }),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-});
-
-export type ContactProject = typeof contactProjectsTable.$inferSelect;
-export type InsertContactProject = typeof contactProjectsTable.$inferInsert;
-
 // ── Contact Goals ─────────────────────────────────────────────────────────────
 export const contactGoalsTable = pgTable("contact_goals", {
   id: serial("id").primaryKey(),
