@@ -50,8 +50,8 @@ function CyclingSubtitle() {
       setTimeout(() => {
         setIdx(i => (i + 1) % SUBTITLE_PHRASES.length);
         setVisible(true);
-      }, 600);
-    }, 10600);
+      }, 1800);
+    }, 11800);
     return () => clearInterval(interval);
   }, []);
 
@@ -59,7 +59,7 @@ function CyclingSubtitle() {
     <span
       style={{
         opacity: visible ? 1 : 0,
-        transition: "opacity 0.6s ease-in-out",
+        transition: "opacity 1.8s ease-in-out",
         textShadow: visible
           ? "0 0 8px rgba(167,139,250,0.7), 0 0 20px rgba(103,232,249,0.35)"
           : "none",
