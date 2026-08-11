@@ -5,6 +5,7 @@ import { requireAuth } from "../middleware/requireAuth";
 import healthRouter from "./health";
 import authRouter from "./auth";
 import configRouter from "./config";
+import costsRouter from "./costs";
 
 // ── Protected routes (requireAuth applied below) ───────────────────────────────
 import entriesRouter from "./entries";
@@ -44,6 +45,7 @@ router.use(configRouter);
 // All routes below require an authenticated session
 router.use(requireAuth);
 
+router.use(costsRouter);
 router.use(entriesRouter);
 router.use(ideasRouter);
 router.use(categoriesRouter);

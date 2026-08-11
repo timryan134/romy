@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { RomyBrain } from "./RomyBrain";
+import { CostTracker } from "./CostTracker";
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -83,6 +84,15 @@ export function SettingsPanel({ onLogout }: { onLogout: () => void }) {
 
       {/* Romy's Brain */}
       <RomyBrain />
+
+      {/* Usage Costs */}
+      <div data-dev-id="Settings.CostTrackerSection" className="bg-[#13182a] border border-white/8 rounded-2xl px-6 py-5 space-y-4">
+        <div>
+          <p className="text-sm font-semibold text-white">Usage Costs</p>
+          <p className="text-xs text-gray-500 mt-0.5">SMS and AI spend tracked per billing cycle</p>
+        </div>
+        <CostTracker />
+      </div>
 
       {/* Account */}
       <div data-dev-id="Settings.AccountSection" className="bg-[#13182a] border border-white/8 rounded-2xl px-6 py-4 flex items-center justify-between">

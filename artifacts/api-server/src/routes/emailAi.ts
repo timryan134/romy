@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db, emailAiSettingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
+import { logAiCost } from "../lib/costTracking";
 
 const router: IRouter = Router();
 
@@ -66,6 +67,12 @@ router.post("/email-ai/generate", async (req, res) => {
 
   const data = await response.json();
   const text = data.choices?.[0]?.message?.content?.trim() ?? "";
+
+  // Log AI cost using actual token usage from response
+  if (data.usage && req.householdId) {
+    logAiCost(req.householdId, "ai_email", data.usage.prompt_tokens ?? 0, data.usage.completion_tokens ?? 0).catch(() => {});
+  }
+
   res.json({ text });
 });
 

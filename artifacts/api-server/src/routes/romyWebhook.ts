@@ -28,12 +28,15 @@ import {
 } from "@workspace/db";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
+import { webhookContext, logSmsCost, logAiCost } from "../lib/costTracking";
 
 const ROMY_SIGNATURE = "\n\u2014 Romy ✦";
 
-/** Send an SMS from Romy, appending her signature to every message. */
+/** Send an SMS from Romy, appending her signature and logging the $0.01 cost. */
 async function romySend(to: string, content: string): Promise<void> {
   await sendSms({ to, content: content + ROMY_SIGNATURE });
+  const ctx = webhookContext.getStore();
+  if (ctx) logSmsCost(ctx.householdId).catch(() => {});
 }
 import { emitRomyEvent } from "../lib/romyEvents";
 import fs from "node:fs/promises";
@@ -452,6 +455,7 @@ router.post("/romy/webhook", async (req, res) => {
     const { household, ownerName, contactId } = result;
     const timezone = household.timezone ?? "America/Chicago";
 
+    await webhookContext.run({ householdId: household.id }, async () => {
     // ── Confirmation intercept ──────────────────────────────────────────────
     // If the sender has reminders awaiting confirmation AND this message looks
     // like an acknowledgement, mark them confirmed and skip the AI entirely.
@@ -540,6 +544,11 @@ router.post("/romy/webhook", async (req, res) => {
       tools: TOOLS,
       tool_choice: "required",
     });
+
+    // Log AI cost from actual token usage
+    if (completion.usage) {
+      logAiCost(household.id, "ai_romy", completion.usage.prompt_tokens, completion.usage.completion_tokens).catch(() => {});
+    }
 
     const choice = completion.choices[0];
     const toolCall = choice?.message?.tool_calls?.[0];
@@ -878,6 +887,7 @@ router.post("/romy/webhook", async (req, res) => {
       pushHistory(fromPhone, [userMsg, { role: "assistant", content: reportText }]);
       console.log(`[romy-webhook] EOD report sent for tag "${tag}" — ${todayCompletions.length} completions`);
     }
+    }); // end webhookContext.run
   } catch (err) {
     console.error("[romy-webhook] error:", err);
   }
