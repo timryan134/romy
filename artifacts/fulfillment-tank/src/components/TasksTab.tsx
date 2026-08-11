@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { TagChips, TagPicker } from "./TagPicker";
 
 type Priority = "low" | "medium" | "high" | null;
 type Task = {
@@ -8,10 +9,11 @@ type Task = {
   location: string | null;
   completed: boolean;
   isChore: boolean;
-  dayOfWeek: number | null; // 1=Mon…7=Sun
-  dueDate: string | null;   // YYYY-MM-DD
+  dayOfWeek: number | null;
+  dueDate: string | null;
   priority: Priority;
   notes: string | null;
+  tags: string | null;
   createdAt: string;
 };
 
@@ -50,6 +52,7 @@ export default function TasksTab({ contactId, BASE }: { contactId: number; BASE:
   const [fDueDate, setFDueDate] = useState("");
   const [fPriority, setFPriority] = useState<string>("");
   const [fNotes, setFNotes] = useState("");
+  const [fTags, setFTags] = useState<string[]>([]);
 
   useEffect(() => {
     fetch(`${BASE}api/contacts/${contactId}/tasks`, { credentials: "include" })
@@ -58,7 +61,7 @@ export default function TasksTab({ contactId, BASE }: { contactId: number; BASE:
 
   function resetForm() {
     setFTitle(""); setFLocation(""); setFIsChore(false); setFDay(1);
-    setFDueDate(""); setFPriority(""); setFNotes(""); setAdding(false);
+    setFDueDate(""); setFPriority(""); setFNotes(""); setFTags([]); setAdding(false);
   }
 
   async function save(e: React.FormEvent) {
@@ -76,6 +79,7 @@ export default function TasksTab({ contactId, BASE }: { contactId: number; BASE:
         dueDate: !fIsChore && fDueDate ? fDueDate : null,
         priority: fPriority || null,
         notes: fNotes.trim() || null,
+        tags: fTags.length ? fTags : null,
       }),
     });
     const data = await res.json();
@@ -165,6 +169,7 @@ export default function TasksTab({ contactId, BASE }: { contactId: number; BASE:
               </span>
             )}
           </div>
+          <TagChips tags={task.tags} className="mt-1.5" />
         </div>
         {/* Delete */}
         <button onClick={() => del(task.id)}
@@ -243,6 +248,9 @@ export default function TasksTab({ contactId, BASE }: { contactId: number; BASE:
               </button>
             ))}
           </div>
+
+          {/* Tags */}
+          <TagPicker BASE={BASE} value={fTags} onChange={setFTags} />
 
           <div className="flex gap-2 justify-end pt-1">
             <button type="button" onClick={resetForm} className={`${btn} text-gray-500 hover:text-white bg-white/5 hover:bg-white/10`}>Cancel</button>

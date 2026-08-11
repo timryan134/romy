@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request, type Response } from "express";
 import { db, reportSchedulesTable } from "@workspace/db";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNotNull } from "drizzle-orm";
 
 const router: IRouter = Router();
 
@@ -12,6 +12,20 @@ router.get("/reports", async (req: Request, res: Response) => {
     .where(eq(reportSchedulesTable.householdId, req.householdId!))
     .orderBy(asc(reportSchedulesTable.createdAt));
   res.json({ reports });
+});
+
+// ── GET /api/report-tags ──────────────────────────────────────────────────────
+// Returns all reports that have a tag set — used by item forms for the tag picker.
+router.get("/report-tags", async (req: Request, res: Response) => {
+  const reports = await db
+    .select({ id: reportSchedulesTable.id, title: reportSchedulesTable.title, tag: reportSchedulesTable.tag })
+    .from(reportSchedulesTable)
+    .where(and(
+      eq(reportSchedulesTable.householdId, req.householdId!),
+      isNotNull(reportSchedulesTable.tag),
+    ))
+    .orderBy(asc(reportSchedulesTable.title));
+  res.json({ tags: reports });
 });
 
 // ── POST /api/reports ─────────────────────────────────────────────────────────
@@ -27,6 +41,7 @@ router.post("/reports", async (req: Request, res: Response) => {
     res.status(400).json({ error: "title is required" }); return;
   }
 
+  const { tag } = req.body ?? {};
   const sectionsStr = Array.isArray(sections) ? sections.join(",") : (sections ?? "tasks,habits");
 
   const [report] = await db.insert(reportSchedulesTable).values({
@@ -40,6 +55,7 @@ router.post("/reports", async (req: Request, res: Response) => {
     deliveryChannel: deliveryChannel ?? "sms",
     recipientPhone:  recipientPhone?.trim() ?? null,
     recipientEmail:  recipientEmail?.trim() ?? null,
+    tag:             tag?.trim() || null,
     sections:        sectionsStr,
     active:          active !== false,
   }).returning();
@@ -56,7 +72,7 @@ router.put("/reports/:id", async (req: Request, res: Response) => {
     title, description, frequency, sendTime,
     dayOfWeek, dayOfMonth,
     deliveryChannel, recipientPhone, recipientEmail,
-    sections, active,
+    sections, tag, active,
   } = req.body ?? {};
 
   const updates: Record<string, unknown> = { updatedAt: new Date() };
@@ -70,6 +86,7 @@ router.put("/reports/:id", async (req: Request, res: Response) => {
   if (recipientPhone  !== undefined) updates.recipientPhone  = recipientPhone?.trim() ?? null;
   if (recipientEmail  !== undefined) updates.recipientEmail  = recipientEmail?.trim() ?? null;
   if (sections    !== undefined) updates.sections = Array.isArray(sections) ? sections.join(",") : sections;
+  if (tag         !== undefined) updates.tag             = tag?.trim() || null;
   if (active      !== undefined) updates.active          = Boolean(active);
 
   const [report] = await db.update(reportSchedulesTable)

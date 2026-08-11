@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { TagChips, TagPicker } from "./TagPicker";
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -14,6 +15,7 @@ interface Chore {
   intervalDays: number | null;
   lastDoneAt: string | null;
   nextDueAt: string | null;
+  tags: string | null;
   createdAt: string;
 }
 
@@ -67,6 +69,7 @@ function AddForm({ onAdded, onCancel }: AddFormProps) {
   const [intervalType, setIntervalType] = useState<IntervalType>("weekly");
   const [intervalDays, setIntervalDays] = useState(2);
   const [notes, setNotes]               = useState("");
+  const [tags, setTags]                 = useState<string[]>([]);
   const [saving, setSaving]             = useState(false);
   const [error, setError]               = useState("");
 
@@ -80,7 +83,11 @@ function AddForm({ onAdded, onCancel }: AddFormProps) {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: title.trim(), intervalType, intervalDays, notes: notes.trim() || null }),
+        body: JSON.stringify({
+          title: title.trim(), intervalType, intervalDays,
+          notes: notes.trim() || null,
+          tags: tags.length ? tags : null,
+        }),
       });
       const d = await r.json();
       if (!r.ok) { setError(d.error ?? "Failed"); return; }
@@ -137,6 +144,9 @@ function AddForm({ onAdded, onCancel }: AddFormProps) {
         className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-violet-500/50 resize-none"
       />
 
+      {/* Tag picker */}
+      <TagPicker BASE={BASE} value={tags} onChange={setTags} />
+
       {error && <p className="text-xs text-red-400">{error}</p>}
 
       <div className="flex gap-2 justify-end">
@@ -170,13 +180,13 @@ function ChoreCard({ chore, onDone, onDelete, markingDone }: ChoreCardProps) {
   const soon = days !== null && days > 0 && days <= 3;
 
   return (
-    <div className={`bg-[#13182a] border rounded-2xl px-5 py-4 flex items-center gap-4 group transition-all ${
+    <div className={`bg-[#13182a] border rounded-2xl px-5 py-4 flex items-start gap-4 group transition-all ${
       overdue  ? "border-red-500/25 bg-red-500/5"
       : dueToday ? "border-amber-500/25"
       : "border-white/8 hover:border-white/15"
     }`}>
       {/* Status dot */}
-      <div className={`w-2 h-2 rounded-full shrink-0 ${
+      <div className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${
         overdue ? "bg-red-400" : dueToday ? "bg-amber-400 animate-pulse" : soon ? "bg-amber-300" : "bg-gray-700"
       }`} />
 
@@ -191,6 +201,7 @@ function ChoreCard({ chore, onDone, onDelete, markingDone }: ChoreCardProps) {
         {chore.notes && (
           <p className="text-xs text-gray-600 mt-1 truncate">{chore.notes}</p>
         )}
+        <TagChips tags={chore.tags} className="mt-2" />
       </div>
 
       {/* Actions */}

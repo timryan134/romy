@@ -181,10 +181,10 @@ router.get("/contacts/:id/goals", async (req: Request, res: Response) => {
 router.post("/contacts/:id/goals", async (req: Request, res: Response) => {
   const contactId = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
-  const { title, description, targetDate } = req.body ?? {};
+  const { title, description, targetDate, tags } = req.body ?? {};
   if (!title?.trim()) { res.status(400).json({ error: "title required" }); return; }
   const [goal] = await db.insert(contactGoalsTable)
-    .values({ contactId, title: title.trim(), description, targetDate })
+    .values({ contactId, title: title.trim(), description, targetDate, tags: Array.isArray(tags) ? tags.join(",") : (tags?.trim() || null) })
     .returning();
   res.json({ goal });
 });
@@ -193,13 +193,14 @@ router.patch("/contacts/:contactId/goals/:id", async (req: Request, res: Respons
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
-  const { title, description, targetDate, status } = req.body ?? {};
+  const { title, description, targetDate, status, tags } = req.body ?? {};
   const [goal] = await db.update(contactGoalsTable)
     .set({
       ...(title !== undefined ? { title } : {}),
       ...(description !== undefined ? { description } : {}),
       ...(targetDate !== undefined ? { targetDate } : {}),
       ...(status !== undefined ? { status } : {}),
+      ...(tags !== undefined ? { tags: Array.isArray(tags) ? tags.join(",") : (tags?.trim() || null) } : {}),
       updatedAt: new Date(),
     })
     .where(and(eq(contactGoalsTable.id, id), eq(contactGoalsTable.contactId, contactId)))
@@ -300,10 +301,10 @@ router.get("/contacts/:id/habits", async (req: Request, res: Response) => {
 router.post("/contacts/:id/habits", async (req: Request, res: Response) => {
   const contactId = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
-  const { title, description, frequencyType, frequencyConfig } = req.body ?? {};
+  const { title, description, frequencyType, frequencyConfig, tags } = req.body ?? {};
   if (!title?.trim()) { res.status(400).json({ error: "title required" }); return; }
   const [habit] = await db.insert(contactHabitsTable)
-    .values({ contactId, title: title.trim(), description, frequencyType: frequencyType ?? "daily", frequencyConfig: frequencyConfig ?? null })
+    .values({ contactId, title: title.trim(), description, frequencyType: frequencyType ?? "daily", frequencyConfig: frequencyConfig ?? null, tags: Array.isArray(tags) ? tags.join(",") : (tags?.trim() || null) })
     .returning();
   res.json({ habit });
 });
@@ -312,13 +313,14 @@ router.patch("/contacts/:contactId/habits/:id", async (req: Request, res: Respon
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
-  const { title, description, frequencyType, frequencyConfig } = req.body ?? {};
+  const { title, description, frequencyType, frequencyConfig, tags } = req.body ?? {};
   const [habit] = await db.update(contactHabitsTable)
     .set({
       ...(title !== undefined ? { title } : {}),
       ...(description !== undefined ? { description } : {}),
       ...(frequencyType !== undefined ? { frequencyType } : {}),
       ...(frequencyConfig !== undefined ? { frequencyConfig } : {}),
+      ...(tags !== undefined ? { tags: Array.isArray(tags) ? tags.join(",") : (tags?.trim() || null) } : {}),
       updatedAt: new Date(),
     })
     .where(and(eq(contactHabitsTable.id, id), eq(contactHabitsTable.contactId, contactId)))

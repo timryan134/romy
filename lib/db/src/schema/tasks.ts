@@ -13,6 +13,8 @@ export const contactTasksTable = pgTable("contact_tasks", {
   dueDate: varchar("due_date", { length: 20 }), // YYYY-MM-DD — used when isChore=false
   priority: varchar("priority", { length: 10 }), // 'low' | 'medium' | 'high'
   notes: text("notes"),
+  // comma-separated report tag slugs
+  tags: varchar("tags", { length: 500 }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -33,6 +35,8 @@ export const contactEventsTable = pgTable("contact_events", {
   dayOfWeek: integer("day_of_week"), // 1=Mon…7=Sun — used when isRepeating=true
   eventDate: varchar("event_date", { length: 20 }), // YYYY-MM-DD — used when isRepeating=false
   notes: text("notes"),
+  // comma-separated report tag slugs
+  tags: varchar("tags", { length: 500 }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

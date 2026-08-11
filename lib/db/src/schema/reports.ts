@@ -18,6 +18,8 @@ export const reportSchedulesTable = pgTable("report_schedules", {
   deliveryChannel: varchar("delivery_channel", { length: 20 }).notNull().default("sms"),
   recipientPhone:  varchar("recipient_phone", { length: 30 }),
   recipientEmail:  varchar("recipient_email", { length: 200 }),
+  // The slug users apply to items to include them in this report (e.g. "wife-check-in")
+  tag:             varchar("tag", { length: 100 }),
   // Content — comma-separated bucket names
   sections:        varchar("sections", { length: 500 }).notNull().default("tasks,habits"),
   active:          boolean("active").notNull().default(true),

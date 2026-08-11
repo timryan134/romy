@@ -66,6 +66,8 @@ export const contactGoalsTable = pgTable("contact_goals", {
   description: text("description"),
   targetDate: varchar("target_date", { length: 20 }),
   status: varchar("status", { length: 20 }).notNull().default("active"), // "active" | "achieved" | "dropped"
+  // comma-separated report tag slugs
+  tags: varchar("tags", { length: 500 }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -85,6 +87,8 @@ export const contactHabitsTable = pgTable("contact_habits", {
   // monthly: { day: 1-31 }  last_weekday_of_month: { weekday: 0-6 }
   frequencyConfig: jsonb("frequency_config"),
   active: boolean("active").notNull().default(true),
+  // comma-separated report tag slugs
+  tags: varchar("tags", { length: 500 }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });

@@ -41,7 +41,7 @@ router.get("/chores", async (req, res) => {
 // ── POST /api/chores ──────────────────────────────────────────────────────────
 
 router.post("/chores", async (req, res) => {
-  const { title, notes, intervalType, intervalDays } = req.body ?? {};
+  const { title, notes, intervalType, intervalDays, tags } = req.body ?? {};
 
   if (!title?.trim()) { res.status(400).json({ error: "title required" }); return; }
   if (!VALID_INTERVAL_TYPES.includes(intervalType)) {
@@ -56,6 +56,8 @@ router.post("/chores", async (req, res) => {
   // Start as due now so it surfaces immediately
   const nextDueAt = new Date();
 
+  const tagsStr = Array.isArray(tags) ? tags.join(",") : (tags?.trim() || null);
+
   const [row] = await db.insert(choresTable).values({
     householdId:  req.householdId!,
     title:        title.trim(),
@@ -63,6 +65,7 @@ router.post("/chores", async (req, res) => {
     intervalType,
     intervalDays: intervalType === "custom" ? Number(intervalDays) : null,
     nextDueAt,
+    tags:         tagsStr,
   }).returning();
 
   res.status(201).json({ chore: row });
@@ -72,13 +75,14 @@ router.post("/chores", async (req, res) => {
 
 router.patch("/chores/:id", async (req, res) => {
   const id = Number(req.params.id);
-  const { title, notes, intervalType, intervalDays } = req.body ?? {};
+  const { title, notes, intervalType, intervalDays, tags } = req.body ?? {};
 
   const updates: Partial<typeof choresTable.$inferInsert> = {
     updatedAt: new Date(),
   };
   if (title !== undefined)        updates.title = title.trim();
   if (notes !== undefined)        updates.notes = notes?.trim() || null;
+  if (tags  !== undefined)        updates.tags  = Array.isArray(tags) ? tags.join(",") : (tags?.trim() || null);
   if (intervalType !== undefined) {
     if (!VALID_INTERVAL_TYPES.includes(intervalType)) {
       res.status(400).json({ error: "invalid intervalType" }); return;

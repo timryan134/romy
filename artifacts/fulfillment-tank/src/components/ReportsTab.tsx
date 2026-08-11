@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { TagChips } from "./TagPicker";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -13,6 +14,7 @@ interface ReportSchedule {
   deliveryChannel: "sms" | "email";
   recipientPhone: string | null;
   recipientEmail: string | null;
+  tag: string | null;
   sections: string;
   active: boolean;
   lastSentAt: string | null;
@@ -70,6 +72,7 @@ function deliveryLabel(r: ReportSchedule): string {
 const BLANK_FORM = {
   title: "",
   description: "",
+  tag: "",
   frequency: "daily" as "daily" | "weekly" | "monthly",
   sendTime: "08:00",
   dayOfWeek: 1,
@@ -134,6 +137,26 @@ function ReportForm({
           placeholder="What is this report for?"
           className="w-full bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/20"
         />
+      </div>
+
+      {/* Tag */}
+      <div>
+        <label className="block text-xs font-semibold text-gray-400 mb-1.5">
+          Tag <span className="text-gray-600 font-normal">(apply this to chores, tasks, habits, etc. to include them)</span>
+        </label>
+        <div className="relative">
+          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 text-sm select-none">#</span>
+          <input
+            type="text"
+            value={form.tag}
+            onChange={e => setForm(f => ({ ...f, tag: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/--+/g, "-") }))}
+            placeholder="wife-check-in"
+            className="w-full pl-7 bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-violet-300 placeholder-gray-600 focus:outline-none focus:border-violet-500/50 focus:ring-1 focus:ring-violet-500/20"
+          />
+        </div>
+        {form.tag && (
+          <p className="text-[10px] text-gray-600 mt-1">Items tagged <span className="text-violet-400">#{form.tag}</span> will be included in this report.</p>
+        )}
       </div>
 
       {/* Frequency */}
@@ -316,6 +339,7 @@ export default function ReportsTab({ BASE }: { BASE: string }) {
         ...form,
         sections: form.sections,
         description: form.description.trim() || null,
+        tag: form.tag.trim() || null,
         recipientPhone: form.recipientPhone.trim() || null,
         recipientEmail: form.recipientEmail.trim() || null,
         dayOfWeek: form.frequency === "weekly"  ? form.dayOfWeek  : null,
@@ -373,6 +397,7 @@ export default function ReportsTab({ BASE }: { BASE: string }) {
     return {
       title:           editing.title,
       description:     editing.description ?? "",
+      tag:             editing.tag ?? "",
       frequency:       editing.frequency as FormState["frequency"],
       sendTime:        editing.sendTime,
       dayOfWeek:       editing.dayOfWeek ?? 1,
@@ -468,6 +493,11 @@ export default function ReportsTab({ BASE }: { BASE: string }) {
                       <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-md border capitalize ${FREQ_COLORS[r.frequency]}`}>
                         {r.frequency}
                       </span>
+                      {r.tag && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300 border border-violet-500/25">
+                          #{r.tag}
+                        </span>
+                      )}
                     </div>
                     {r.description && (
                       <p className="text-xs text-gray-500 mt-0.5">{r.description}</p>

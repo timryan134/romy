@@ -16,7 +16,7 @@ router.get("/contacts/:contactId/tasks", async (req, res) => {
 // POST /api/contacts/:contactId/tasks
 router.post("/contacts/:contactId/tasks", async (req, res) => {
   const contactId = parseInt(req.params.contactId, 10);
-  const { title, location, isChore, dayOfWeek, dueDate, priority, notes } = req.body;
+  const { title, location, isChore, dayOfWeek, dueDate, priority, notes, tags } = req.body;
   if (!title?.trim()) { res.status(400).json({ error: "title required" }); return; }
   const [task] = await db.insert(contactTasksTable).values({
     contactId,
@@ -27,6 +27,7 @@ router.post("/contacts/:contactId/tasks", async (req, res) => {
     dueDate: !isChore ? (dueDate ?? null) : null,
     priority: priority ?? null,
     notes: notes?.trim() || null,
+    tags: Array.isArray(tags) ? tags.join(",") : (tags?.trim() || null),
   }).returning();
   res.status(201).json({ task });
 });
@@ -36,7 +37,7 @@ router.patch("/contacts/:contactId/tasks/:taskId", async (req, res) => {
   const taskId = parseInt(req.params.taskId, 10);
   const contactId = parseInt(req.params.contactId, 10);
   const updates: Record<string, any> = { updatedAt: new Date() };
-  const { title, location, completed, isChore, dayOfWeek, dueDate, priority, notes } = req.body;
+  const { title, location, completed, isChore, dayOfWeek, dueDate, priority, notes, tags } = req.body;
   if (title !== undefined) updates.title = title.trim();
   if (location !== undefined) updates.location = location?.trim() || null;
   if (completed !== undefined) updates.completed = completed;
@@ -45,6 +46,7 @@ router.patch("/contacts/:contactId/tasks/:taskId", async (req, res) => {
   if (dueDate !== undefined) updates.dueDate = dueDate;
   if (priority !== undefined) updates.priority = priority;
   if (notes !== undefined) updates.notes = notes;
+  if (tags !== undefined) updates.tags = Array.isArray(tags) ? tags.join(",") : (tags?.trim() || null);
   const [task] = await db.update(contactTasksTable).set(updates)
     .where(and(eq(contactTasksTable.id, taskId), eq(contactTasksTable.contactId, contactId)))
     .returning();

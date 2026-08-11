@@ -2,6 +2,7 @@ import { AddressAutocomplete } from "./AddressAutocomplete";
 import { MiniMap } from "./MiniMap";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
+import { TagChips, TagPicker } from "./TagPicker";
 
 // ── Celebration ────────────────────────────────────────────────────────────────
 function playCelebrationSound() {
@@ -1029,6 +1030,7 @@ function GoalsSubTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const [gTitle, setGTitle] = useState("");
   const [gDesc, setGDesc] = useState("");
   const [gDate, setGDate] = useState("");
+  const [gTags, setGTags] = useState<string[]>([]);
   const [gSaving, setGSaving] = useState(false);
 
   useEffect(() => {
@@ -1043,10 +1045,10 @@ function GoalsSubTab({ contactId, BASE }: { contactId: number; BASE: string }) {
     const res = await fetch(`${BASE}api/contacts/${contactId}/goals`, {
       method: "POST", credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: gTitle.trim(), description: gDesc.trim() || undefined, targetDate: gDate || undefined }),
+      body: JSON.stringify({ title: gTitle.trim(), description: gDesc.trim() || undefined, targetDate: gDate || undefined, tags: gTags.length ? gTags : undefined }),
     });
     const data = await res.json();
-    if (data.goal) { setGoals(g => [...g, data.goal]); setGTitle(""); setGDesc(""); setGDate(""); setShowGoalForm(false); }
+    if (data.goal) { setGoals(g => [...g, data.goal]); setGTitle(""); setGDesc(""); setGDate(""); setGTags([]); setShowGoalForm(false); }
     setGSaving(false);
   }
 
@@ -1096,6 +1098,7 @@ function GoalsSubTab({ contactId, BASE }: { contactId: number; BASE: string }) {
             <label className="text-xs text-gray-500 whitespace-nowrap">Achieve by</label>
             <input type="date" value={gDate} onChange={e => setGDate(e.target.value)} className={selectCls} />
           </div>
+          <TagPicker BASE={BASE} value={gTags} onChange={setGTags} />
           <button type="submit" disabled={gSaving || !gTitle.trim()}
             className="w-full py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">
             {gSaving ? "Saving…" : "Create goal"}
@@ -1113,6 +1116,7 @@ function GoalsSubTab({ contactId, BASE }: { contactId: number; BASE: string }) {
               {g.targetDate && (
                 <p className="text-xs text-gray-600 mt-1">🎯 Achieve by <span className="text-gray-400">{new Date(g.targetDate + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span></p>
               )}
+              <TagChips tags={(g as any).tags} className="mt-2" />
               <div className="flex gap-1 mt-2.5">
                 {(["active","achieved","dropped"] as const).map(s => (
                   <button key={s} onClick={() => updateGoalStatus(g.id, s)}
@@ -1138,6 +1142,7 @@ function HabitsSubTab({ contactId, BASE }: { contactId: number; BASE: string }) 
   const [showHabitForm, setShowHabitForm] = useState(false);
   const [hTitle, setHTitle] = useState("");
   const [hDesc, setHDesc] = useState("");
+  const [hTags, setHTags] = useState<string[]>([]);
   const [freqType, setFreqType] = useState<FrequencyType>("daily");
   const [freqDay, setFreqDay] = useState(1);
   const [freqCount, setFreqCount] = useState(3);
@@ -1170,10 +1175,10 @@ function HabitsSubTab({ contactId, BASE }: { contactId: number; BASE: string }) 
     const res = await fetch(`${BASE}api/contacts/${contactId}/habits`, {
       method: "POST", credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: hTitle.trim(), description: hDesc.trim() || undefined, frequencyType: freqType, frequencyConfig: buildFreqConfig() }),
+      body: JSON.stringify({ title: hTitle.trim(), description: hDesc.trim() || undefined, frequencyType: freqType, frequencyConfig: buildFreqConfig(), tags: hTags.length ? hTags : undefined }),
     });
     const data = await res.json();
-    if (data.habit) { setHabits(h => [...h, data.habit]); setHTitle(""); setHDesc(""); setFreqType("daily"); setShowHabitForm(false); }
+    if (data.habit) { setHabits(h => [...h, data.habit]); setHTitle(""); setHDesc(""); setFreqType("daily"); setHTags([]); setShowHabitForm(false); }
     setHSaving(false);
   }
 
@@ -1296,6 +1301,7 @@ function HabitsSubTab({ contactId, BASE }: { contactId: number; BASE: string }) 
               </div>
             )}
           </div>
+          <TagPicker BASE={BASE} value={hTags} onChange={setHTags} />
           <button type="submit" disabled={hSaving || !hTitle.trim()}
             className="w-full py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">
             {hSaving ? "Saving…" : "Create habit"}
@@ -1327,6 +1333,7 @@ function HabitsSubTab({ contactId, BASE }: { contactId: number; BASE: string }) 
                     <span className="text-xs text-orange-400">🔥 {streak} day streak</span>
                   ) : null}
                 </div>
+                <TagChips tags={(h as any).tags} className="mt-1.5" />
               </div>
               <button onClick={() => deleteHabit(h.id)} className="text-xs text-gray-600 hover:text-red-400 transition-all mt-0.5 shrink-0">✕</button>
             </div>
