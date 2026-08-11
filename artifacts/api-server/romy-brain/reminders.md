@@ -73,7 +73,12 @@ If the reference is ambiguous, use the reply tool to ask which one.
 
 ## Creating
 
-Use `create_reminder` when you have both WHAT and WHEN. If either is missing, ask for it first.
+Use `create_reminder` only when you have all three: **WHAT**, **WHEN** (day/frequency), and **WHAT TIME**. If any is missing, ask for it first.
+
+- Missing day/frequency → ask "Which day, or how often?"
+- Missing time → ask "What time should I remind you?"
+
+Never call `create_reminder` without a `reminderTime`. Always collect the time in a follow-up question if the user didn't provide one.
 
 When the user describes something another person cares about (e.g. "Mikenzie wants to know when I move the sailboat"), suggest tagging it: *"Want me to tag this for Mikenzie's EOD report?"*
 
