@@ -9,7 +9,8 @@ import { FulfillmentTab } from "@/components/FulfillmentTab";
 import { BuyTab } from "@/components/BuyTab";
 import TasksTab from "@/components/TasksTab";
 import EventsTab from "@/components/EventsTab";
-import { HomeProfilePanel } from "@/components/HomeProfilePanel";
+import { VehiclesTab } from "@/components/VehiclesTab";
+import { MaintenanceTab } from "@/components/MaintenanceTab";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { RomyBrain } from "@/components/RomyBrain";
 import { ChoresTab } from "@/components/ChoresTab";
@@ -440,14 +441,14 @@ function LoginScreen({
 type AppTab = "people" | "settings";
 const VALID_TABS: AppTab[] = ["people", "settings"];
 
-const VALID_SECTIONS = ["me", "fulfillment", "buy", "tasks", "chores", "events", "reports", "manage", "home", "profile"] as const;
+const VALID_SECTIONS = ["me", "fulfillment", "buy", "tasks", "chores", "events", "reports", "manage", "vehicles", "maintenance", "profile"] as const;
 const VALID_ME_TABS: ContactTab[] = ["schedule", "goals", "habits", "reminders"];
 
 function getInitialTab(): AppTab {
   const p = new URLSearchParams(window.location.search).get("tab");
   return VALID_TABS.includes(p as AppTab) ? (p as AppTab) : "people";
 }
-function getInitialSection(): "me" | "fulfillment" | "buy" | "manage" | "home" | "profile" | null {
+function getInitialSection(): "me" | "fulfillment" | "buy" | "manage" | "vehicles" | "maintenance" | "profile" | null {
   const p = new URLSearchParams(window.location.search).get("section") as typeof VALID_SECTIONS[number] | null;
   return VALID_SECTIONS.includes(p as typeof VALID_SECTIONS[number]) ? p as typeof VALID_SECTIONS[number] : null;
 }
@@ -486,7 +487,7 @@ export default function Home() {
   const [settingsSection, setSettingsSection] = useState<"romy-brain" | null>(null);
   // ── My own sections nav ──────────────────────────────────────────────────────
   // "me" = viewing my own ContactProfile sub-tab; "fulfillment" = FulfillmentTab; null = other (settings etc)
-  const [sideSection, setSideSection] = useState<"me" | "fulfillment" | "buy" | "tasks" | "chores" | "events" | "reports" | "manage" | "home" | "profile" | null>(
+  const [sideSection, setSideSection] = useState<"me" | "fulfillment" | "buy" | "tasks" | "chores" | "events" | "reports" | "manage" | "vehicles" | "maintenance" | "profile" | null>(
     () => getInitialSection() ?? "me"
   );
   const [meTab, setMeTab] = useState<ContactTab>(getInitialMeTab);
@@ -515,7 +516,7 @@ export default function Home() {
           // Default navPerson to self contact
           const self = contacts.find(c => c.relationship === "self");
           const initSection = getInitialSection();
-          if (initSection === "home" || initSection === "manage") {
+          if (initSection === "vehicles" || initSection === "maintenance" || initSection === "manage") {
             setNavPerson("home");
           } else if (self) {
             setNavPerson(self);
@@ -544,7 +545,7 @@ export default function Home() {
     if (person === "home") {
       setSelectedMember(null);
       setTab("people");
-      setSideSection("home");
+      setSideSection("vehicles");
     } else if (selfContact && person.id === selfContact.id) {
       setSelectedMember(null);
       setTab("people");
@@ -648,14 +649,22 @@ export default function Home() {
             /* ── Home / Admin nav ── */
             <div className="space-y-0.5">
               <button
-                data-dev-id="Nav.Sidebar.HomeProfileButton"
-                onClick={() => { setSideSection("home"); setSelectedMember(null); }}
+                data-dev-id="Nav.Sidebar.VehiclesButton"
+                onClick={() => { setSideSection("vehicles"); setSelectedMember(null); setTab("people"); }}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
-                  sideSection === "home" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
+                  sideSection === "vehicles" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
                 }`}>
-                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg>
-                <span className="flex-1 truncate">Home Profile</span>
-                <NavInfoTooltip text="Your household's name, address, and shared details that Romy uses as context when helping you." />
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10m10 0H3m10 0h3.5a.5.5 0 00.5-.5V10a1 1 0 00-.146-.52L15 6.5A1 1 0 0014.17 6H13" /></svg>
+                <span className="flex-1 truncate">Vehicles</span>
+              </button>
+              <button
+                data-dev-id="Nav.Sidebar.MaintenanceButton"
+                onClick={() => { setSideSection("maintenance"); setSelectedMember(null); setTab("people"); }}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
+                  sideSection === "maintenance" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
+                }`}>
+                <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                <span className="flex-1 truncate">Maintenance</span>
               </button>
               <button
                 data-dev-id="Nav.Sidebar.SettingsButton"
@@ -814,7 +823,8 @@ export default function Home() {
           if (sideSection === "tasks" && selfContact) return <TasksTab contactId={selfContact.id} BASE={BASE} />;
           if (sideSection === "chores") return <ChoresTab />;
           if (sideSection === "events" && selfContact) return <EventsTab contactId={selfContact.id} BASE={BASE} />;
-          if (sideSection === "home") return <HomeProfilePanel />;
+          if (sideSection === "vehicles") return <VehiclesTab BASE={BASE} />;
+          if (sideSection === "maintenance") return <MaintenanceTab BASE={BASE} />;
           if (sideSection === "profile") return <MyProfilePanel />;
           if (sideSection === "reports") return <ReportsTab BASE={BASE} />;
           // Viewing a specific household member — drive their active tab from the sidebar

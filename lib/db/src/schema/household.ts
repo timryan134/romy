@@ -126,6 +126,40 @@ export const contactScheduleItemsTable = pgTable("contact_schedule_items", {
 export type ContactScheduleItem = typeof contactScheduleItemsTable.$inferSelect;
 export type InsertContactScheduleItem = typeof contactScheduleItemsTable.$inferInsert;
 
+// ── Household Vehicles ────────────────────────────────────────────────────────
+export const householdVehiclesTable = pgTable("household_vehicles", {
+  id: serial("id").primaryKey(),
+  householdId: integer("household_id").notNull(),
+  name: varchar("name", { length: 200 }).notNull(),      // e.g. "Mom's SUV"
+  make: varchar("make", { length: 100 }),
+  model: varchar("model", { length: 100 }),
+  year: integer("year"),
+  color: varchar("color", { length: 50 }),
+  licensePlate: varchar("license_plate", { length: 30 }),
+  vin: varchar("vin", { length: 50 }),
+  mileage: integer("mileage"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type HouseholdVehicle = typeof householdVehiclesTable.$inferSelect;
+export type InsertHouseholdVehicle = typeof householdVehiclesTable.$inferInsert;
+
+// ── Household Maintenance ─────────────────────────────────────────────────────
+export const householdMaintenanceTable = pgTable("household_maintenance", {
+  id: serial("id").primaryKey(),
+  householdId: integer("household_id").notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  category: varchar("category", { length: 100 }),        // HVAC, Lawn, Plumbing…
+  frequencyDays: integer("frequency_days"),               // recurrence in days
+  lastDoneAt: timestamp("last_done_at", { withTimezone: true }),
+  notes: text("notes"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type HouseholdMaintenance = typeof householdMaintenanceTable.$inferSelect;
+export type InsertHouseholdMaintenance = typeof householdMaintenanceTable.$inferInsert;
+
 // ── Group Threads ─────────────────────────────────────────────────────────────
 // Records an active SMS group thread between Romy, the household owner, and a contact.
 // Used to route incoming group messages and to track who was invited.

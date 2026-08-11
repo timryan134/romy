@@ -38,6 +38,7 @@ import tasksRouter from "./tasks";
 import eventsRouter from "./events";
 import reportsRouter from "./reports";
 import { scheduleAiRouter } from "./scheduleAi";
+import homeManagementRouter from "./homeManagement";
 
 const router: IRouter = Router();
 
@@ -80,5 +81,6 @@ router.use(tasksRouter);
 router.use(eventsRouter);
 router.use(reportsRouter);
 router.use(scheduleAiRouter);
+router.use(homeManagementRouter);
 
 export default router;
