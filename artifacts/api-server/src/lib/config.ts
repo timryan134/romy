@@ -21,6 +21,7 @@ export const config = {
   // ── SMS / OpenPhone ─────────────────────────────────────────────────────────
   openPhoneApiKey: process.env.OPENPHONE_API_KEY,
   romyPhone: process.env.ROMY_PHONE,                // Romy's outbound phone number
+  romyPhoneNumberId: process.env.ROMY_PHONE_NUMBER_ID, // OpenPhone phoneNumberId for Romy's line (strongest filter)
 
   // ── Email ──────────────────────────────────────────────────────────────────
   mailgunApiKey: process.env.MAILGUN_API_KEY,
@@ -51,6 +52,7 @@ export function validateConfig(): void {
   // Optional but functionally important
   if (!config.openPhoneApiKey)     warnings.push("OPENPHONE_API_KEY — SMS sending disabled");
   if (!config.romyPhone)           warnings.push("ROMY_PHONE — Romy cannot filter outbound SMS");
+  if (!config.romyPhoneNumberId)   warnings.push("ROMY_PHONE_NUMBER_ID — set this to block messages from other OpenPhone lines");
   if (!config.mailgunApiKey)       warnings.push("MAILGUN_API_KEY — email sending disabled");
   if (!config.mailgunDomain)       warnings.push("MAILGUN_DOMAIN — email sending disabled");
   if (!config.mailgunFrom)         warnings.push("MAILGUN_FROM_EMAIL — email sending disabled");

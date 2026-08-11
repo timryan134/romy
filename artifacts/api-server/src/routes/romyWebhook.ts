@@ -623,6 +623,18 @@ router.post("/romy/webhook", async (req, res) => {
     if (!fromPhone || (!messageBody?.trim() && mediaAttachments.length === 0)) return;
 
     const romyPhone = process.env.ROMY_PHONE;
+    const romyPhoneNumberId = process.env.ROMY_PHONE_NUMBER_ID;
+
+    // ── SAFETY LAYER 1: phoneNumberId check (most robust) ──────────────────
+    // OpenPhone webhooks fire for ALL lines in the account. The phoneNumberId
+    // field identifies exactly which line received the message. If it doesn't
+    // match Romy's configured line, drop immediately — no further processing.
+    const incomingPhoneNumberId: string | undefined =
+      body?.data?.object?.phoneNumberId ?? body?.phoneNumberId;
+    if (romyPhoneNumberId && incomingPhoneNumberId && incomingPhoneNumberId !== romyPhoneNumberId) {
+      console.log(`[romy-webhook] BLOCKED — phoneNumberId ${incomingPhoneNumberId} is not Romy's line (${romyPhoneNumberId})`);
+      return;
+    }
 
     // Don't respond to our own outbound messages
     if (romyPhone && normalizePhone(fromPhone) === normalizePhone(romyPhone)) return;
@@ -635,16 +647,23 @@ router.post("/romy/webhook", async (req, res) => {
         ? toRaw.split(",").map(p => p.trim()).filter(Boolean)
         : [];
 
-    // For 1:1 messages: verify the message was sent to Romy's number
-    const nonRomyPhones = romyPhone
-      ? toPhones.filter(p => normalizePhone(p) !== normalizePhone(romyPhone))
-      : toPhones;
-    const isGroupThread = nonRomyPhones.length > 0;
+    // ── SAFETY LAYER 2: to-phone check ─────────────────────────────────────
+    // A group thread is ONLY when Romy's number IS in the recipient list AND
+    // other phones are also present. If Romy's number is absent entirely, the
+    // message was sent to a different OpenPhone line — drop it.
+    const romyPhoneNorm = romyPhone ? normalizePhone(romyPhone) : null;
+    const romyIsRecipient = romyPhoneNorm
+      ? toPhones.some(p => normalizePhone(p) === romyPhoneNorm)
+      : toPhones.length === 0; // no `to` field → assume it's for us
 
-    if (!isGroupThread && romyPhone && toPhones.length > 0 && !toPhones.some(p => normalizePhone(p) === normalizePhone(romyPhone))) {
-      console.log(`[romy-webhook] message was not to Romy's number — ignoring`);
+    if (romyPhoneNorm && toPhones.length > 0 && !romyIsRecipient) {
+      console.log(`[romy-webhook] BLOCKED — message addressed to [${toPhones.join(", ")}], not Romy's line (${romyPhone})`);
       return;
     }
+
+    // Group thread: Romy is in the list AND other recipients are present too
+    const isGroupThread = romyIsRecipient &&
+      toPhones.filter(p => normalizePhone(p) !== romyPhoneNorm).length > 0;
 
     console.log(`[romy-webhook] inbound from ${fromPhone}${isGroupThread ? " (group)" : ""}: ${messageBody}`);
 
