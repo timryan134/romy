@@ -762,7 +762,7 @@ export default function Home() {
         <div data-dev-id="Nav.Sidebar.Footer" className="px-2 py-3 border-t border-white/8 flex items-center gap-1">
           <button
             data-dev-id="Nav.Sidebar.MyProfileButton"
-            onClick={() => { setSideSection("profile"); setSelectedMember(null); }}
+            onClick={() => { setTab("people"); setSideSection("profile"); setSelectedMember(null); }}
             className={`flex-1 flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all text-left border ${sideSection === "profile" ? "bg-violet-600/20 text-violet-300 border-violet-500/25" : "text-gray-500 hover:text-gray-300 hover:bg-white/5 border-transparent"}`}
           >
             <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
