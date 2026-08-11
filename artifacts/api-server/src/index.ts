@@ -7,6 +7,7 @@ import { validateConfig } from "./lib/config";
 import { db } from "@workspace/db";
 import { startEmailScheduler } from "./services/emailScheduler";
 import { startReminderScheduler } from "./services/reminderScheduler";
+import { startReportScheduler } from "./services/reportScheduler";
 
 const rawPort = process.env["PORT"];
 
@@ -42,6 +43,7 @@ logger.info("DB migrations applied");
 // ── Start background services ─────────────────────────────────────────────────
 startEmailScheduler();
 startReminderScheduler();
+startReportScheduler();
 
 app.listen(port, (err) => {
   if (err) {

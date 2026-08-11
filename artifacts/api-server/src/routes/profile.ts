@@ -4,9 +4,54 @@
  */
 import { Router, type IRouter, type Request, type Response } from "express";
 import crypto from "crypto";
-import { db, householdsTable, householdContactsTable } from "@workspace/db";
-import { and, eq } from "drizzle-orm";
+import { db, householdsTable, householdContactsTable, reportSchedulesTable } from "@workspace/db";
+import { and, count, eq } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
+
+/**
+ * Seed two default report schedules on first profile completion.
+ * Idempotent — does nothing if the household already has any reports.
+ */
+async function seedDefaultReports(
+  householdId: number,
+  household: typeof householdsTable.$inferSelect,
+) {
+  const [{ value }] = await db
+    .select({ value: count() })
+    .from(reportSchedulesTable)
+    .where(eq(reportSchedulesTable.householdId, householdId));
+
+  if (Number(value) > 0) return; // already seeded
+
+  const phone = household.ownerPhone ?? null;
+
+  await db.insert(reportSchedulesTable).values([
+    {
+      householdId,
+      title: "Morning Briefing",
+      description: "Your schedule for today — reminders and tasks due today.",
+      frequency: "daily",
+      sendTime: "08:00",
+      deliveryChannel: "sms",
+      recipientPhone: phone,
+      sections: "reminders,tasks,events",
+      active: true,
+    },
+    {
+      householdId,
+      title: "Evening Preview",
+      description: "A heads-up on what's coming tomorrow.",
+      frequency: "daily",
+      sendTime: "20:00",
+      deliveryChannel: "sms",
+      recipientPhone: phone,
+      sections: "reminders,tasks,events",
+      active: true,
+    },
+  ]);
+
+  console.log(`[profile] seeded default reports for household #${householdId}`);
+}
 
 /**
  * Ensure the household owner exists as a contact in their own household.
@@ -103,6 +148,7 @@ router.put("/profile", async (req: Request, res: Response) => {
   // Auto-create the owner as a household contact when completing onboarding
   if (markComplete === true && updated) {
     await ensureSelfContact(req.householdId!, updated);
+    seedDefaultReports(req.householdId!, updated).catch(() => {});
   }
 
   res.json({
