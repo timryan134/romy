@@ -25,9 +25,10 @@ import {
   contactTodosTable,
   shoppingStoresTable,
   shoppingItemsTable,
+  groupThreadsTable,
 } from "@workspace/db";
-import { and, eq, isNotNull } from "drizzle-orm";
-import { sendSms } from "../lib/openphone";
+import { and, eq, isNotNull, or } from "drizzle-orm";
+import { sendSms, sendGroupSms } from "../lib/openphone";
 import { webhookContext, logSmsCost, logAiCost } from "../lib/costTracking";
 
 const ROMY_SIGNATURE = "\n\u2014 Romy ✦";
@@ -35,6 +36,13 @@ const ROMY_SIGNATURE = "\n\u2014 Romy ✦";
 /** Send an SMS from Romy, appending her signature and logging the $0.01 cost. */
 async function romySend(to: string, content: string): Promise<void> {
   await sendSms({ to, content: content + ROMY_SIGNATURE });
+  const ctx = webhookContext.getStore();
+  if (ctx) logSmsCost(ctx.householdId).catch(() => {});
+}
+
+/** Send a group SMS from Romy (multiple recipients). */
+async function romySendGroup(to: string[], content: string): Promise<void> {
+  await sendGroupSms({ to, content: content + ROMY_SIGNATURE });
   const ctx = webhookContext.getStore();
   if (ctx) logSmsCost(ctx.householdId).catch(() => {});
 }
@@ -49,6 +57,7 @@ const BRAIN_FILE_ORDER = [
   "shopping.md",
   "time-handling.md",
   "scheduling.md",
+  "group-threads.md",
   "formatting.md",
 ];
 
@@ -363,6 +372,62 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
   {
     type: "function",
     function: {
+      name: "add_household_member",
+      description: "Add a new person to the household — create a contact record and ask the owner for permission before texting them. Use when the owner says they want to add someone (wife, partner, roommate, etc.) with a phone number.",
+      parameters: {
+        type: "object",
+        properties: {
+          first_name: { type: "string", description: "First name of the new member." },
+          last_name: { type: "string", description: "Last name (optional)." },
+          phone: { type: "string", description: "Their phone number — include country code if provided." },
+          relationship: { type: "string", description: "e.g. 'spouse', 'partner', 'roommate', 'parent'" },
+          permission_request: { type: "string", description: "The message to send back to the owner asking for permission to text the new member and set up a group thread. Should be friendly and confirm the name + number you heard." },
+        },
+        required: ["first_name", "phone", "permission_request"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "onboard_household_member",
+      description: "Send an intro SMS to a newly added household member and create a group thread between them, the owner, and Romy. Call this ONLY after the owner has confirmed they want to proceed (said yes, go ahead, etc.). The contact must already exist from a prior add_household_member call.",
+      parameters: {
+        type: "object",
+        properties: {
+          contact_first_name: { type: "string", description: "First name of the contact to onboard." },
+          intro_message: { type: "string", description: "What Romy texts the new member directly to introduce herself." },
+          group_intro_message: { type: "string", description: "What Romy says in the group thread to explain what it's for." },
+          confirmation_message: { type: "string", description: "Short message to send back to the owner confirming it's done." },
+        },
+        required: ["contact_first_name", "intro_message", "group_intro_message", "confirmation_message"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "create_group_task",
+      description: "When someone in a group thread asks another person to do a task, use this to create a reminder for the assignee, acknowledge in the group, and text the assignee directly. Romy will follow up and report back to the group when done.",
+      parameters: {
+        type: "object",
+        properties: {
+          task_description: { type: "string", description: "What needs to be done, e.g. 'rotate the clothes'." },
+          assignee_name: { type: "string", description: "First name of the person who should do the task." },
+          requester_phone: { type: "string", description: "Phone number of the person who made the request — Romy will notify them when done." },
+          requester_name: { type: "string", description: "First name of the person who made the request." },
+          delay_minutes: { type: "number", description: "How many minutes before the reminder fires. Default 10 for small household tasks." },
+          group_acknowledgement: { type: "string", description: "Short message Romy sends in the group thread right now. e.g. 'Got it 👍 I'll remind Tim in 10 min.'" },
+          direct_message: { type: "string", description: "What Romy texts the assignee directly to give them the task. Should sound like a friendly nudge." },
+          completion_message: { type: "string", description: "What Romy will text the requester when the assignee confirms it's done. e.g. 'Clothes rotated ✅'" },
+        },
+        required: ["task_description", "assignee_name", "requester_phone", "requester_name", "group_acknowledgement", "direct_message", "completion_message"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "send_eod_report",
       description: "Generate and send an end-of-day summary of completed tasks filtered by tag. Use when someone asks for their EOD report, daily summary, or wants to know what was done today.",
       parameters: {
@@ -379,7 +444,12 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
   },
 ];
 
-async function buildSystemPrompt(timezone: string, remindersText: string, shoppingText: string): Promise<string> {
+async function buildSystemPrompt(
+  timezone: string,
+  remindersText: string,
+  shoppingText: string,
+  groupContext?: { speakerName: string; otherParticipants: string; membersText: string },
+): Promise<string> {
   const now = new Date();
   const localNow = now.toLocaleString("en-US", {
     timeZone: timezone,
@@ -389,8 +459,24 @@ async function buildSystemPrompt(timezone: string, remindersText: string, shoppi
   const utcNow = now.toISOString();
   const brainDocs = await loadBrainDocs();
 
-  return `${brainDocs}
+  const groupSection = groupContext ? `
+---
 
+## [GROUP THREAD]
+
+This message is from a shared group thread. Romy is monitoring the conversation.
+
+- Speaker: ${groupContext.speakerName}
+- Other participants: ${groupContext.otherParticipants}
+
+### Group members
+${groupContext.membersText}
+
+When a task request is detected, use \`create_group_task\` (not \`create_reminder\`).
+` : "";
+
+  return `${brainDocs}
+${groupSection}
 ---
 
 ## Active Reminders (this household)
@@ -431,21 +517,54 @@ router.post("/romy/webhook", async (req, res) => {
     if (direction && direction !== "incoming") return;
     if (!fromPhone || !messageBody?.trim()) return;
 
-    // Only handle messages sent TO Romy's number — ignore webhooks for other numbers on the account
     const romyPhone = process.env.ROMY_PHONE;
-    const toPhone: string | undefined = body?.data?.object?.to ?? body?.to;
-    if (romyPhone && toPhone && normalizePhone(toPhone) !== normalizePhone(romyPhone)) {
-      console.log(`[romy-webhook] message was to ${toPhone}, not Romy's number — ignoring`);
-      return;
-    }
 
     // Don't respond to our own outbound messages
     if (romyPhone && normalizePhone(fromPhone) === normalizePhone(romyPhone)) return;
 
-    console.log(`[romy-webhook] inbound from ${fromPhone}: ${messageBody}`);
+    // Parse `to` — may be a string (1:1) or an array (group thread)
+    const toRaw: string | string[] | undefined = body?.data?.object?.to ?? body?.to;
+    const toPhones: string[] = Array.isArray(toRaw)
+      ? toRaw
+      : typeof toRaw === "string"
+        ? toRaw.split(",").map(p => p.trim()).filter(Boolean)
+        : [];
+
+    // For 1:1 messages: verify the message was sent to Romy's number
+    const nonRomyPhones = romyPhone
+      ? toPhones.filter(p => normalizePhone(p) !== normalizePhone(romyPhone))
+      : toPhones;
+    const isGroupThread = nonRomyPhones.length > 0;
+
+    if (!isGroupThread && romyPhone && toPhones.length > 0 && !toPhones.some(p => normalizePhone(p) === normalizePhone(romyPhone))) {
+      console.log(`[romy-webhook] message was not to Romy's number — ignoring`);
+      return;
+    }
+
+    console.log(`[romy-webhook] inbound from ${fromPhone}${isGroupThread ? " (group)" : ""}: ${messageBody}`);
 
     // Notify browser clients immediately — text received
     emitRomyEvent({ type: "incoming", body: messageBody.trim(), from: fromPhone });
+
+    // ── Group thread resolution ───────────────────────────────────────────────
+    // For group threads, look up the group_threads record to find the household
+    // and the other participants. Fall through to normal lookup for 1:1 messages.
+    let groupThread: typeof groupThreadsTable.$inferSelect | null = null;
+    let groupParticipantPhones: string[] = [];
+
+    if (isGroupThread) {
+      // Find a group thread that includes the sender's phone (as contact or owner)
+      const allGroupThreads = await db.select().from(groupThreadsTable)
+        .where(eq(groupThreadsTable.active, true));
+      const fromNorm = normalizePhone(fromPhone);
+      groupThread = allGroupThreads.find(gt =>
+        normalizePhone(gt.contactPhone) === fromNorm ||
+        normalizePhone(gt.ownerPhone) === fromNorm
+      ) ?? null;
+      if (groupThread) {
+        groupParticipantPhones = [groupThread.ownerPhone, groupThread.contactPhone];
+      }
+    }
 
     // Find household
     const result = await findHousehold(fromPhone);
@@ -508,6 +627,29 @@ router.post("/romy/webhook", async (req, res) => {
               )
             );
         }
+
+        // ── Group task cross-notification ─────────────────────────────────
+        // If this reminder was created from a group thread request, text the
+        // requester back so they know it's done.
+        if (r.requesterPhone && r.requesterMessage) {
+          try {
+            // Send to the group thread if we can find it, else direct to requester
+            const allGroupThreads = await db.select().from(groupThreadsTable)
+              .where(and(eq(groupThreadsTable.householdId, household.id), eq(groupThreadsTable.active, true)));
+            const reqNorm = normalizePhone(r.requesterPhone);
+            const gt = allGroupThreads.find(g =>
+              normalizePhone(g.ownerPhone) === reqNorm ||
+              normalizePhone(g.contactPhone) === reqNorm
+            );
+            if (gt) {
+              await romySendGroup([gt.ownerPhone, gt.contactPhone], r.requesterMessage);
+            } else {
+              await romySend(r.requesterPhone, r.requesterMessage);
+            }
+          } catch (err) {
+            console.error("[romy-webhook] requester cross-notification failed:", err);
+          }
+        }
       }
       const tasks = pendingConfirmations.map(r => `"${r.description}"`).join(", ");
       const reply = `✓ Got it! Marked as done: ${tasks}`;
@@ -525,11 +667,39 @@ router.post("/romy/webhook", async (req, res) => {
     ]);
     const remindersText = formatRemindersForPrompt(activeReminders, timezone);
 
+    // ── Group thread context ──────────────────────────────────────────────────
+    let groupContext: Parameters<typeof buildSystemPrompt>[3] | undefined;
+    if (isGroupThread && groupThread) {
+      const allContacts = await db.select().from(householdContactsTable)
+        .where(eq(householdContactsTable.householdId, household.id));
+
+      // Find the contact whose phone matches the group thread
+      const groupContact = allContacts.find(c => c.phone && normalizePhone(c.phone) === normalizePhone(groupThread!.contactPhone));
+      const groupContactName = groupContact
+        ? `${groupContact.firstName}${groupContact.lastName ? " " + groupContact.lastName : ""}`
+        : "Unknown";
+      const ownerFullName = [household.ownerFirstName, household.ownerLastName].filter(Boolean).join(" ") || ownerName;
+
+      // Determine who's speaking and who the other participant is
+      const fromNorm = normalizePhone(fromPhone);
+      const isContactSpeaking = groupContact?.phone && normalizePhone(groupContact.phone) === fromNorm;
+      const speakerName = isContactSpeaking ? groupContactName : ownerFullName;
+      const otherName = isContactSpeaking ? ownerFullName : groupContactName;
+      const otherPhone = isContactSpeaking ? groupThread.ownerPhone : groupThread.contactPhone;
+
+      const membersText = [
+        `- ${ownerFullName} (owner) — phone: ${groupThread.ownerPhone}`,
+        `- ${groupContactName} (${groupContact?.relationship ?? "contact"}) — phone: ${groupThread.contactPhone}`,
+      ].join("\n");
+
+      groupContext = { speakerName, otherParticipants: `${otherName} (${otherPhone})`, membersText };
+    }
+
     // Build message history
     const history = getHistory(fromPhone);
     const userMsg: Msg = { role: "user", content: messageBody.trim() };
     const allMsgs: OpenAI.Chat.ChatCompletionMessageParam[] = [
-      { role: "system", content: await buildSystemPrompt(timezone, remindersText, shoppingText) },
+      { role: "system", content: await buildSystemPrompt(timezone, remindersText, shoppingText, groupContext) },
       ...history,
       userMsg,
     ];
@@ -835,6 +1005,105 @@ router.post("/romy/webhook", async (req, res) => {
       emitRomyEvent({ type: "done", reply: confirmMsg });
       pushHistory(fromPhone, [userMsg, { role: "assistant", content: confirmMsg }]);
       console.log(`[romy-webhook] reassign_task: "${targetReminder.description}" moved to ${newContact.firstName}`);
+
+    } else if (fnName === "add_household_member") {
+      const { first_name, last_name, phone, relationship, permission_request } = args;
+      // Create the contact record
+      const [newContact] = await db.insert(householdContactsTable).values({
+        householdId: household.id,
+        firstName: first_name,
+        lastName: last_name ?? null,
+        phone: phone,
+        relationship: relationship ?? null,
+      }).returning();
+      // Ask the owner for permission
+      await romySend(fromPhone, permission_request);
+      pushHistory(fromPhone, [userMsg, { role: "assistant", content: permission_request }]);
+      emitRomyEvent({ type: "done", reply: permission_request });
+      console.log(`[romy-webhook] added household member: ${first_name} (id:${newContact.id})`);
+
+    } else if (fnName === "onboard_household_member") {
+      const { contact_first_name, intro_message, group_intro_message, confirmation_message } = args;
+      // Find the contact
+      const allContacts = await db.select().from(householdContactsTable)
+        .where(eq(householdContactsTable.householdId, household.id));
+      const target = allContacts.find(c => c.firstName.toLowerCase() === (contact_first_name as string).toLowerCase());
+      if (!target || !target.phone) {
+        const msg = `I couldn't find ${contact_first_name} in your household contacts with a phone number.`;
+        await romySend(fromPhone, msg);
+        pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
+        emitRomyEvent({ type: "done", reply: msg });
+        return;
+      }
+      // 1. Text the new member directly to introduce Romy
+      await romySend(target.phone, intro_message);
+      // 2. Create the group thread record (upsert)
+      const ownerPhone = household.ownerPhone ?? fromPhone;
+      await db.insert(groupThreadsTable).values({
+        householdId: household.id,
+        contactId: target.id,
+        ownerPhone,
+        contactPhone: target.phone,
+        active: true,
+      }).onConflictDoUpdate({
+        target: [groupThreadsTable.householdId, groupThreadsTable.contactId],
+        set: { active: true, contactPhone: target.phone, ownerPhone },
+      });
+      // 3. Send group intro message to the group thread
+      await romySendGroup([ownerPhone, target.phone], group_intro_message);
+      // 4. Confirm to owner
+      await romySend(fromPhone, confirmation_message);
+      emitRomyEvent({ type: "done", reply: confirmation_message });
+      conversations.delete(fromPhone);
+      console.log(`[romy-webhook] onboarded ${contact_first_name} — group thread created`);
+
+    } else if (fnName === "create_group_task") {
+      const { task_description, assignee_name, requester_phone, delay_minutes, group_acknowledgement, direct_message, completion_message } = args;
+      // Find the assignee contact
+      const allContacts = await db.select().from(householdContactsTable)
+        .where(eq(householdContactsTable.householdId, household.id));
+      const assignee = allContacts.find(c =>
+        c.firstName.toLowerCase() === (assignee_name as string).toLowerCase()
+      );
+
+      const dueAt = new Date(Date.now() + ((delay_minutes as number) ?? 10) * 60 * 1000);
+
+      // Determine assignee owner string — could be owner or a contact
+      let assigneeOwner = ownerName.toLowerCase();
+      if (assignee) {
+        assigneeOwner = `${assignee.firstName}${assignee.lastName ? " " + assignee.lastName : ""}`.toLowerCase();
+      }
+
+      // Create reminder for the assignee
+      const [reminder] = await db.insert(remindersTable).values({
+        householdId: household.id,
+        owner: assigneeOwner,
+        description: task_description,
+        isOneTime: true,
+        dueAt,
+        deliveryChannel: "text",
+        active: true,
+        daysBefore: 0,
+        requesterPhone: requester_phone,
+        requesterMessage: completion_message,
+      }).returning();
+
+      // Acknowledge in the group thread
+      if (isGroupThread && groupParticipantPhones.length > 0) {
+        await romySendGroup(groupParticipantPhones, group_acknowledgement);
+      } else {
+        await romySend(fromPhone, group_acknowledgement);
+      }
+
+      // Text the assignee directly if they have a phone
+      const assigneePhone = assignee?.phone ?? (normalizePhone(fromPhone) !== normalizePhone(requester_phone as string) ? fromPhone : null);
+      if (assigneePhone) {
+        await romySend(assigneePhone, direct_message);
+      }
+
+      emitRomyEvent({ type: "done", reply: group_acknowledgement });
+      conversations.delete(fromPhone);
+      console.log(`[romy-webhook] group task created: "${task_description}" for ${assignee_name} (reminder id:${reminder.id})`);
 
     } else if (fnName === "send_eod_report") {
       const { tag, recipient_name, recipient_phone, confirmation_message } = args;

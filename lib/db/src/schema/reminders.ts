@@ -27,4 +27,7 @@ export const remindersTable = pgTable("reminders", {
   confirmationPhone: varchar("confirmation_phone", { length: 30 }),   // phone the SMS was sent to
   confirmationSentAt: timestamp("confirmation_sent_at", { withTimezone: true }), // when reminder fired
   lastFollowupAt: timestamp("last_followup_at", { withTimezone: true }),          // when last nudge sent
+  // Group thread cross-notification — when set, Romy texts requesterPhone when task is confirmed
+  requesterPhone: varchar("requester_phone", { length: 30 }),
+  requesterMessage: varchar("requester_message", { length: 500 }),
 });

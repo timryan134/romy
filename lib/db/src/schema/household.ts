@@ -1,4 +1,4 @@
-import { pgTable, serial, text, varchar, boolean, integer, timestamp, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, varchar, boolean, integer, timestamp, jsonb, unique } from "drizzle-orm/pg-core";
 
 // ── Households ────────────────────────────────────────────────────────────────
 export const householdsTable = pgTable("households", {
@@ -125,3 +125,19 @@ export const contactScheduleItemsTable = pgTable("contact_schedule_items", {
 
 export type ContactScheduleItem = typeof contactScheduleItemsTable.$inferSelect;
 export type InsertContactScheduleItem = typeof contactScheduleItemsTable.$inferInsert;
+
+// ── Group Threads ─────────────────────────────────────────────────────────────
+// Records an active SMS group thread between Romy, the household owner, and a contact.
+// Used to route incoming group messages and to track who was invited.
+export const groupThreadsTable = pgTable("group_threads", {
+  id: serial("id").primaryKey(),
+  householdId: integer("household_id").notNull(),
+  contactId: integer("contact_id").notNull(),
+  ownerPhone: varchar("owner_phone", { length: 30 }).notNull(),
+  contactPhone: varchar("contact_phone", { length: 30 }).notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [unique().on(t.householdId, t.contactId)]);
+
+export type GroupThread = typeof groupThreadsTable.$inferSelect;
+export type InsertGroupThread = typeof groupThreadsTable.$inferInsert;
