@@ -227,13 +227,15 @@ function LoginScreen({
   verifyOtp,
   sendOtpPhone,
   verifyOtpPhone,
+  verifyRomyCode,
 }: {
   sendOtp: (email: string) => Promise<boolean>;
   verifyOtp: (email: string, code: string) => Promise<{ ok: boolean; profileComplete: boolean }>;
   sendOtpPhone: (phone: string) => Promise<{ ok: boolean; error?: string }>;
   verifyOtpPhone: (phone: string, code: string) => Promise<{ ok: boolean; profileComplete: boolean }>;
+  verifyRomyCode: (code: string) => Promise<{ ok: boolean; profileComplete: boolean }>;
 }) {
-  const [mode, setMode] = useState<"email" | "phone">("email");
+  const [mode, setMode] = useState<"email" | "phone" | "romy">("email");
   const [step, setStep] = useState<"input" | "code">("input");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -249,11 +251,24 @@ function LoginScreen({
     return () => clearTimeout(t);
   }, [resendCooldown]);
 
-  const switchMode = (m: "email" | "phone") => {
+  const switchMode = (m: "email" | "phone" | "romy") => {
     setMode(m);
     setStep("input");
     setCode("");
     setError(null);
+  };
+
+  const handleVerifyRomyCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (code.length < 6) return;
+    setLoading(true);
+    setError(null);
+    const result = await verifyRomyCode(code.trim());
+    setLoading(false);
+    if (!result.ok) {
+      setError("Invalid or expired code — try again.");
+      setCode("");
+    }
   };
 
   const handleSendOtp = async (e: React.FormEvent) => {
@@ -353,10 +368,53 @@ function LoginScreen({
               >
                 Phone
               </button>
+              <button
+                type="button"
+                onClick={() => switchMode("romy")}
+                className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${mode === "romy" ? "bg-purple-600 text-white shadow" : "text-gray-500 hover:text-gray-300"}`}
+              >
+                Romy
+              </button>
             </div>
           )}
 
-          {step === "input" ? (
+          {/* ── Romy code mode (always shows code input, no prior step needed) ── */}
+          {mode === "romy" ? (
+            <>
+              <div className="mb-7">
+                <h2 className="text-xl font-semibold text-white mb-1">Got a code from Romy?</h2>
+                <p className="text-gray-500 text-sm">
+                  Text Romy <span className="text-purple-300 font-medium">"login"</span> and she'll send you a 6-digit code. Enter it below.
+                </p>
+              </div>
+              <form onSubmit={handleVerifyRomyCode} className="flex flex-col gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-400 mb-1.5 uppercase tracking-wider">
+                    Code from Romy
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={6}
+                    value={code}
+                    onChange={(e) => { setCode(e.target.value.replace(/\D/g, "")); setError(null); }}
+                    placeholder="000000"
+                    autoFocus
+                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-center text-2xl font-bold tracking-[0.35em] focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/30 transition-all placeholder:text-gray-700"
+                  />
+                </div>
+                {error && <p className="text-red-400 text-xs">{error}</p>}
+                <button
+                  type="submit"
+                  disabled={loading || code.length < 6}
+                  className="w-full py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-semibold transition-colors shadow-lg shadow-purple-900/40 mt-1"
+                >
+                  {loading ? "Signing in…" : "Sign in →"}
+                </button>
+              </form>
+            </>
+          ) : step === "input" ? (
             <>
               <div className="mb-7">
                 <h2 className="text-xl font-semibold text-white mb-1">Get started</h2>
@@ -496,7 +554,7 @@ type AppTab = "people" | "settings";
 const VALID_TABS: AppTab[] = ["people", "settings"];
 
 const VALID_SECTIONS = ["me", "fulfillment", "buy", "tasks", "chores", "events", "reports", "manage", "vehicles", "maintenance", "profile"] as const;
-const VALID_ME_TABS: ContactTab[] = ["schedule", "goals", "habits", "reminders"];
+const VALID_ME_TABS: ContactTab[] = ["schedule", "goals", "habits", "reminders", "remember"];
 
 function getInitialTab(): AppTab {
   const p = new URLSearchParams(window.location.search).get("tab");
@@ -517,7 +575,7 @@ function getInitialMemberId(): number | null {
 }
 
 export default function Home() {
-  const { isLoading: authLoading, isAuthenticated, householdName, profileComplete, sendOtp, verifyOtp, sendOtpPhone, verifyOtpPhone, logout, refreshProfile } = useAuth();
+  const { isLoading: authLoading, isAuthenticated, householdName, profileComplete, sendOtp, verifyOtp, sendOtpPhone, verifyOtpPhone, verifyRomyCode, logout, refreshProfile } = useAuth();
 
   // ── Romy real-time events ─────────────────────────────────────────────────
   const { status: romyStatus } = useRomyEvents({
@@ -651,6 +709,7 @@ export default function Home() {
         }}
         sendOtpPhone={sendOtpPhone}
         verifyOtpPhone={verifyOtpPhone}
+        verifyRomyCode={verifyRomyCode}
       />
     );
   }

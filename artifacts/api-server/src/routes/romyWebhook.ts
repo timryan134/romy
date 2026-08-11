@@ -27,9 +27,11 @@ import {
   shoppingItemsTable,
   groupThreadsTable,
   memoriesTable,
+  otpCodesTable,
 } from "@workspace/db";
 import { and, eq, isNotNull, or } from "drizzle-orm";
 import { sendSms, sendGroupSms } from "../lib/openphone";
+import { generateVcardToken, type VcardContact } from "./vcard";
 import { webhookContext, logSmsCost, logAiCost } from "../lib/costTracking";
 
 /** Send an SMS from Romy and log the $0.01 cost. */
@@ -468,6 +470,21 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
   {
     type: "function",
     function: {
+      name: "send_contact_card",
+      description: "Text a vCard (.vcf) contact card link to the user so they can save a person's info directly to their phone's contacts. Use when the user asks to 'send me [name]'s contact', 'text me [name]'s info', 'share [name]'s contact', or similar. Works on both iPhone and Android — they'll tap the link and get an 'Add Contact' prompt.",
+      parameters: {
+        type: "object",
+        properties: {
+          contact_name: { type: "string", description: "First name (or full name) of the household contact whose card to send." },
+          confirmation_message: { type: "string", description: "Short message sent along with the contact link, e.g. 'Here's Sarah's contact 📇 Tap to save it!'" },
+        },
+        required: ["contact_name", "confirmation_message"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "send_eod_report",
       description: "Generate and send an end-of-day summary of completed tasks filtered by tag. Use when someone asks for their EOD report, daily summary, or wants to know what was done today.",
       parameters: {
@@ -637,6 +654,31 @@ router.post("/romy/webhook", async (req, res) => {
     }
     const { household, ownerName, contactId } = result;
     const timezone = household.timezone ?? "America/Chicago";
+
+    // ── Login code request (short-circuit before AI) ──────────────────────────
+    // If the user texts "login" (or similar), generate an OTP and text it back.
+    // They can then enter it in the Romy web app without typing their phone.
+    {
+      const loginText = messageBody?.trim().toLowerCase() ?? "";
+      const LOGIN_PHRASES = ["login", "log in", "sign in", "signin", "send code", "send me a code", "get code", "code please"];
+      const isLoginRequest = !isGroupThread && LOGIN_PHRASES.some(
+        p => loginText === p || loginText.startsWith(p + " ")
+      );
+      if (isLoginRequest) {
+        const code = String(Math.floor(100000 + Math.random() * 900000));
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+        const key = normalizePhone(fromPhone);
+        await db.update(otpCodesTable).set({ used: true })
+          .where(and(eq(otpCodesTable.email, key), eq(otpCodesTable.used, false)));
+        await db.insert(otpCodesTable).values({ email: key, code, expiresAt });
+        await sendSms({
+          to: fromPhone,
+          content: `Your Romy login code is ${code}. Open the app and enter it to sign in. Expires in 10 minutes 🔐`,
+        });
+        console.log(`[romy-webhook] login code sent to ${fromPhone}`);
+        return;
+      }
+    }
 
     await webhookContext.run({ householdId: household.id }, async () => {
     // ── Confirmation intercept ──────────────────────────────────────────────
@@ -1269,6 +1311,37 @@ router.post("/romy/webhook", async (req, res) => {
       emitRomyEvent({ type: "done", reply: confirmation });
       pushHistory(fromPhone, [userMsg, { role: "assistant", content: confirmation }]);
       console.log(`[romy-webhook] memory saved${contactId ? ` for contact #${contactId}` : " (household)"}: "${content}"`);
+
+    } else if (fnName === "send_contact_card") {
+      const { contact_name, confirmation_message } = args;
+
+      // Resolve the contact by name
+      const match = allContacts.find(c =>
+        c.firstName.toLowerCase() === (contact_name as string).toLowerCase().split(" ")[0] ||
+        `${c.firstName} ${c.lastName ?? ""}`.trim().toLowerCase() === (contact_name as string).toLowerCase()
+      );
+
+      if (!match) {
+        const notFound = `I couldn't find anyone named "${contact_name}" in the household contacts.`;
+        await romySend(fromPhone, notFound);
+        emitRomyEvent({ type: "done", reply: notFound });
+        pushHistory(fromPhone, [userMsg, { role: "assistant", content: notFound }]);
+      } else {
+        const vcardContact: VcardContact = {
+          firstName: match.firstName,
+          lastName: match.lastName,
+          phone: match.phone,
+          email: match.email,
+          address: match.address,
+          birthday: match.birthday,
+        };
+        const vcardUrl = generateVcardToken(vcardContact);
+        const msg = `${confirmation_message ?? `Here's ${match.firstName}'s contact 📇`}\n\n${vcardUrl}`;
+        await romySend(fromPhone, msg);
+        emitRomyEvent({ type: "done", reply: msg });
+        pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
+        console.log(`[romy-webhook] contact card sent for ${match.firstName} ${match.lastName ?? ""} → ${vcardUrl}`);
+      }
     }
     }); // end webhookContext.run
   } catch (err) {

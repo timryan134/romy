@@ -307,6 +307,66 @@ router.post("/auth/verify-otp-phone", async (req: Request, res: Response) => {
   res.json({ success: true, householdName: household.name, profileComplete: household.profileComplete ?? false });
 });
 
+// POST /api/auth/verify-romy-code
+// Verifies a code that Romy texted to the user (they texted "login" and she replied with a 6-digit code).
+// No phone number needed on the web side — just the code.
+router.post("/auth/verify-romy-code", async (req: Request, res: Response) => {
+  const { code } = req.body ?? {};
+  if (!code || typeof code !== "string") {
+    res.status(400).json({ error: "Code is required" }); return;
+  }
+
+  const now = new Date();
+  const [row] = await db
+    .select()
+    .from(otpCodesTable)
+    .where(
+      and(
+        eq(otpCodesTable.code, code.trim()),
+        eq(otpCodesTable.used, false),
+        gt(otpCodesTable.expiresAt, now),
+      ),
+    )
+    .limit(1);
+
+  if (!row) {
+    res.status(401).json({ error: "Invalid or expired code" }); return;
+  }
+
+  await db.update(otpCodesTable).set({ used: true }).where(eq(otpCodesTable.id, row.id));
+
+  // row.email stores the normalized phone (the key used when Romy generated the code)
+  const normalised = row.email;
+
+  const [household] = await db
+    .select()
+    .from(householdsTable)
+    .where(eq(householdsTable.ownerPhone, normalised))
+    .limit(1);
+
+  if (!household) {
+    res.status(404).json({ error: "Account not found. Make sure your phone number is saved in Romy." }); return;
+  }
+
+  const profile = USER_DISPLAY_NAMES[household.ownerEmail ?? ""];
+  const sessionData: SessionData = {
+    user: {
+      id: household.ownerEmail ?? normalised,
+      email: household.ownerEmail ?? "",
+      firstName: profile?.firstName ?? null,
+      lastName: profile?.lastName ?? null,
+      profileImageUrl: null,
+    },
+    householdId: household.id,
+    householdName: household.name,
+    access_token: "",
+  };
+
+  const sid = await createSession(sessionData);
+  setSessionCookie(res, sid);
+  res.json({ success: true, householdName: household.name, profileComplete: household.profileComplete ?? false });
+});
+
 // POST /api/auth/logout
 router.post("/auth/logout", async (req: Request, res: Response) => {
   // Fire goodbye SMS before the session is cleared

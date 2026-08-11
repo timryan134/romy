@@ -9,6 +9,7 @@ interface AuthState {
   verifyOtp: (email: string, code: string) => Promise<{ ok: boolean; profileComplete: boolean }>;
   sendOtpPhone: (phone: string) => Promise<{ ok: boolean; error?: string }>;
   verifyOtpPhone: (phone: string, code: string) => Promise<{ ok: boolean; profileComplete: boolean }>;
+  verifyRomyCode: (code: string) => Promise<{ ok: boolean; profileComplete: boolean }>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -99,6 +100,23 @@ export function useAuth(): AuthState {
     return { ok: false, profileComplete: false };
   }, []);
 
+  const verifyRomyCode = useCallback(async (code: string): Promise<{ ok: boolean; profileComplete: boolean }> => {
+    const res = await fetch("/api/auth/verify-romy-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ code }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setIsAuthenticated(true);
+      setHouseholdName(data.householdName ?? null);
+      setProfileComplete(data.profileComplete === true);
+      return { ok: true, profileComplete: data.profileComplete === true };
+    }
+    return { ok: false, profileComplete: false };
+  }, []);
+
   const logout = useCallback(async (): Promise<void> => {
     await fetch("/api/auth/logout", {
       method: "POST",
@@ -109,5 +127,5 @@ export function useAuth(): AuthState {
     setProfileComplete(false);
   }, []);
 
-  return { isAuthenticated, isLoading, householdName, profileComplete, sendOtp, verifyOtp, sendOtpPhone, verifyOtpPhone, logout, refreshProfile };
+  return { isAuthenticated, isLoading, householdName, profileComplete, sendOtp, verifyOtp, sendOtpPhone, verifyOtpPhone, verifyRomyCode, logout, refreshProfile };
 }

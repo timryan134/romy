@@ -8,6 +8,7 @@ import configRouter from "./config";
 import costsRouter from "./costs";
 import choresRouter from "./chores";
 import adminSeedRouter from "./adminSeed";
+import vcardRouter from "./vcard";
 
 // ── Protected routes (requireAuth applied below) ───────────────────────────────
 import entriesRouter from "./entries";
@@ -48,6 +49,7 @@ router.use(healthRouter);
 router.use(authRouter);
 router.use(configRouter);
 router.use(adminSeedRouter);
+router.use(vcardRouter);
 
 // All routes below require an authenticated session
 router.use(requireAuth);
