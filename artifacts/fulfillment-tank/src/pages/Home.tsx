@@ -33,6 +33,44 @@ function UndoButton() {
   );
 }
 
+const SUBTITLE_PHRASES = [
+  "The Ryan Household",
+  "Romycule",
+  "2nd Wife",
+  "Household OS",
+];
+
+function CyclingSubtitle() {
+  const [idx, setIdx] = useState(0);
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setVisible(false);
+      setTimeout(() => {
+        setIdx(i => (i + 1) % SUBTITLE_PHRASES.length);
+        setVisible(true);
+      }, 600);
+    }, 3800);
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <span
+      style={{
+        opacity: visible ? 1 : 0,
+        transition: "opacity 0.6s ease-in-out",
+        textShadow: visible
+          ? "0 0 8px rgba(167,139,250,0.7), 0 0 20px rgba(103,232,249,0.35)"
+          : "none",
+      }}
+      className="text-xs font-medium text-purple-300/80 truncate select-none"
+    >
+      {SUBTITLE_PHRASES[idx]}
+    </span>
+  );
+}
+
 function LiveClock() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -401,7 +439,7 @@ export default function Home() {
               <span className="text-xs bg-gradient-to-r from-purple-500/80 to-cyan-500/80 bg-clip-text text-transparent font-medium truncate">thinking…</span>
             </>
           ) : (
-            <span className="text-xs text-gray-600 truncate">{householdName ?? "Household"}</span>
+            <CyclingSubtitle />
           )}
         </div>
 
