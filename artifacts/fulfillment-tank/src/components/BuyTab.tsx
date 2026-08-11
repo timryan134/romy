@@ -206,7 +206,6 @@ export function BuyTab() {
             <div key={store?.id ?? "none"}>
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-base">🏪</span>
                   <p className="text-sm font-semibold text-gray-200">{store?.name ?? "No store"}</p>
                   <span className="text-xs text-gray-600">({storeItems.length})</span>
                 </div>
@@ -278,7 +277,6 @@ export function BuyTab() {
           <div className="flex flex-wrap gap-2">
             {stores.map(s => (
               <div key={s.id} className="flex items-center gap-1.5 bg-white/4 border border-white/8 rounded-xl px-3 py-1.5">
-                <span className="text-sm">🏪</span>
                 <span className="text-xs text-gray-300">{s.name}</span>
                 <span className="text-xs text-gray-600 ml-1">({items.filter(i => i.storeId === s.id).length})</span>
                 <button onClick={() => deleteStore(s.id)} className="text-gray-700 hover:text-red-400 transition-all text-xs ml-1">✕</button>
@@ -314,7 +312,7 @@ function ItemRow({
         <p className={`text-sm ${item.inCart ? "text-gray-200" : "text-gray-400 line-through"}`}>{item.name}</p>
         <div className="flex items-center gap-2 mt-0.5">
           {item.quantity && <span className="text-xs text-gray-600">{item.quantity}</span>}
-          {assigningStore ? (
+          {assigningStore && (
             <div className="flex items-center gap-1">
               <select
                 autoFocus
@@ -327,16 +325,6 @@ function ItemRow({
               </select>
               <button onClick={onCancelAssign} className="text-xs text-gray-600 hover:text-white">✕</button>
             </div>
-          ) : store ? (
-            <button onClick={onStartAssign}
-              className="text-xs text-gray-600 hover:text-violet-400 transition-all">
-              📍 {store.name}
-            </button>
-          ) : (
-            <button onClick={onStartAssign}
-              className="text-xs text-gray-600 hover:text-violet-400 transition-all opacity-0 group-hover:opacity-100">
-              Set store
-            </button>
           )}
         </div>
       </div>
