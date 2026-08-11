@@ -28,6 +28,7 @@ import {
   groupThreadsTable,
   memoriesTable,
   otpCodesTable,
+  reportSchedulesTable,
 } from "@workspace/db";
 import { and, eq, isNotNull, or } from "drizzle-orm";
 import { sendSms, sendGroupSms } from "../lib/openphone";
@@ -496,6 +497,30 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
           confirmation_message: { type: "string", description: "Short message to send to the requester confirming the report was sent." },
         },
         required: ["tag", "confirmation_message"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "create_report_schedule",
+      description: "Create a recurring SMS digest report for the household. Use when the user asks Romy to send them a report on a schedule — e.g. 'send me a daily report at 12pm', 'give me a weekly summary every Friday at 6pm', 'remind me of what I have left every day at noon'. Do NOT use send_eod_report for this — that is for immediate one-off EOD summaries, not recurring scheduled reports.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "Short title for the report, e.g. 'Midday Check-in' or 'Weekly Wrap-up'." },
+          send_time: { type: "string", description: "24-hour HH:MM time to send the report, in the household's local timezone. E.g. '12:00' for noon, '20:00' for 8pm." },
+          frequency: {
+            type: "string",
+            enum: ["daily", "weekly", "monthly"],
+            description: "How often to send: 'daily', 'weekly' (use day_of_week), or 'monthly' (use day_of_month).",
+          },
+          day_of_week: { type: "number", description: "0=Sun, 1=Mon … 6=Sat. Required when frequency='weekly'." },
+          day_of_month: { type: "number", description: "1–31. Required when frequency='monthly'." },
+          sections: { type: "string", description: "Comma-separated content sections to include. Options: reminders, tasks, events. Default: 'reminders,tasks,events'." },
+          confirmation_message: { type: "string", description: "Friendly reply to send back to the user confirming the report has been scheduled." },
+        },
+        required: ["title", "send_time", "frequency", "confirmation_message"],
       },
     },
   },
@@ -1311,6 +1336,43 @@ router.post("/romy/webhook", async (req, res) => {
       emitRomyEvent({ type: "done", reply: confirmation });
       pushHistory(fromPhone, [userMsg, { role: "assistant", content: confirmation }]);
       console.log(`[romy-webhook] memory saved${contactId ? ` for contact #${contactId}` : " (household)"}: "${content}"`);
+
+    } else if (fnName === "create_report_schedule") {
+      const {
+        title,
+        send_time,
+        frequency,
+        day_of_week,
+        day_of_month,
+        sections,
+        confirmation_message,
+      } = args as {
+        title: string;
+        send_time: string;
+        frequency: "daily" | "weekly" | "monthly";
+        day_of_week?: number;
+        day_of_month?: number;
+        sections?: string;
+        confirmation_message: string;
+      };
+
+      await db.insert(reportSchedulesTable).values({
+        householdId,
+        title,
+        frequency,
+        sendTime: send_time,
+        dayOfWeek: day_of_week ?? null,
+        dayOfMonth: day_of_month ?? null,
+        deliveryChannel: "sms",
+        recipientPhone: fromPhone,
+        sections: sections ?? "reminders,tasks,events",
+        active: true,
+      });
+
+      await romySend(fromPhone, confirmation_message);
+      emitRomyEvent({ type: "done", reply: confirmation_message });
+      pushHistory(fromPhone, [userMsg, { role: "assistant", content: confirmation_message }]);
+      console.log(`[romy-webhook] report schedule created: "${title}" ${frequency} at ${send_time} → ${fromPhone}`);
 
     } else if (fnName === "send_contact_card") {
       const { contact_name, confirmation_message } = args;
