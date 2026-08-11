@@ -1404,6 +1404,11 @@ function AddReminderForm({
   const [tagInput, setTagInput] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [romyDialog, setRomyDialog] = useState<{ question: string; proposedTime: string; proposedDate: string } | null>(null);
+  const [romyAnswer, setRomyAnswer] = useState("");
+  const [romyResolving, setRomyResolving] = useState(false);
+  const [romyExplanation, setRomyExplanation] = useState<string | null>(null);
 
   const [offsetHours, setOffsetHours] = useState("");
   const [offsetMins, setOffsetMins] = useState("");
@@ -1415,6 +1420,43 @@ function AddReminderForm({
     const t = new Date(Date.now() + (h * 60 + m) * 60 * 1000);
     setDate(t.toISOString().slice(0, 10));
     setTime(`${String(t.getHours()).padStart(2,"0")}:${String(t.getMinutes()).padStart(2,"0")}`);
+  }
+
+  // Builds the reminder body and POSTs to the API
+  async function doSave(resolvedDate: string, resolvedTime: string) {
+    setSaving(true); setError(null);
+    const body: Record<string, unknown> = {
+      owner: ownerName.toLowerCase(),
+      description: description.trim(),
+      deliveryChannel: delivery,
+      tags: tags.length > 0 ? tags : undefined,
+    };
+    if (type === "once") {
+      body.isOneTime = true;
+      body.dueAt = new Date(`${resolvedDate}T${resolvedTime}:00`).toISOString();
+    } else {
+      body.isOneTime = false;
+      body.frequency = type;
+      body.reminderTime = resolvedTime;
+      if (type === "weekly") body.dayOfWeek = dayOfWeek;
+      if (type === "biweekly") { body.dayOfWeek = biweeklyDay; body.referenceDate = biweeklyStart; }
+      if (type === "specific_days") body.daysOfWeek = selectedDays;
+      if (type === "monthly") body.dayOfMonth = dayOfMonth;
+    }
+    try {
+      const res = await fetch(`${BASE}api/reminders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      onCreated(data.reminder);
+    } catch (err: any) {
+      setError(err.message ?? "Failed to save reminder.");
+      setSaving(false);
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -1439,41 +1481,30 @@ function AddReminderForm({
     if ((type === "daily" || type === "weekly" || type === "biweekly" || type === "specific_days" || type === "monthly") && !resolvedTime) { setError("Please set a time of day."); return; }
     if (type === "specific_days" && selectedDays.length === 0) { setError("Please select at least one day."); return; }
     if (type === "biweekly" && !biweeklyStart) { setError("Please choose a starting date."); return; }
-    setSaving(true); setError(null);
 
-    const body: Record<string, unknown> = {
-      owner: ownerName.toLowerCase(),
-      description: description.trim(),
-      deliveryChannel: delivery,
-      tags: tags.length > 0 ? tags : undefined,
-    };
-    if (type === "once") {
-      body.isOneTime = true;
-      body.dueAt = new Date(`${resolvedDate}T${resolvedTime}:00`).toISOString();
-    } else {
-      body.isOneTime = false;
-      body.frequency = type;
-      body.reminderTime = time;
-      if (type === "weekly") body.dayOfWeek = dayOfWeek;
-      if (type === "biweekly") { body.dayOfWeek = biweeklyDay; body.referenceDate = biweeklyStart; }
-      if (type === "specific_days") body.daysOfWeek = selectedDays;
-      if (type === "monthly") body.dayOfMonth = dayOfMonth;
+    // ── Smart scheduling check (one-time reminders only) ─────────────────────
+    if (type === "once" && resolvedTime && description.trim().length > 3) {
+      setAnalyzing(true);
+      try {
+        const r = await fetch(`${BASE}api/ai/schedule-suggest`, {
+          method: "POST", credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ description: description.trim(), proposedTime: resolvedTime, proposedDate: resolvedDate }),
+        });
+        if (r.ok) {
+          const data = await r.json();
+          if (data.shouldAsk && data.question) {
+            setRomyDialog({ question: data.question, proposedTime: resolvedTime, proposedDate: resolvedDate });
+            setRomyAnswer(""); setRomyExplanation(null);
+            setAnalyzing(false);
+            return; // wait for user to answer Romy's question
+          }
+        }
+      } catch { /* AI unavailable — fall through */ }
+      setAnalyzing(false);
     }
 
-    try {
-      const res = await fetch(`${BASE}api/reminders`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) throw new Error(await res.text());
-      const data = await res.json();
-      onCreated(data.reminder);
-    } catch (err: any) {
-      setError(err.message ?? "Failed to save reminder.");
-      setSaving(false);
-    }
+    await doSave(resolvedDate, resolvedTime);
   }
 
   const inputCls = "w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-purple-500 transition-colors";
@@ -1731,14 +1762,81 @@ function AddReminderForm({
 
       {error && <p className="text-xs text-red-400">{error}</p>}
 
+      {/* ── Romy Smart Scheduling Dialog ─────────────────────────────────── */}
+      {romyDialog && (
+        <div className="bg-violet-950/60 border border-violet-500/30 rounded-2xl p-4 space-y-3">
+          <div className="flex items-start gap-3">
+            <div className="shrink-0 w-8 h-8 rounded-full bg-violet-600/30 border border-violet-500/40 flex items-center justify-center text-sm">✦</div>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-semibold text-violet-300 mb-1">Romy asks</p>
+              <p className="text-sm text-gray-200 leading-relaxed">{romyDialog.question}</p>
+              {romyExplanation && (
+                <p className="text-xs text-violet-300 mt-2 italic">{romyExplanation}</p>
+              )}
+            </div>
+          </div>
+          <textarea
+            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-white text-sm resize-none focus:outline-none focus:border-violet-500 transition-colors"
+            rows={2}
+            placeholder="e.g. The flight is at 12pm, I need to leave around 10am"
+            value={romyAnswer}
+            onChange={e => setRomyAnswer(e.target.value)}
+            autoFocus
+          />
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => { setRomyDialog(null); doSave(romyDialog.proposedDate, romyDialog.proposedTime); }}
+              className="flex-1 py-2 text-xs text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 rounded-xl transition-colors"
+            >
+              Keep {romyDialog.proposedTime}
+            </button>
+            <button
+              type="button"
+              disabled={!romyAnswer.trim() || romyResolving}
+              onClick={async () => {
+                setRomyResolving(true);
+                try {
+                  const r = await fetch(`${BASE}api/ai/schedule-suggest`, {
+                    method: "POST", credentials: "include",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      description: description.trim(),
+                      proposedTime: romyDialog.proposedTime,
+                      proposedDate: romyDialog.proposedDate,
+                      question: romyDialog.question,
+                      answer: romyAnswer.trim(),
+                    }),
+                  });
+                  const data = await r.json();
+                  const finalTime = data.adjustedTime ?? romyDialog.proposedTime;
+                  const finalDate = data.adjustedDate ?? romyDialog.proposedDate;
+                  if (data.explanation) setRomyExplanation(data.explanation);
+                  setRomyResolving(false);
+                  setRomyDialog(null);
+                  await doSave(finalDate, finalTime);
+                } catch {
+                  setRomyResolving(false);
+                  setRomyDialog(null);
+                  await doSave(romyDialog.proposedDate, romyDialog.proposedTime);
+                }
+              }}
+              className="flex-1 py-2 text-xs font-semibold text-white bg-violet-600 hover:bg-violet-500 disabled:opacity-40 rounded-xl transition-colors"
+            >
+              {romyResolving ? "Thinking…" : "Update time →"}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="flex gap-2 pt-1">
         <button type="button" onClick={onCancel}
           className="flex-1 py-2.5 text-sm text-gray-400 hover:text-white bg-white/5 hover:bg-white/10 rounded-xl transition-colors">
           Cancel
         </button>
-        <button type="submit" disabled={saving}
+        <button type="submit" disabled={saving || analyzing || !!romyDialog}
           className="flex-1 py-2.5 text-sm font-semibold text-white bg-purple-600 hover:bg-purple-500 disabled:opacity-40 rounded-xl transition-colors">
-          {saving ? "Saving…" : "Set reminder"}
+          {analyzing ? "Romy is thinking…" : saving ? "Saving…" : "Set reminder"}
         </button>
       </div>
     </form>

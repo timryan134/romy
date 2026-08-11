@@ -48,6 +48,7 @@ const BRAIN_FILE_ORDER = [
   "reminders.md",
   "shopping.md",
   "time-handling.md",
+  "scheduling.md",
   "formatting.md",
 ];
 
