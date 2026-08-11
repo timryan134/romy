@@ -467,7 +467,9 @@ function habitScheduleDays(habit: Habit): number[] {
   }
 }
 
-function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
+type ContactScheduleData = { contact: Contact; items: ScheduleItem[]; reminders: Reminder[]; habits: Habit[] };
+
+function ScheduleTab({ contactId, BASE, allContacts }: { contactId: number; BASE: string; allContacts?: Contact[] }) {
   const [items, setItems] = useState<ScheduleItem[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [habits, setHabits] = useState<Habit[]>([]);
@@ -483,6 +485,10 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const dragOverPos = useRef<'before' | 'after'>('before');
   const [dropIndicator, setDropIndicator] = useState<{ id: number; position: 'before' | 'after' } | null>(null);
   const [dragOverDay, setDragOverDay] = useState<number | null>(null);
+  // Household view
+  const [showAll, setShowAll] = useState(false);
+  const [othersData, setOthersData] = useState<ContactScheduleData[]>([]);
+  const [othersLoading, setOthersLoading] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -495,6 +501,28 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
       setHabits((hd.habits ?? []).filter((h: Habit) => h.active));
     }).finally(() => setLoading(false));
   }, [contactId, BASE]);
+
+  // Fetch all other household members' schedules when toggled on
+  useEffect(() => {
+    if (!showAll || !allContacts) return;
+    const others = allContacts.filter(c => c.id !== contactId);
+    if (others.length === 0) return;
+    setOthersLoading(true);
+    Promise.all(
+      others.map(c =>
+        Promise.all([
+          fetch(`${BASE}api/contacts/${c.id}/schedule`, { credentials: "include" }).then(r => r.json()),
+          fetch(`${BASE}api/contacts/${c.id}/reminders`, { credentials: "include" }).then(r => r.json()),
+          fetch(`${BASE}api/contacts/${c.id}/habits`, { credentials: "include" }).then(r => r.json()),
+        ]).then(([sd, rd, hd]) => ({
+          contact: c,
+          items: (sd.items ?? []).sort((a: ScheduleItem, b: ScheduleItem) => a.dayOfWeek - b.dayOfWeek),
+          reminders: (rd.reminders ?? []).filter((r: Reminder) => r.active),
+          habits: (hd.habits ?? []).filter((h: Habit) => h.active),
+        }))
+      )
+    ).then(results => setOthersData(results)).finally(() => setOthersLoading(false));
+  }, [showAll, allContacts, contactId, BASE]);
 
   async function del(id: number) {
     await fetch(`${BASE}api/contacts/${contactId}/schedule/${id}`, { method: "DELETE", credentials: "include" });
@@ -646,6 +674,68 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
 
   const inp = "bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors";
 
+  // ── Renders other household members' items for a given day (read-only) ────────
+  function renderOthersDay(day: number) {
+    if (!showAll || othersData.length === 0) return null;
+    const relevant = othersData.filter(od =>
+      od.habits.some(h => habitScheduleDays(h).includes(day)) ||
+      od.reminders.some(r => reminderScheduleDays(r).includes(day)) ||
+      od.items.some(i => i.dayOfWeek === day)
+    );
+    if (relevant.length === 0) return null;
+    return (
+      <>
+        {relevant.map(od => (
+          <div key={od.contact.id} className="mt-1.5">
+            <div className="flex items-center gap-1.5 mb-1">
+              <div className="w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold text-white shrink-0"
+                style={{ backgroundColor: od.contact.avatarColor ?? "#6366f1" }}>
+                {od.contact.firstName[0]}
+              </div>
+              <p className="text-[10px] text-gray-600 font-medium uppercase tracking-wider">{od.contact.firstName}</p>
+            </div>
+            {od.habits.filter(h => habitScheduleDays(h).includes(day)).map(h => (
+              <div key={`oh-${od.contact.id}-${h.id}`} className="flex items-center gap-2 mb-1 pl-2 pr-3 py-1.5 rounded-r-lg bg-emerald-500/4 border-l-2 border-emerald-500/25 opacity-70">
+                <svg className="w-3 h-3 shrink-0 text-emerald-500/50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <p className="text-xs text-emerald-200/50 truncate flex-1">{h.title}</p>
+              </div>
+            ))}
+            {od.reminders.filter(r => reminderScheduleDays(r).includes(day)).map(r => (
+              <div key={`or-${od.contact.id}-${r.id}`} className="flex items-center gap-2 mb-1 pl-2 pr-3 py-1.5 rounded-r-lg bg-amber-500/4 border-l-2 border-amber-500/25 opacity-70">
+                <svg className="w-3 h-3 shrink-0 text-amber-500/50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                </svg>
+                <p className="text-xs text-amber-200/50 truncate flex-1">{r.description}</p>
+                {r.reminderTime && <p className="text-xs text-amber-500/40 shrink-0 tabular-nums">{fmt12(r.reminderTime)}</p>}
+              </div>
+            ))}
+            {od.items.filter(i => i.dayOfWeek === day).map(item => (
+              <div key={`oi-${od.contact.id}-${item.id}`}
+                style={{ borderLeft: "2px solid rgba(124,58,237,0.3)" }}
+                className="flex items-center gap-2 bg-white/2 rounded-r-lg pl-2 pr-3 py-2 mb-1 opacity-70">
+                <div className="flex-1 min-w-0">
+                  <p className={`text-sm truncate ${item.done ? "line-through text-gray-600" : "text-gray-400"}`}>{item.title}</p>
+                  {(item.startTime || item.endTime) && (
+                    <p className="text-xs text-gray-700 mt-0.5">{[item.startTime, item.endTime].filter(Boolean).join(" – ")}</p>
+                  )}
+                </div>
+                {item.done && (
+                  <div className="w-5 h-5 rounded-full bg-violet-600/30 border-2 border-violet-600/40 flex items-center justify-center shrink-0">
+                    <svg className="w-2 h-2 text-violet-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7"/>
+                    </svg>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        ))}
+      </>
+    );
+  }
+
   // ── Plain function (not a component) — renders one day's reminders + items ───
   function renderDay(day: number) {
     return (
@@ -746,11 +836,29 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
     <>
     {celebrating && <CelebrationOverlay onDone={() => setCelebrating(false)} />}
     <div className="space-y-3">
-      {/* ── View switcher ── */}
-      <div className="flex items-center gap-1 border-b border-white/8 pb-3">
-        {tabBtn("day", "Day")}
-        {tabBtn("week", "Week")}
-        {tabBtn("month", "Month")}
+      {/* ── View switcher + household toggle ── */}
+      <div className="flex items-center justify-between border-b border-white/8 pb-3">
+        <div className="flex items-center gap-1">
+          {tabBtn("day", "Day")}
+          {tabBtn("week", "Week")}
+          {tabBtn("month", "Month")}
+        </div>
+        {allContacts && allContacts.filter(c => c.id !== contactId).length > 0 && (
+          <button
+            onClick={() => setShowAll(v => !v)}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-all border ${
+              showAll
+                ? "bg-violet-600/20 text-violet-300 border-violet-500/25"
+                : "text-gray-500 hover:text-gray-300 hover:bg-white/5 border-transparent"
+            }`}
+          >
+            <svg className="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            Everyone
+            {othersLoading && <span className="w-2 h-2 rounded-full bg-violet-400 animate-pulse shrink-0" />}
+          </button>
+        )}
       </div>
 
       {/* ── DAY VIEW ── */}
@@ -770,6 +878,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
           {((byDay[viewSchedDay] ?? []).length > 0 || (remindersByDay[viewSchedDay] ?? []).length > 0 || (habitsByDay[viewSchedDay] ?? []).length > 0)
             ? renderDay(viewSchedDay)
             : <p className="text-sm text-gray-600 text-center py-8 italic">Nothing scheduled</p>}
+          {renderOthersDay(viewSchedDay)}
         </div>
       )}
 
@@ -785,6 +894,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
                 </p>
               </div>
               {renderDay(day)}
+              {renderOthersDay(day)}
             </div>
           ))}
         </div>
@@ -1772,11 +1882,11 @@ function RemindersSubTab({ contactId, contact, BASE }: { contactId: number; cont
 }
 
 // ── Contact Profile ────────────────────────────────────────────────────────────
-export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab, onTabChange, hideTabs }: {
+export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab, onTabChange, hideTabs, allContacts }: {
   contact: Contact; BASE: string;
   onUpdated: (c: Contact) => void; onDeleted: () => void;
   activeTab?: ContactTab; onTabChange?: (t: ContactTab) => void;
-  hideTabs?: boolean;
+  hideTabs?: boolean; allContacts?: Contact[];
 }) {
   const [subTabInternal, setSubTabInternal] = useState<ContactTab>(activeTab ?? "overview");
   const subTab = activeTab ?? subTabInternal;
@@ -1812,7 +1922,7 @@ export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab,
       <div data-dev-id="People.ContactProfile.Content" className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
         {subTab === "overview" && <OverviewTab contact={contact} BASE={BASE} onUpdated={onUpdated} onDeleted={onDeleted} />}
         {subTab === "todos" && <TodosTab contactId={contact.id} BASE={BASE} />}
-        {subTab === "schedule" && <ScheduleTab contactId={contact.id} BASE={BASE} />}
+        {subTab === "schedule" && <ScheduleTab contactId={contact.id} BASE={BASE} allContacts={allContacts} />}
         {subTab === "goals" && <GoalsSubTab contactId={contact.id} BASE={BASE} />}
         {subTab === "habits" && <HabitsSubTab contactId={contact.id} BASE={BASE} />}
         {subTab === "reminders" && <RemindersSubTab contactId={contact.id} contact={contact} BASE={BASE} />}
