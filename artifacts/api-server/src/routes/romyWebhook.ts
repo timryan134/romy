@@ -81,7 +81,11 @@ async function findHousehold(fromPhone: string) {
   if (contact) {
     const [household] = await db.select().from(householdsTable)
       .where(eq(householdsTable.id, contact.householdId)).limit(1);
-    return { household, ownerName: `${contact.firstName} ${contact.lastName ?? ""}`.trim() };
+    return {
+      household,
+      ownerName: `${contact.firstName} ${contact.lastName ?? ""}`.trim(),
+      contactId: contact.id,
+    };
   }
 
   // 2. Check household owner phone
@@ -90,7 +94,7 @@ async function findHousehold(fromPhone: string) {
   if (matched) {
     const ownerName = [matched.ownerFirstName, matched.ownerLastName]
       .filter(Boolean).join(" ") || matched.ownerEmail || "you";
-    return { household: matched, ownerName };
+    return { household: matched, ownerName, contactId: null };
   }
 
   return null;
@@ -129,15 +133,21 @@ async function fetchReminders(householdId: number) {
 
 // ── Fetch shopping data for a household ───────────────────────────────────────
 async function fetchShoppingContext(householdId: number): Promise<string> {
-  const [stores, items] = await Promise.all([
+  const [stores, items, contacts] = await Promise.all([
     db.select().from(shoppingStoresTable).where(eq(shoppingStoresTable.householdId, householdId)),
     db.select().from(shoppingItemsTable).where(eq(shoppingItemsTable.householdId, householdId)),
+    db.select().from(householdContactsTable).where(eq(householdContactsTable.householdId, householdId)),
   ]);
   if (items.length === 0) return "No saved shopping items yet.";
   return items.map(item => {
     const store = stores.find(s => s.id === item.storeId);
     const status = item.inCart ? "in cart" : "not in cart";
-    return `[id:${item.id}] "${item.name}"${store ? ` (store: ${store.name})` : ""}${item.quantity ? ` qty: ${item.quantity}` : ""} — ${status}`;
+    let addedBy = "";
+    if (item.inCart && item.addedByContactId) {
+      const c = contacts.find(ct => ct.id === item.addedByContactId);
+      if (c) addedBy = ` added-by:${c.firstName}`;
+    }
+    return `[id:${item.id}] "${item.name}"${store ? ` (store: ${store.name})` : ""}${item.quantity ? ` qty: ${item.quantity}` : ""} — ${status}${addedBy}`;
   }).join("\n");
 }
 
@@ -422,7 +432,7 @@ router.post("/romy/webhook", async (req, res) => {
       console.log(`[romy-webhook] unknown sender ${fromPhone} — ignoring`);
       return;
     }
-    const { household, ownerName } = result;
+    const { household, ownerName, contactId } = result;
     const timezone = household.timezone ?? "America/Chicago";
 
     // ── Confirmation intercept ──────────────────────────────────────────────
@@ -634,7 +644,7 @@ router.post("/romy/webhook", async (req, res) => {
     } else if (fnName === "add_to_cart") {
       const { item_id, confirmation_message } = args;
       const [item] = await db.update(shoppingItemsTable)
-        .set({ inCart: true, updatedAt: new Date() })
+        .set({ inCart: true, updatedAt: new Date(), addedByContactId: contactId ?? null })
         .where(and(eq(shoppingItemsTable.id, item_id), eq(shoppingItemsTable.householdId, household.id)))
         .returning();
       if (!item) {
@@ -675,6 +685,7 @@ router.post("/romy/webhook", async (req, res) => {
         storeId,
         quantity: quantity ?? null,
         inCart: addToCart !== false, // default true
+        addedByContactId: (addToCart !== false) ? (contactId ?? null) : null,
       });
 
       await sendSms({ to: fromPhone, content: confirmation_message });

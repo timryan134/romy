@@ -22,6 +22,7 @@ export const shoppingItemsTable = pgTable("shopping_items", {
   notes: text("notes"),
   quantity: varchar("quantity", { length: 50 }), // e.g. "2 bottles", "1 box"
   inCart: boolean("in_cart").notNull().default(false), // true = on the active shopping list
+  addedByContactId: integer("added_by_contact_id"),   // FK → household_contacts.id; who last added this to the cart
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
