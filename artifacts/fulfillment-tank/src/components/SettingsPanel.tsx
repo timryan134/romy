@@ -89,7 +89,7 @@ export function SettingsPanel({ onLogout }: { onLogout: () => void }) {
       <div data-dev-id="Settings.CostTrackerSection" className="bg-[#13182a] border border-white/8 rounded-2xl px-6 py-5 space-y-4">
         <div>
           <p className="text-sm font-semibold text-white">Usage Costs</p>
-          <p className="text-xs text-gray-500 mt-0.5">SMS and AI spend tracked per billing cycle</p>
+          <p className="text-xs text-gray-500 mt-0.5">OpenPhone SMS and AI spend tracked per billing cycle</p>
         </div>
         <CostTracker />
       </div>

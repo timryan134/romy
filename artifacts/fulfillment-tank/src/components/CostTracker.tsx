@@ -89,7 +89,7 @@ function PeriodCard({ period, isCurrent }: { period: PeriodSummary; isCurrent?: 
         <div className="px-5 pb-4 border-t border-white/5">
           <div className="mt-3">
             {period.smsCount > 0 && (
-              <BreakdownRow label="SMS (Romy replies)" micros={period.smsMicros} count={period.smsCount} unit="message" />
+              <BreakdownRow label="OpenPhone SMS" micros={period.smsMicros} count={period.smsCount} unit="message" />
             )}
             {period.aiRomyCount > 0 && (
               <BreakdownRow label="AI — Romy (gpt-5.4-mini)" micros={period.aiRomyMicros} count={period.aiRomyCount} unit="call" />
@@ -153,7 +153,7 @@ export function CostTracker() {
           API rate card
         </summary>
         <div className="mt-2 bg-white/3 border border-white/6 rounded-xl px-4 py-3 space-y-1.5 text-xs text-gray-500">
-          <div className="flex justify-between"><span>SMS (OpenPhone)</span><span className="tabular-nums">${data.pricing.smsPerSegmentCents / 100} / message</span></div>
+          <div className="flex justify-between"><span>OpenPhone SMS</span><span className="tabular-nums">${data.pricing.smsPerSegmentCents / 100} / message</span></div>
           <div className="flex justify-between"><span>gpt-5.4-mini input</span><span className="tabular-nums">${data.pricing.gptInputPerMillionDollars} / 1M tokens</span></div>
           <div className="flex justify-between"><span>gpt-5.4-mini output</span><span className="tabular-nums">${data.pricing.gptOutputPerMillionDollars} / 1M tokens</span></div>
           <div className="flex justify-between"><span>grok-3-latest input</span><span className="tabular-nums">${data.pricing.grokInputPerMillionDollars} / 1M tokens</span></div>
