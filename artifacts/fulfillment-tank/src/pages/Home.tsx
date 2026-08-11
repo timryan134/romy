@@ -616,7 +616,7 @@ export default function Home() {
       <aside data-dev-id="Nav.Sidebar" className="w-56 shrink-0 bg-[#090d18] border-r border-white/8 flex flex-col">
         {/* Logo */}
         <div data-dev-id="Nav.Sidebar.Logo" className="px-5 border-b border-white/8 flex items-center gap-4 h-14 shrink-0 overflow-hidden">
-          <img src={`${import.meta.env.BASE_URL}romy-avatar.png`} alt="Romy" className="w-7 h-7 rounded-full object-cover shrink-0 ring-1 ring-purple-500/40" />
+          <img src={`${import.meta.env.BASE_URL}romy-avatar.png`} alt="Romy" className="w-7 h-7 rounded-lg object-cover shrink-0 ring-1 ring-purple-500/40" />
           <h1 className="text-lg font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent tracking-tight shrink-0">Romy</h1>
           {romyStatus === "thinking" ? (
             <>
