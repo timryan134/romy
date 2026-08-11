@@ -351,8 +351,8 @@ function LoginScreen({
             <p className="text-gray-500 text-sm">AI for your home life</p>
           </div>
 
-          {/* Mode toggle */}
-          {step === "input" && (
+          {/* Mode toggle — Email / Phone only; Romy code is a secondary option */}
+          {step === "input" && mode !== "romy" && (
             <div className="flex gap-1 mb-7 bg-white/5 p-1 rounded-xl">
               <button
                 type="button"
@@ -367,13 +367,6 @@ function LoginScreen({
                 className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${mode === "phone" ? "bg-purple-600 text-white shadow" : "text-gray-500 hover:text-gray-300"}`}
               >
                 Phone
-              </button>
-              <button
-                type="button"
-                onClick={() => switchMode("romy")}
-                className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${mode === "romy" ? "bg-purple-600 text-white shadow" : "text-gray-500 hover:text-gray-300"}`}
-              >
-                Romy
               </button>
             </div>
           )}
@@ -460,8 +453,21 @@ function LoginScreen({
                 </button>
               </form>
 
+              {/* Romy code shortcut — only shown on Phone tab */}
+              {mode === "phone" && (
+                <div className="mt-4 text-center">
+                  <button
+                    type="button"
+                    onClick={() => switchMode("romy")}
+                    className="text-xs text-gray-600 hover:text-gray-400 transition-colors"
+                  >
+                    Got a code from Romy? Enter it →
+                  </button>
+                </div>
+              )}
+
               {/* Feature highlights */}
-              <div className="mt-10 border-t border-white/5 pt-8 flex flex-col gap-3">
+              <div className="mt-8 border-t border-white/5 pt-8 flex flex-col gap-3">
                 {[
                   ["🏠", "Household CRM", "Track your people, reminders & conversations"],
                   ["📊", "Fulfillment tracking", "Keep both partners' needs in view"],
