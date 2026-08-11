@@ -6,6 +6,7 @@ import healthRouter from "./health";
 import authRouter from "./auth";
 import configRouter from "./config";
 import costsRouter from "./costs";
+import choresRouter from "./chores";
 import adminSeedRouter from "./adminSeed";
 
 // ── Protected routes (requireAuth applied below) ───────────────────────────────
@@ -48,6 +49,7 @@ router.use(adminSeedRouter);
 router.use(requireAuth);
 
 router.use(costsRouter);
+router.use(choresRouter);
 router.use(entriesRouter);
 router.use(ideasRouter);
 router.use(categoriesRouter);

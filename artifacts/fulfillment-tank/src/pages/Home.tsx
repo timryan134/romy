@@ -11,6 +11,7 @@ import EventsTab from "@/components/EventsTab";
 import { HomeProfilePanel } from "@/components/HomeProfilePanel";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { RomyBrain } from "@/components/RomyBrain";
+import { ChoresTab } from "@/components/ChoresTab";
 import { ProfileSetupModal } from "@/components/ProfileSetupModal";
 import { MyProfilePanel } from "@/components/MyProfilePanel";
 import { DevViewToggle } from "@/lib/developerView";
@@ -266,7 +267,7 @@ function LoginScreen({
 type AppTab = "people" | "settings";
 const VALID_TABS: AppTab[] = ["people", "settings"];
 
-const VALID_SECTIONS = ["me", "fulfillment", "buy", "tasks", "events", "manage", "home", "profile"] as const;
+const VALID_SECTIONS = ["me", "fulfillment", "buy", "tasks", "chores", "events", "manage", "home", "profile"] as const;
 const VALID_ME_TABS: ContactTab[] = ["schedule", "goals", "habits", "reminders"];
 
 function getInitialTab(): AppTab {
@@ -312,7 +313,7 @@ export default function Home() {
   const [settingsSection, setSettingsSection] = useState<"romy-brain" | null>(null);
   // ── My own sections nav ──────────────────────────────────────────────────────
   // "me" = viewing my own ContactProfile sub-tab; "fulfillment" = FulfillmentTab; null = other (settings etc)
-  const [sideSection, setSideSection] = useState<"me" | "fulfillment" | "buy" | "tasks" | "events" | "manage" | "home" | "profile" | null>(
+  const [sideSection, setSideSection] = useState<"me" | "fulfillment" | "buy" | "tasks" | "chores" | "events" | "manage" | "home" | "profile" | null>(
     () => getInitialSection() ?? "me"
   );
   const [meTab, setMeTab] = useState<ContactTab>(getInitialMeTab);
@@ -460,6 +461,16 @@ export default function Home() {
               <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
               Tasks
             </button>
+            {/* Chores */}
+            <button
+              data-dev-id="Nav.Sidebar.ChoresButton"
+              onClick={() => { setSideSection("chores"); setSelectedMember(null); }}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
+                sideSection === "chores" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
+              }`}>
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+              Chores
+            </button>
             {/* Events */}
             <button
               data-dev-id="Nav.Sidebar.EventsButton"
@@ -545,6 +556,7 @@ export default function Home() {
           if (sideSection === "fulfillment") return <FulfillmentTab />;
           if (sideSection === "buy") return <BuyTab />;
           if (sideSection === "tasks" && selfContact) return <TasksTab contactId={selfContact.id} BASE={BASE} />;
+          if (sideSection === "chores") return <ChoresTab />;
           if (sideSection === "events" && selfContact) return <EventsTab contactId={selfContact.id} BASE={BASE} />;
           if (sideSection === "home") return <HomeProfilePanel />;
           if (sideSection === "profile") return <MyProfilePanel />;
