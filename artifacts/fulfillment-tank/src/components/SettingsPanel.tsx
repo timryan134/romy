@@ -22,12 +22,37 @@ export function SettingsPanel({ onLogout, onOpenRomyBrain }: { onLogout: () => v
   const [tzSaving, setTzSaving] = useState(false);
   const [tzSaved, setTzSaved] = useState(false);
 
+  const [householdName, setHouseholdName] = useState("");
+  const [nameSaving, setNameSaving] = useState(false);
+  const [nameSaved, setNameSaved] = useState(false);
+
   useEffect(() => {
     fetch(`${BASE}api/profile`, { credentials: "include" })
       .then(r => r.json())
-      .then(d => { if (d.timezone) setTimezone(d.timezone); })
+      .then(d => {
+        if (d.timezone) setTimezone(d.timezone);
+        if (d.householdName) setHouseholdName(d.householdName);
+      })
       .catch(() => {});
   }, []);
+
+  async function saveHouseholdName() {
+    if (!householdName.trim()) return;
+    setNameSaving(true);
+    setNameSaved(false);
+    try {
+      await fetch(`${BASE}api/profile`, {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ householdName: householdName.trim() }),
+      });
+      setNameSaved(true);
+      setTimeout(() => setNameSaved(false), 2000);
+    } finally {
+      setNameSaving(false);
+    }
+  }
 
   async function saveTimezone(tz: string) {
     setTimezone(tz);
@@ -55,6 +80,25 @@ export function SettingsPanel({ onLogout, onOpenRomyBrain }: { onLogout: () => v
         <div>
           <p className="text-sm font-semibold text-white">Household</p>
           <p className="text-xs text-gray-500 mt-0.5">Settings that apply to Romy and reminders</p>
+        </div>
+
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-sm text-gray-300">Name</p>
+            <p className="text-xs text-gray-600 mt-0.5">What this household is called</p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <input
+              value={householdName}
+              onChange={e => setHouseholdName(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && saveHouseholdName()}
+              onBlur={saveHouseholdName}
+              placeholder="e.g. The Ryans"
+              className="bg-[#0d1220] border border-white/10 text-gray-200 text-sm rounded-xl px-3 py-2 w-44 focus:outline-none focus:border-violet-500/50"
+            />
+            {nameSaving && <span className="text-xs text-gray-500 whitespace-nowrap">Saving…</span>}
+            {nameSaved && <span className="text-xs text-green-400 whitespace-nowrap">Saved ✓</span>}
+          </div>
         </div>
 
         <div className="flex items-center justify-between gap-4">
