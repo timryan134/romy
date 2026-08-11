@@ -29,7 +29,7 @@ app.use(
 // Allow requests from Replit preview domains only. Same-origin browser requests
 // never include an Origin header, so they pass through unconditionally.
 // Arbitrary external origins are rejected to prevent CSRF via credentialed XHR.
-const ALLOWED_ORIGIN = /\.(replit\.dev|repl\.co)(:\d+)?$/;
+const ALLOWED_ORIGIN = /(\.(replit\.dev|repl\.co)(:\d+)?$|^https:\/\/fulfillment-tracker\.com$)/;
 app.use(
   cors({
     credentials: true,

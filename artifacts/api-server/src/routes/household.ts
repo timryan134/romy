@@ -81,11 +81,21 @@ router.delete("/contacts/:id", async (req: Request, res: Response) => {
   const id = param(req.params.id);
   if (!await requireContact(id, householdId, res)) return;
 
-  // Cascade: remove all child records before deleting the contact
+  // Cascade: remove all child records before deleting the contact.
+  // Habit completions must go before habits (FK dependency).
+  const habits = await db.select({ id: contactHabitsTable.id })
+    .from(contactHabitsTable)
+    .where(eq(contactHabitsTable.contactId, id));
+  if (habits.length > 0) {
+    await db.delete(habitCompletionsTable)
+      .where(inArray(habitCompletionsTable.habitId, habits.map(h => h.id)));
+  }
   await Promise.all([
     db.delete(contactTodosTable).where(eq(contactTodosTable.contactId, id)),
     db.delete(contactGoalsTable).where(eq(contactGoalsTable.contactId, id)),
     db.delete(contactScheduleItemsTable).where(eq(contactScheduleItemsTable.contactId, id)),
+    db.delete(contactHabitsTable).where(eq(contactHabitsTable.contactId, id)),
+    db.delete(taskCompletionsTable).where(eq(taskCompletionsTable.contactId, id)).catch(() => {}),
   ]);
 
   await db.delete(householdContactsTable).where(and(

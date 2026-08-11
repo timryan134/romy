@@ -4,7 +4,7 @@ import { useUndo } from "@/lib/undoContext";
 import { toast } from "sonner";
 import { useRomyEvents } from "@/hooks/useRomyEvents";
 import { useAuth } from "@/lib/useAuth";
-import { PeopleTab, ContactProfile, Avatar, fullName, type Contact, type ContactTab } from "@/components/PeopleTab";
+import { PeopleTab, ContactProfile, Avatar, fullName, AddContactModal, type Contact, type ContactTab } from "@/components/PeopleTab";
 import { FulfillmentTab } from "@/components/FulfillmentTab";
 import { BuyTab } from "@/components/BuyTab";
 import TasksTab from "@/components/TasksTab";
@@ -79,11 +79,13 @@ function MemberSwitcher({
   navPerson,
   householdName,
   onChange,
+  onAddMember,
 }: {
   contacts: Contact[];
   navPerson: "home" | Contact;
   householdName: string | null;
   onChange: (p: "home" | Contact) => void;
+  onAddMember: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -157,6 +159,18 @@ function MemberSwitcher({
               </button>
             );
           })}
+
+          {/* Add member */}
+          <div className="mx-3 my-1 border-t border-white/8" />
+          <button
+            onClick={() => { onAddMember(); setOpen(false); }}
+            className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-gray-500 hover:text-gray-200 hover:bg-white/6 transition-colors text-left"
+          >
+            <span className="w-5 h-5 rounded-full border border-dashed border-gray-600 flex items-center justify-center shrink-0">
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+            </span>
+            <span>Add member…</span>
+          </button>
         </div>
       )}
     </div>
@@ -480,6 +494,7 @@ export default function Home() {
   const [sidebarContacts, setSidebarContacts] = useState<Contact[]>([]);
   // navPerson: "home" = household admin view; Contact = personal nav for that person
   const [navPerson, setNavPerson] = useState<"home" | Contact>("home");
+  const [showAddMember, setShowAddMember] = useState(false);
   const BASE_CONTACTS = import.meta.env.BASE_URL;
 
   useEffect(() => {
@@ -623,6 +638,7 @@ export default function Home() {
           navPerson={navPerson}
           householdName={householdName}
           onChange={handleNavPersonChange}
+          onAddMember={() => setShowAddMember(true)}
         />
 
         {/* Nav */}
@@ -776,6 +792,19 @@ export default function Home() {
           </button>
         </div>
       </aside>
+
+      {/* ── Add Member Modal (from dropdown) ── */}
+      {showAddMember && (
+        <AddContactModal
+          BASE={import.meta.env.BASE_URL}
+          onAdded={c => {
+            setSidebarContacts(prev => [...prev, c]);
+            setShowAddMember(false);
+            handleNavPersonChange(c);
+          }}
+          onClose={() => setShowAddMember(false)}
+        />
+      )}
 
       {/* ── Main Content ── */}
       <main className="flex-1 flex flex-col overflow-hidden">

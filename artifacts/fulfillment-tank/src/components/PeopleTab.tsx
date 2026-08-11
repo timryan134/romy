@@ -141,7 +141,7 @@ export function Avatar({ name, color, size = 40 }: { name: string; color: string
 }
 
 // ── Add Member Modal ───────────────────────────────────────────────────────────
-function AddContactModal({ BASE, onAdded, onClose }: { BASE: string; onAdded: (c: Contact) => void; onClose: () => void }) {
+export function AddContactModal({ BASE, onAdded, onClose }: { BASE: string; onAdded: (c: Contact) => void; onClose: () => void }) {
   const [form, setForm] = useState({ firstName: "", lastName: "", phone: "", email: "", relationship: "", avatarColor: AVATAR_COLORS[0] });
   const [saving, setSaving] = useState(false);
 
