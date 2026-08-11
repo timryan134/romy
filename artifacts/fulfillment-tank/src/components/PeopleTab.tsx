@@ -439,9 +439,23 @@ function reminderScheduleDays(r: Reminder): number[] {
   return [];
 }
 
+/** Returns schedule-day numbers (1–7) a habit fires on, for the current week. */
+function habitScheduleDays(habit: Habit): number[] {
+  if (!habit.active) return [];
+  const cfg = habit.frequencyConfig;
+  switch (habit.frequencyType) {
+    case "daily": return [1,2,3,4,5,6,7];
+    case "weekly": return cfg?.day != null ? [jsToScheduleDay(cfg.day)] : [];
+    case "specific_days": return (cfg?.days ?? []).map((d: number) => jsToScheduleDay(d));
+    // monthly / last_weekday / multiple_weekly don't map cleanly to a weekly grid
+    default: return [];
+  }
+}
+
 function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const [items, setItems] = useState<ScheduleItem[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [habits, setHabits] = useState<Habit[]>([]);
   const [loading, setLoading] = useState(true);
   const [calView, setCalView] = useState<"day" | "week" | "month">("week");
   const [dayOffset, setDayOffset] = useState(0);
@@ -462,9 +476,11 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
     Promise.all([
       fetch(`${BASE}api/contacts/${contactId}/schedule`, { credentials: "include" }).then(r => r.json()),
       fetch(`${BASE}api/contacts/${contactId}/reminders`, { credentials: "include" }).then(r => r.json()),
-    ]).then(([sd, rd]) => {
+      fetch(`${BASE}api/contacts/${contactId}/habits`, { credentials: "include" }).then(r => r.json()),
+    ]).then(([sd, rd, hd]) => {
       setItems((sd.items ?? []).sort((a: ScheduleItem, b: ScheduleItem) => a.dayOfWeek - b.dayOfWeek));
       setReminders((rd.reminders ?? []).filter((r: Reminder) => r.active));
+      setHabits((hd.habits ?? []).filter((h: Habit) => h.active));
     }).finally(() => setLoading(false));
   }, [contactId, BASE]);
 
@@ -633,6 +649,10 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   for (const r of reminders) {
     for (const day of reminderScheduleDays(r)) { (remindersByDay[day] ??= []).push(r); }
   }
+  const habitsByDay: Record<number, Habit[]> = {};
+  for (const h of habits) {
+    for (const day of habitScheduleDays(h)) { (habitsByDay[day] ??= []).push(h); }
+  }
 
   const inp = "bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors";
 
@@ -640,6 +660,14 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   function renderDay(day: number, showAddForm = false) {
     return (
       <>
+        {(habitsByDay[day] ?? []).map(h => (
+          <div key={`h-${h.id}`} className="flex items-center gap-2 mb-1 pl-2 pr-3 py-1.5 rounded-r-lg bg-emerald-500/6 border-l-2 border-emerald-500/40">
+            <svg className="w-3 h-3 shrink-0 text-emerald-500/70" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <p className="text-xs text-emerald-200/70 truncate flex-1">{h.title}</p>
+          </div>
+        ))}
         {(remindersByDay[day] ?? []).map(r => (
           <div key={`r-${r.id}`} className="flex items-center gap-2 mb-1 pl-2 pr-3 py-1.5 rounded-r-lg bg-amber-500/6 border-l-2 border-amber-500/40">
             <svg className="w-3 h-3 shrink-0 text-amber-500/70" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -808,16 +836,21 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
               const cellSched = jsToScheduleDay(cellDate.getDay());
               const cellItems = byDay[cellSched] ?? [];
               const cellRems = remindersByDay[cellSched] ?? [];
+              const cellHabits = habitsByDay[cellSched] ?? [];
               const isCurrentDay = monthOffset === 0 && dayNum === todayJs.getDate();
-              const total = cellItems.length + cellRems.length;
+              const total = cellItems.length + cellRems.length + cellHabits.length;
+              let shown = 0;
               return (
                 <div key={idx} className={`min-h-[64px] rounded-lg p-1.5 ${isCurrentDay ? "bg-violet-600/10 ring-1 ring-violet-500/30" : "bg-white/2 hover:bg-white/4"}`}>
                   <p className={`text-xs font-medium mb-1 ${isCurrentDay ? "text-violet-400" : "text-gray-500"}`}>{dayNum}</p>
                   <div className="space-y-0.5">
-                    {cellRems.slice(0, 2).map(r => (
+                    {cellHabits.slice(0, 1).map(h => { shown++; return (
+                      <p key={`h-${h.id}`} className="text-[10px] leading-tight text-emerald-300/70 truncate">{h.title}</p>
+                    );})}
+                    {cellRems.slice(0, Math.max(0, 2 - shown)).map(r => { shown++; return (
                       <p key={`r-${r.id}`} className="text-[10px] leading-tight text-amber-300/70 truncate">{r.description}</p>
-                    ))}
-                    {cellItems.slice(0, Math.max(0, 3 - cellRems.length)).map(it => (
+                    );})}
+                    {cellItems.slice(0, Math.max(0, 3 - shown)).map(it => (
                       <p key={it.id} className={`text-[10px] leading-tight truncate ${it.done ? "text-gray-600 line-through" : "text-gray-300/80"}`}>{it.title}</p>
                     ))}
                     {total > 3 && <p className="text-[10px] text-gray-600">+{total - 3} more</p>}
@@ -827,6 +860,7 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
             })}
           </div>
           <div className="flex items-center gap-4 mt-3 pt-3 border-t border-white/5">
+            <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-400/60 shrink-0"/><p className="text-xs text-gray-600">Habits</p></div>
             <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400/60 shrink-0"/><p className="text-xs text-gray-600">Reminders</p></div>
             <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-gray-400/40 shrink-0"/><p className="text-xs text-gray-600">Schedule items</p></div>
           </div>
