@@ -15,6 +15,7 @@ import { RomyBrain } from "@/components/RomyBrain";
 import { ChoresTab } from "@/components/ChoresTab";
 import { ProfileSetupModal } from "@/components/ProfileSetupModal";
 import { MyProfilePanel } from "@/components/MyProfilePanel";
+import ReportsTab from "@/components/ReportsTab";
 import { DevViewToggle } from "@/lib/developerView";
 
 function UndoButton() {
@@ -335,7 +336,7 @@ function LoginScreen({
 type AppTab = "people" | "settings";
 const VALID_TABS: AppTab[] = ["people", "settings"];
 
-const VALID_SECTIONS = ["me", "fulfillment", "buy", "tasks", "chores", "events", "manage", "home", "profile"] as const;
+const VALID_SECTIONS = ["me", "fulfillment", "buy", "tasks", "chores", "events", "reports", "manage", "home", "profile"] as const;
 const VALID_ME_TABS: ContactTab[] = ["schedule", "goals", "habits", "reminders"];
 
 function getInitialTab(): AppTab {
@@ -381,7 +382,7 @@ export default function Home() {
   const [settingsSection, setSettingsSection] = useState<"romy-brain" | null>(null);
   // ── My own sections nav ──────────────────────────────────────────────────────
   // "me" = viewing my own ContactProfile sub-tab; "fulfillment" = FulfillmentTab; null = other (settings etc)
-  const [sideSection, setSideSection] = useState<"me" | "fulfillment" | "buy" | "tasks" | "chores" | "events" | "manage" | "home" | "profile" | null>(
+  const [sideSection, setSideSection] = useState<"me" | "fulfillment" | "buy" | "tasks" | "chores" | "events" | "reports" | "manage" | "home" | "profile" | null>(
     () => getInitialSection() ?? "me"
   );
   const [meTab, setMeTab] = useState<ContactTab>(getInitialMeTab);
@@ -551,6 +552,17 @@ export default function Home() {
               <span className="flex-1 truncate">Events</span>
               <NavInfoTooltip text="Upcoming events tied to your contacts — appointments, plans, birthdays, and occasions to remember." />
             </button>
+            {/* Reports */}
+            <button
+              data-dev-id="Nav.Sidebar.ReportsButton"
+              onClick={() => { setSideSection("reports"); setSelectedMember(null); }}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
+                sideSection === "reports" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
+              }`}>
+              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              <span className="flex-1 truncate">Reports</span>
+              <NavInfoTooltip text="Schedule daily, weekly, or monthly digests Romy sends you — covering tasks, habits, goals, chores, events, and more." />
+            </button>
           </div>
 
           {/* ── Admin ── */}
@@ -634,6 +646,7 @@ export default function Home() {
           if (sideSection === "events" && selfContact) return <EventsTab contactId={selfContact.id} BASE={BASE} />;
           if (sideSection === "home") return <HomeProfilePanel />;
           if (sideSection === "profile") return <MyProfilePanel />;
+          if (sideSection === "reports") return <ReportsTab BASE={BASE} />;
           // Viewing a specific household member
           if (selectedMember) {
             return (

@@ -36,6 +36,7 @@ import fulfillmentNeedsRouter from "./fulfillmentNeeds";
 import shoppingRouter from "./shopping";
 import tasksRouter from "./tasks";
 import eventsRouter from "./events";
+import reportsRouter from "./reports";
 
 const router: IRouter = Router();
 
@@ -76,5 +77,6 @@ router.use(fulfillmentNeedsRouter);
 router.use(shoppingRouter);
 router.use(tasksRouter);
 router.use(eventsRouter);
+router.use(reportsRouter);
 
 export default router;
