@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import Home from "@/pages/Home";
 import { UndoProvider } from "@/lib/undoContext";
+import { DeveloperViewProvider } from "@/lib/developerView";
 
 const queryClient = new QueryClient();
 
@@ -22,6 +23,7 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
+        <DeveloperViewProvider>
         <UndoProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
             <Router />
@@ -29,6 +31,7 @@ function App() {
           <Toaster />
           <SonnerToaster position="bottom-right" />
         </UndoProvider>
+        </DeveloperViewProvider>
       </TooltipProvider>
     </QueryClientProvider>
   );

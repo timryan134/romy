@@ -44,6 +44,7 @@ import { HomeProfilePanel } from "@/components/HomeProfilePanel";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { ProfileSetupModal } from "@/components/ProfileSetupModal";
 import { MyProfilePanel } from "@/components/MyProfilePanel";
+import { DevViewToggle } from "@/lib/developerView";
 
 // ─── API helpers ─────────────────────────────────────────────────────────────
 
@@ -4892,7 +4893,7 @@ function CopyLinkButton({ tab, itemId }: { tab: AppTab; itemId: string }) {
 // ─── Main Home Component ──────────────────────────────────────────────────────
 
 const VALID_SECTIONS = ["me", "fulfillment", "buy", "tasks", "events", "manage", "home", "profile"] as const;
-const VALID_ME_TABS: ContactTab[] = ["schedule", "goals", "reminders"];
+const VALID_ME_TABS: ContactTab[] = ["schedule", "goals", "habits", "reminders"];
 
 function getInitialTab(): AppTab {
   const p = new URLSearchParams(window.location.search).get("tab");
@@ -5147,9 +5148,9 @@ export default function Home() {
       )}
 
       {/* ── Left Sidebar ── */}
-      <aside className="w-56 shrink-0 bg-[#090d18] border-r border-white/8 flex flex-col">
+      <aside data-dev-id="Nav.Sidebar" className="w-56 shrink-0 bg-[#090d18] border-r border-white/8 flex flex-col">
         {/* Logo */}
-        <div className="px-5 border-b border-white/8 flex flex-col justify-center h-10 shrink-0 overflow-hidden">
+        <div data-dev-id="Nav.Sidebar.Logo" className="px-5 border-b border-white/8 flex flex-col justify-center h-10 shrink-0 overflow-hidden">
           <div className="flex items-center gap-2">
             <h1 className="text-base font-bold bg-gradient-to-r from-purple-400 to-cyan-400 bg-clip-text text-transparent tracking-tight leading-tight shrink-0">Romy</h1>
             {romyStatus === "thinking" && (
@@ -5176,11 +5177,13 @@ export default function Home() {
             {([
               { id: "schedule" as ContactTab,    label: "Schedule",   icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg> },
               { id: "goals" as ContactTab,       label: "Goals",      icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg> },
+              { id: "habits" as ContactTab,      label: "Habits",     icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg> },
               { id: "reminders" as ContactTab,   label: "Reminders",  icon: <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg> },
             ]).map(({ id, label, icon }) => {
               const isActive = sideSection === "me" && !selectedMember && meTab === id;
               return (
                 <button key={id}
+                  data-dev-id={`Nav.Sidebar.${label}Button`}
                   onClick={() => { setTab("people"); setSideSection("me"); setMeTab(id); setSelectedMember(null); }}
                   className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
                     isActive ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
@@ -5191,6 +5194,7 @@ export default function Home() {
             })}
             {/* Fulfillment */}
             <button
+              data-dev-id="Nav.Sidebar.FulfillmentButton"
               onClick={() => { setSideSection("fulfillment"); setSelectedMember(null); }}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
                 sideSection === "fulfillment" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
@@ -5200,6 +5204,7 @@ export default function Home() {
             </button>
             {/* Buy */}
             <button
+              data-dev-id="Nav.Sidebar.BuyButton"
               onClick={() => { setSideSection("buy"); setSelectedMember(null); }}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
                 sideSection === "buy" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
@@ -5209,6 +5214,7 @@ export default function Home() {
             </button>
             {/* Tasks */}
             <button
+              data-dev-id="Nav.Sidebar.TasksButton"
               onClick={() => { setSideSection("tasks"); setSelectedMember(null); }}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
                 sideSection === "tasks" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
@@ -5218,6 +5224,7 @@ export default function Home() {
             </button>
             {/* Events */}
             <button
+              data-dev-id="Nav.Sidebar.EventsButton"
               onClick={() => { setSideSection("events"); setSelectedMember(null); }}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
                 sideSection === "events" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
@@ -5232,6 +5239,7 @@ export default function Home() {
             <p className="px-3 text-[10px] uppercase tracking-widest text-gray-600 font-semibold mb-1.5">Admin</p>
             <div className="space-y-0.5">
               <button
+                data-dev-id="Nav.Sidebar.HomeProfileButton"
                 onClick={() => { setSideSection("home"); setSelectedMember(null); }}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
                   sideSection === "home" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
@@ -5240,6 +5248,7 @@ export default function Home() {
                 Home Profile
               </button>
               <button
+                data-dev-id="Nav.Sidebar.HouseholdMembersButton"
                 onClick={() => { setSelectedMember(null); setTab("people"); setSideSection("manage"); }}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
                   sideSection === "manage" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
@@ -5248,6 +5257,7 @@ export default function Home() {
                 Household Members
               </button>
               <button
+                data-dev-id="Nav.Sidebar.SettingsButton"
                 onClick={() => { setTab("settings"); setSelectedMember(null); setSideSection(null); }}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all text-left ${
                   tab === "settings" ? "bg-violet-600/20 text-violet-300 border border-violet-500/25" : "text-gray-500 hover:text-gray-200 hover:bg-white/5 border border-transparent"
@@ -5261,8 +5271,9 @@ export default function Home() {
         </nav>
 
         {/* Profile + Logout */}
-        <div className="px-2 py-3 border-t border-white/8 space-y-0.5">
+        <div data-dev-id="Nav.Sidebar.Footer" className="px-2 py-3 border-t border-white/8 space-y-0.5">
           <button
+            data-dev-id="Nav.Sidebar.MyProfileButton"
             onClick={() => { setSideSection("profile"); setSelectedMember(null); }}
             className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all text-left border ${sideSection === "profile" ? "bg-violet-600/20 text-violet-300 border-violet-500/25" : "text-gray-500 hover:text-gray-300 hover:bg-white/5 border-transparent"}`}
           >
@@ -5270,6 +5281,7 @@ export default function Home() {
             My Profile
           </button>
           <button
+            data-dev-id="Nav.Sidebar.LogoutButton"
             onClick={logout}
             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-gray-500 hover:text-gray-300 hover:bg-white/5 transition-all text-left border border-transparent"
           >
@@ -5283,7 +5295,8 @@ export default function Home() {
       {/* ── Main Content ── */}
       <main className="flex-1 flex flex-col overflow-hidden">
         {/* Slim top header */}
-        <div className="shrink-0 flex items-center justify-end gap-3 px-6 border-b border-white/5 h-10">
+        <div data-dev-id="Nav.TopBar" className="shrink-0 flex items-center justify-end gap-3 px-6 border-b border-white/5 h-10">
+          <DevViewToggle />
           <UndoButton />
           <LiveClock />
         </div>

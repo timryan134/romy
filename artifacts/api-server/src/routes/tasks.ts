@@ -10,7 +10,7 @@ function getHouseholdId(req: any): number | null {
 }
 
 // GET /api/contacts/:contactId/tasks
-router.get("/api/contacts/:contactId/tasks", async (req, res) => {
+router.get("/contacts/:contactId/tasks", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const contactId = parseInt(req.params.contactId, 10);
   const tasks = await db.select().from(contactTasksTable)
@@ -20,7 +20,7 @@ router.get("/api/contacts/:contactId/tasks", async (req, res) => {
 });
 
 // POST /api/contacts/:contactId/tasks
-router.post("/api/contacts/:contactId/tasks", async (req, res) => {
+router.post("/contacts/:contactId/tasks", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const contactId = parseInt(req.params.contactId, 10);
   const { title, location, isChore, dayOfWeek, dueDate, priority, notes } = req.body;
@@ -39,7 +39,7 @@ router.post("/api/contacts/:contactId/tasks", async (req, res) => {
 });
 
 // PATCH /api/contacts/:contactId/tasks/:taskId
-router.patch("/api/contacts/:contactId/tasks/:taskId", async (req, res) => {
+router.patch("/contacts/:contactId/tasks/:taskId", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const taskId = parseInt(req.params.taskId, 10);
   const contactId = parseInt(req.params.contactId, 10);
@@ -61,7 +61,7 @@ router.patch("/api/contacts/:contactId/tasks/:taskId", async (req, res) => {
 });
 
 // DELETE /api/contacts/:contactId/tasks/:taskId
-router.delete("/api/contacts/:contactId/tasks/:taskId", async (req, res) => {
+router.delete("/contacts/:contactId/tasks/:taskId", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const taskId = parseInt(req.params.taskId, 10);
   const contactId = parseInt(req.params.contactId, 10);

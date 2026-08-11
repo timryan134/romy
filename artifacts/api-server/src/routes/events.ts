@@ -5,7 +5,7 @@ import { eq, and } from "drizzle-orm";
 const router: IRouter = Router();
 
 // GET /api/contacts/:contactId/events
-router.get("/api/contacts/:contactId/events", async (req, res) => {
+router.get("/contacts/:contactId/events", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const contactId = parseInt(req.params.contactId, 10);
   const events = await db.select().from(contactEventsTable)
@@ -15,7 +15,7 @@ router.get("/api/contacts/:contactId/events", async (req, res) => {
 });
 
 // POST /api/contacts/:contactId/events
-router.post("/api/contacts/:contactId/events", async (req, res) => {
+router.post("/contacts/:contactId/events", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const contactId = parseInt(req.params.contactId, 10);
   const { title, location, startTime, endTime, isRepeating, dayOfWeek, eventDate, notes } = req.body;
@@ -35,7 +35,7 @@ router.post("/api/contacts/:contactId/events", async (req, res) => {
 });
 
 // PATCH /api/contacts/:contactId/events/:eventId
-router.patch("/api/contacts/:contactId/events/:eventId", async (req, res) => {
+router.patch("/contacts/:contactId/events/:eventId", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const eventId = parseInt(req.params.eventId, 10);
   const contactId = parseInt(req.params.contactId, 10);
@@ -57,7 +57,7 @@ router.patch("/api/contacts/:contactId/events/:eventId", async (req, res) => {
 });
 
 // DELETE /api/contacts/:contactId/events/:eventId
-router.delete("/api/contacts/:contactId/events/:eventId", async (req, res) => {
+router.delete("/contacts/:contactId/events/:eventId", async (req, res) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const eventId = parseInt(req.params.eventId, 10);
   const contactId = parseInt(req.params.contactId, 10);

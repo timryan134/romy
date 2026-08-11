@@ -224,9 +224,9 @@ export function BuyTab() {
   const selectCls = "bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors appearance-none [color-scheme:dark]";
 
   return (
-    <div className="max-w-2xl mx-auto space-y-5">
+    <div data-dev-id="Buy.Page" className="max-w-2xl mx-auto space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div data-dev-id="Buy.Header" className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-white">Shopping</h2>
           <p className="text-xs text-gray-500 mt-0.5">
@@ -234,6 +234,7 @@ export function BuyTab() {
           </p>
         </div>
         <button
+          data-dev-id="Buy.Header.AddItemButton"
           onClick={() => { setShowAddItem(true); setShowAddStore(false); }}
           className="px-4 py-2 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/20 text-violet-300 text-sm font-medium transition-all whitespace-nowrap"
         >
@@ -242,7 +243,7 @@ export function BuyTab() {
       </div>
 
       {/* View toggle */}
-      <div className="flex items-center gap-1">
+      <div data-dev-id="Buy.ViewToggle" className="flex items-center gap-1">
         {[{ id: "cart" as const, label: `Cart (${cartItems.length})` }, { id: "all" as const, label: `All items (${allItems.length})` }].map(v => (
           <button key={v.id} onClick={() => setView(v.id)}
             className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${view === v.id ? "bg-violet-600/30 text-violet-300 border border-violet-500/20" : "text-gray-500 hover:text-gray-200 hover:bg-white/5"}`}>
@@ -281,7 +282,7 @@ export function BuyTab() {
 
       {/* Cart view */}
       {view === "cart" && (
-        <div className="space-y-6">
+        <div data-dev-id="Buy.CartView" className="space-y-6">
           {cartItems.length === 0 ? (
             <div className="text-center py-12">
               <p className="text-4xl mb-3">🛒</p>
@@ -321,7 +322,7 @@ export function BuyTab() {
 
       {/* All items view */}
       {view === "all" && (
-        <div className="space-y-1.5">
+        <div data-dev-id="Buy.AllItemsView" className="space-y-1.5">
           {allItems.length === 0 ? (
             <p className="text-sm text-gray-600 text-center py-8">No saved items yet.</p>
           ) : allItems.map(item => (
@@ -339,7 +340,7 @@ export function BuyTab() {
       )}
 
       {/* Stores section */}
-      <div className="pt-2 border-t border-white/8">
+      <div data-dev-id="Buy.StoresSection" className="pt-2 border-t border-white/8">
         <div className="flex items-center justify-between mb-3">
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-widest">Stores</p>
           <button onClick={() => { setShowAddStore(v => !v); setShowAddItem(false); }}

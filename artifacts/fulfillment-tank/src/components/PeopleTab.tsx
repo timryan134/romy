@@ -120,7 +120,7 @@ type Habit = { id: number; contactId: number; title: string; description?: strin
 type HabitCompletion = { id: number; habitId: number; completedDate: string; createdAt: string };
 type ScheduleItem = { id: number; contactId: number; title: string; dayOfWeek: number; startTime?: string; endTime?: string; color: string; recurring: boolean; weekOf?: string; notes?: string; done: boolean; priority?: string | null; createdAt: string };
 type Reminder = { id: number; owner: string; description: string; frequency?: string; intervalMinutes?: number; dayOfWeek?: number; daysOfWeek?: string; dayOfMonth?: number; daysBefore: number; active: boolean; reminderTime?: string; isOneTime?: boolean; dueAt?: string; deliveryChannel?: string; referenceDate?: string; tags?: string };
-type ContactTab = "overview" | "todos" | "schedule" | "goals" | "reminders";
+type ContactTab = "overview" | "todos" | "schedule" | "goals" | "habits" | "reminders";
 
 const AVATAR_COLORS = ["#7c3aed","#2563eb","#059669","#d97706","#dc2626","#db2777","#0891b2","#65a30d"];
 const DOW_LABELS = ["", "Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
@@ -895,56 +895,21 @@ function computeStreak(habit: Habit, completions: HabitCompletion[]): number {
   return streak;
 }
 
-// ── Goals & Habits Sub-tab ─────────────────────────────────────────────────────
-function GoalsAndHabitsSubTab({ contactId, BASE }: { contactId: number; BASE: string }) {
+// ── Goals Sub-tab ─────────────────────────────────────────────────────────────
+function GoalsSubTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const [goals, setGoals] = useState<Goal[]>([]);
-  const [habits, setHabits] = useState<Habit[]>([]);
-  const [completions, setCompletions] = useState<HabitCompletion[]>([]);
   const [loading, setLoading] = useState(true);
-
-  // Goal form
   const [showGoalForm, setShowGoalForm] = useState(false);
   const [gTitle, setGTitle] = useState("");
   const [gDesc, setGDesc] = useState("");
   const [gDate, setGDate] = useState("");
   const [gSaving, setGSaving] = useState(false);
 
-  // Habit form
-  const [showHabitForm, setShowHabitForm] = useState(false);
-  const [hTitle, setHTitle] = useState("");
-  const [hDesc, setHDesc] = useState("");
-  const [freqType, setFreqType] = useState<FrequencyType>("daily");
-  const [freqDay, setFreqDay] = useState(1);
-  const [freqCount, setFreqCount] = useState(3);
-  const [freqDays, setFreqDays] = useState<number[]>([1,3,5]);
-  const [freqMonthDay, setFreqMonthDay] = useState(1);
-  const [freqWeekday, setFreqWeekday] = useState(2);
-  const [hSaving, setHSaving] = useState(false);
-
   useEffect(() => {
-    setLoading(true);
-    Promise.all([
-      fetch(`${BASE}api/contacts/${contactId}/goals`, { credentials: "include" }).then(r => r.json()),
-      fetch(`${BASE}api/contacts/${contactId}/habits`, { credentials: "include" }).then(r => r.json()),
-    ]).then(([gd, hd]) => {
-      setGoals(gd.goals ?? []);
-      setHabits(hd.habits ?? []);
-      setCompletions(hd.completions ?? []);
-    }).finally(() => setLoading(false));
+    fetch(`${BASE}api/contacts/${contactId}/goals`, { credentials: "include" })
+      .then(r => r.json()).then(d => setGoals(d.goals ?? [])).finally(() => setLoading(false));
   }, [contactId, BASE]);
 
-  function buildFreqConfig(): FrequencyConfig {
-    switch (freqType) {
-      case "weekly": return { day: freqDay };
-      case "multiple_weekly": return { count: freqCount };
-      case "specific_days": return { days: freqDays };
-      case "monthly": return { day: freqMonthDay };
-      case "last_weekday_of_month": return { weekday: freqWeekday };
-      default: return null;
-    }
-  }
-
-  // ── Goal CRUD ──
   async function addGoal(e: React.FormEvent) {
     e.preventDefault();
     if (!gTitle.trim()) return;
@@ -955,10 +920,7 @@ function GoalsAndHabitsSubTab({ contactId, BASE }: { contactId: number; BASE: st
       body: JSON.stringify({ title: gTitle.trim(), description: gDesc.trim() || undefined, targetDate: gDate || undefined }),
     });
     const data = await res.json();
-    if (data.goal) {
-      setGoals(g => [...g, data.goal]);
-      setGTitle(""); setGDesc(""); setGDate(""); setShowGoalForm(false);
-    }
+    if (data.goal) { setGoals(g => [...g, data.goal]); setGTitle(""); setGDesc(""); setGDate(""); setShowGoalForm(false); }
     setGSaving(false);
   }
 
@@ -977,7 +939,104 @@ function GoalsAndHabitsSubTab({ contactId, BASE }: { contactId: number; BASE: st
     setGoals(g => g.filter(x => x.id !== id));
   }
 
-  // ── Habit CRUD ──
+  const STATUS_COLORS: Record<string, string> = {
+    active: "text-cyan-400 border-cyan-500/20 bg-cyan-500/10",
+    achieved: "text-green-400 border-green-500/20 bg-green-500/10",
+    dropped: "text-gray-500 border-white/10 bg-white/5",
+  };
+  const inputCls = "w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors";
+  const selectCls = "bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors";
+
+  if (loading) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between mb-2">
+        <div>
+          <h3 className="text-sm font-semibold text-gray-200">Goals</h3>
+          <p className="text-xs text-gray-600 mt-0.5">Things to achieve by a date</p>
+        </div>
+        <button onClick={() => setShowGoalForm(v => !v)}
+          className="text-xs px-3 py-1.5 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/20 transition-all">
+          {showGoalForm ? "Cancel" : "+ Add goal"}
+        </button>
+      </div>
+
+      {showGoalForm && (
+        <form onSubmit={addGoal} className="mb-4 bg-white/3 border border-white/8 rounded-xl p-4 space-y-3">
+          <input value={gTitle} onChange={e => setGTitle(e.target.value)} placeholder="Goal title…" required className={inputCls} />
+          <textarea value={gDesc} onChange={e => setGDesc(e.target.value)} placeholder="Description (optional)" rows={2} className={inputCls + " resize-none"} />
+          <div className="flex items-center gap-3">
+            <label className="text-xs text-gray-500 whitespace-nowrap">Achieve by</label>
+            <input type="date" value={gDate} onChange={e => setGDate(e.target.value)} className={selectCls} />
+          </div>
+          <button type="submit" disabled={gSaving || !gTitle.trim()}
+            className="w-full py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">
+            {gSaving ? "Saving…" : "Create goal"}
+          </button>
+        </form>
+      )}
+
+      {goals.length === 0 && !showGoalForm && <p className="text-sm text-gray-600 text-center py-4">No goals yet.</p>}
+      <div className="space-y-2">
+        {goals.map(g => (
+          <div key={g.id} className={`bg-white/3 border border-white/8 rounded-xl px-4 py-3 flex items-start gap-3 transition-opacity ${g.status === "dropped" ? "opacity-50" : ""}`}>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm text-gray-200 font-medium">{g.title}</p>
+              {g.description && <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">{g.description}</p>}
+              {g.targetDate && (
+                <p className="text-xs text-gray-600 mt-1">🎯 Achieve by <span className="text-gray-400">{new Date(g.targetDate + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span></p>
+              )}
+              <div className="flex gap-1 mt-2.5">
+                {(["active","achieved","dropped"] as const).map(s => (
+                  <button key={s} onClick={() => updateGoalStatus(g.id, s)}
+                    className={`text-xs px-2.5 py-0.5 rounded-lg border transition-all capitalize ${g.status === s ? STATUS_COLORS[s] : "text-gray-600 border-white/8 hover:text-gray-300"}`}>
+                    {s === "achieved" ? "✓ Achieved" : s === "dropped" ? "Dropped" : "Active"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <button onClick={() => deleteGoal(g.id)} className="text-xs text-gray-600 hover:text-red-400 transition-all mt-0.5 shrink-0">✕</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Habits Sub-tab ─────────────────────────────────────────────────────────────
+function HabitsSubTab({ contactId, BASE }: { contactId: number; BASE: string }) {
+  const [habits, setHabits] = useState<Habit[]>([]);
+  const [completions, setCompletions] = useState<HabitCompletion[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showHabitForm, setShowHabitForm] = useState(false);
+  const [hTitle, setHTitle] = useState("");
+  const [hDesc, setHDesc] = useState("");
+  const [freqType, setFreqType] = useState<FrequencyType>("daily");
+  const [freqDay, setFreqDay] = useState(1);
+  const [freqCount, setFreqCount] = useState(3);
+  const [freqDays, setFreqDays] = useState<number[]>([1,3,5]);
+  const [freqMonthDay, setFreqMonthDay] = useState(1);
+  const [freqWeekday, setFreqWeekday] = useState(2);
+  const [hSaving, setHSaving] = useState(false);
+
+  useEffect(() => {
+    fetch(`${BASE}api/contacts/${contactId}/habits`, { credentials: "include" })
+      .then(r => r.json()).then(d => { setHabits(d.habits ?? []); setCompletions(d.completions ?? []); })
+      .finally(() => setLoading(false));
+  }, [contactId, BASE]);
+
+  function buildFreqConfig(): FrequencyConfig {
+    switch (freqType) {
+      case "weekly": return { day: freqDay };
+      case "multiple_weekly": return { count: freqCount };
+      case "specific_days": return { days: freqDays };
+      case "monthly": return { day: freqMonthDay };
+      case "last_weekday_of_month": return { weekday: freqWeekday };
+      default: return null;
+    }
+  }
+
   async function addHabit(e: React.FormEvent) {
     e.preventDefault();
     if (!hTitle.trim()) return;
@@ -988,10 +1047,7 @@ function GoalsAndHabitsSubTab({ contactId, BASE }: { contactId: number; BASE: st
       body: JSON.stringify({ title: hTitle.trim(), description: hDesc.trim() || undefined, frequencyType: freqType, frequencyConfig: buildFreqConfig() }),
     });
     const data = await res.json();
-    if (data.habit) {
-      setHabits(h => [...h, data.habit]);
-      setHTitle(""); setHDesc(""); setFreqType("daily"); setShowHabitForm(false);
-    }
+    if (data.habit) { setHabits(h => [...h, data.habit]); setHTitle(""); setHDesc(""); setFreqType("daily"); setShowHabitForm(false); }
     setHSaving(false);
   }
 
@@ -1017,220 +1073,139 @@ function GoalsAndHabitsSubTab({ contactId, BASE }: { contactId: number; BASE: st
   }
 
   const todayStr = new Date().toISOString().slice(0,10);
-
-  if (loading) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
-
-  const STATUS_COLORS: Record<string, string> = {
-    active: "text-cyan-400 border-cyan-500/20 bg-cyan-500/10",
-    achieved: "text-green-400 border-green-500/20 bg-green-500/10",
-    dropped: "text-gray-500 border-white/10 bg-white/5",
-  };
-
   const inputCls = "w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors";
   const selectCls = "bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-violet-500 transition-colors";
 
+  if (loading) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
+
   return (
-    <div className="space-y-8">
-      {/* ── Goals Section ── */}
-      <div>
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="text-sm font-semibold text-gray-200">Goals</h3>
-            <p className="text-xs text-gray-600 mt-0.5">Things to achieve by a date</p>
-          </div>
-          <button onClick={() => { setShowGoalForm(v => !v); setShowHabitForm(false); }}
-            className="text-xs px-3 py-1.5 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/20 transition-all">
-            {showGoalForm ? "Cancel" : "+ Add goal"}
-          </button>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between mb-2">
+        <div>
+          <h3 className="text-sm font-semibold text-gray-200">Habits</h3>
+          <p className="text-xs text-gray-600 mt-0.5">Recurring actions to track &amp; build streaks</p>
         </div>
-
-        {showGoalForm && (
-          <form onSubmit={addGoal} className="mb-4 bg-white/3 border border-white/8 rounded-xl p-4 space-y-3">
-            <input value={gTitle} onChange={e => setGTitle(e.target.value)} placeholder="Goal title…" required className={inputCls} />
-            <textarea value={gDesc} onChange={e => setGDesc(e.target.value)} placeholder="Description (optional)" rows={2}
-              className={inputCls + " resize-none"} />
-            <div className="flex items-center gap-3">
-              <label className="text-xs text-gray-500 whitespace-nowrap">Achieve by</label>
-              <input type="date" value={gDate} onChange={e => setGDate(e.target.value)}
-                className={selectCls} />
-            </div>
-            <button type="submit" disabled={gSaving || !gTitle.trim()}
-              className="w-full py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">
-              {gSaving ? "Saving…" : "Create goal"}
-            </button>
-          </form>
-        )}
-
-        {goals.length === 0 && !showGoalForm && (
-          <p className="text-sm text-gray-600 text-center py-4">No goals yet.</p>
-        )}
-        <div className="space-y-2">
-          {goals.map(g => (
-            <div key={g.id} className={`bg-white/3 border border-white/8 rounded-xl px-4 py-3 flex items-start gap-3 transition-opacity ${g.status === "dropped" ? "opacity-50" : ""}`}>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm text-gray-200 font-medium">{g.title}</p>
-                {g.description && <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">{g.description}</p>}
-                {g.targetDate && (
-                  <p className="text-xs text-gray-600 mt-1">
-                    🎯 Achieve by <span className="text-gray-400">{new Date(g.targetDate + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span>
-                  </p>
-                )}
-                <div className="flex gap-1 mt-2.5">
-                  {(["active","achieved","dropped"] as const).map(s => (
-                    <button key={s} onClick={() => updateGoalStatus(g.id, s)}
-                      className={`text-xs px-2.5 py-0.5 rounded-lg border transition-all capitalize ${g.status === s ? STATUS_COLORS[s] : "text-gray-600 border-white/8 hover:text-gray-300"}`}>
-                      {s === "achieved" ? "✓ Achieved" : s === "dropped" ? "Dropped" : "Active"}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <button onClick={() => deleteGoal(g.id)} className="text-xs text-gray-600 hover:text-red-400 transition-all mt-0.5 shrink-0">✕</button>
-            </div>
-          ))}
-        </div>
+        <button onClick={() => setShowHabitForm(v => !v)}
+          className="text-xs px-3 py-1.5 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/20 transition-all">
+          {showHabitForm ? "Cancel" : "+ Add habit"}
+        </button>
       </div>
 
-      {/* Divider */}
-      <div className="border-t border-white/8" />
-
-      {/* ── Habits Section ── */}
-      <div>
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="text-sm font-semibold text-gray-200">Habits</h3>
-            <p className="text-xs text-gray-600 mt-0.5">Recurring actions to track &amp; build streaks</p>
-          </div>
-          <button onClick={() => { setShowHabitForm(v => !v); setShowGoalForm(false); }}
-            className="text-xs px-3 py-1.5 rounded-xl bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/20 transition-all">
-            {showHabitForm ? "Cancel" : "+ Add habit"}
-          </button>
-        </div>
-
-        {showHabitForm && (
-          <form onSubmit={addHabit} className="mb-4 bg-white/3 border border-white/8 rounded-xl p-4 space-y-3">
-            <input value={hTitle} onChange={e => setHTitle(e.target.value)} placeholder="Habit name…" required className={inputCls} />
-            <textarea value={hDesc} onChange={e => setHDesc(e.target.value)} placeholder="Description (optional)" rows={2}
-              className={inputCls + " resize-none"} />
-
-            {/* Frequency picker */}
-            <div className="space-y-2">
-              <label className="text-xs text-gray-500">How often?</label>
-              <div className="grid grid-cols-2 gap-1.5">
-                {([
-                  ["daily", "Every day"],
-                  ["weekly", "Every week"],
-                  ["multiple_weekly", "Multiple times a week"],
-                  ["specific_days", "Specific days"],
-                  ["monthly", "Every month"],
-                  ["last_weekday_of_month", "Last ___ of month"],
-                ] as [FrequencyType, string][]).map(([val, label]) => (
-                  <button type="button" key={val} onClick={() => setFreqType(val)}
-                    className={`px-3 py-2 rounded-xl text-xs border text-left transition-all ${freqType === val ? "bg-violet-600/20 border-violet-500/30 text-violet-300" : "border-white/10 text-gray-500 hover:text-gray-300 hover:border-white/20"}`}>
-                    {label}
+      {showHabitForm && (
+        <form onSubmit={addHabit} className="mb-4 bg-white/3 border border-white/8 rounded-xl p-4 space-y-3">
+          <input value={hTitle} onChange={e => setHTitle(e.target.value)} placeholder="Habit name…" required className={inputCls} />
+          <textarea value={hDesc} onChange={e => setHDesc(e.target.value)} placeholder="Description (optional)" rows={2} className={inputCls + " resize-none"} />
+          <div className="space-y-2">
+            <label className="text-xs text-gray-500">How often?</label>
+            <div className="grid grid-cols-2 gap-1.5">
+              {([
+                ["daily", "Every day"],
+                ["weekly", "Every week"],
+                ["multiple_weekly", "Multiple times a week"],
+                ["specific_days", "Specific days"],
+                ["monthly", "Every month"],
+                ["last_weekday_of_month", "Last ___ of month"],
+              ] as [FrequencyType, string][]).map(([val, label]) => (
+                <button type="button" key={val} onClick={() => setFreqType(val)}
+                  className={`px-3 py-2 rounded-xl text-xs border text-left transition-all ${freqType === val ? "bg-violet-600/20 border-violet-500/30 text-violet-300" : "border-white/10 text-gray-500 hover:text-gray-300 hover:border-white/20"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {freqType === "weekly" && (
+              <div className="flex gap-1.5 flex-wrap pt-1">
+                {WEEKDAY_LABELS.map((lbl, i) => (
+                  <button type="button" key={i} onClick={() => setFreqDay(i)}
+                    className={`px-2.5 py-1 rounded-lg text-xs border transition-all ${freqDay === i ? "bg-violet-600/20 border-violet-500/30 text-violet-300" : "border-white/10 text-gray-500 hover:text-gray-300"}`}>
+                    {lbl}
                   </button>
                 ))}
               </div>
-
-              {/* Sub-options */}
-              {freqType === "weekly" && (
-                <div className="flex gap-1.5 flex-wrap pt-1">
-                  {WEEKDAY_LABELS.map((lbl, i) => (
-                    <button type="button" key={i} onClick={() => setFreqDay(i)}
-                      className={`px-2.5 py-1 rounded-lg text-xs border transition-all ${freqDay === i ? "bg-violet-600/20 border-violet-500/30 text-violet-300" : "border-white/10 text-gray-500 hover:text-gray-300"}`}>
-                      {lbl}
+            )}
+            {freqType === "multiple_weekly" && (
+              <div className="flex items-center gap-3 pt-1">
+                <label className="text-xs text-gray-500">Times per week:</label>
+                <div className="flex gap-1">
+                  {[2,3,4,5,6].map(n => (
+                    <button type="button" key={n} onClick={() => setFreqCount(n)}
+                      className={`w-8 h-8 rounded-lg text-xs border transition-all ${freqCount === n ? "bg-violet-600/20 border-violet-500/30 text-violet-300" : "border-white/10 text-gray-500 hover:text-gray-300"}`}>
+                      {n}
                     </button>
                   ))}
                 </div>
-              )}
-              {freqType === "multiple_weekly" && (
-                <div className="flex items-center gap-3 pt-1">
-                  <label className="text-xs text-gray-500">Times per week:</label>
-                  <div className="flex gap-1">
-                    {[2,3,4,5,6].map(n => (
-                      <button type="button" key={n} onClick={() => setFreqCount(n)}
-                        className={`w-8 h-8 rounded-lg text-xs border transition-all ${freqCount === n ? "bg-violet-600/20 border-violet-500/30 text-violet-300" : "border-white/10 text-gray-500 hover:text-gray-300"}`}>
-                        {n}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {freqType === "specific_days" && (
-                <div className="flex gap-1.5 flex-wrap pt-1">
-                  {WEEKDAY_LABELS.map((lbl, i) => (
-                    <button type="button" key={i}
-                      onClick={() => setFreqDays(d => d.includes(i) ? d.filter(x => x !== i) : [...d, i].sort())}
-                      className={`px-2.5 py-1 rounded-lg text-xs border transition-all ${freqDays.includes(i) ? "bg-violet-600/20 border-violet-500/30 text-violet-300" : "border-white/10 text-gray-500 hover:text-gray-300"}`}>
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {freqType === "monthly" && (
-                <div className="flex items-center gap-3 pt-1">
-                  <label className="text-xs text-gray-500">Day of month:</label>
-                  <select value={freqMonthDay} onChange={e => setFreqMonthDay(Number(e.target.value))} className={selectCls}>
-                    {Array.from({ length: 31 }, (_, i) => i + 1).map(n => (
-                      <option key={n} value={n}>{ORDINAL(n)}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              {freqType === "last_weekday_of_month" && (
-                <div className="flex items-center gap-3 pt-1">
-                  <label className="text-xs text-gray-500">Last:</label>
-                  <div className="flex gap-1.5 flex-wrap">
-                    {WEEKDAY_LABELS.map((lbl, i) => (
-                      <button type="button" key={i} onClick={() => setFreqWeekday(i)}
-                        className={`px-2.5 py-1 rounded-lg text-xs border transition-all ${freqWeekday === i ? "bg-violet-600/20 border-violet-500/30 text-violet-300" : "border-white/10 text-gray-500 hover:text-gray-300"}`}>
-                        {lbl}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <button type="submit" disabled={hSaving || !hTitle.trim()}
-              className="w-full py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">
-              {hSaving ? "Saving…" : "Create habit"}
-            </button>
-          </form>
-        )}
-
-        {habits.length === 0 && !showHabitForm && (
-          <p className="text-sm text-gray-600 text-center py-4">No habits yet.</p>
-        )}
-        <div className="space-y-2">
-          {habits.map(h => {
-            const doneToday = completions.some(c => c.habitId === h.id && c.completedDate === todayStr);
-            const streak = computeStreak(h, completions);
-            const isMulti = h.frequencyType === "multiple_weekly";
-            const targetCount = (h.frequencyConfig as { count?: number })?.count ?? 3;
-            return (
-              <div key={h.id} className={`bg-white/3 border rounded-xl px-4 py-3 flex items-start gap-3 transition-all ${doneToday ? "border-green-500/20 bg-green-500/5" : "border-white/8"}`}>
-                {/* Complete button */}
-                <button onClick={() => toggleComplete(h.id)}
-                  className={`mt-0.5 shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${doneToday ? "border-green-500 bg-green-500 text-white" : "border-white/20 hover:border-violet-400"}`}>
-                  {doneToday && <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7"/></svg>}
-                </button>
-                <div className="flex-1 min-w-0">
-                  <p className={`text-sm font-medium transition-all ${doneToday ? "text-green-300" : "text-gray-200"}`}>{h.title}</p>
-                  {h.description && <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">{h.description}</p>}
-                  <div className="flex items-center gap-3 mt-1.5 flex-wrap">
-                    <span className="text-xs text-gray-600">{frequencyLabel(h)}</span>
-                    {isMulti ? (
-                      <span className="text-xs text-orange-400">🔥 {streak}/{targetCount} this week</span>
-                    ) : streak > 0 ? (
-                      <span className="text-xs text-orange-400">🔥 {streak} day streak</span>
-                    ) : null}
-                  </div>
-                </div>
-                <button onClick={() => deleteHabit(h.id)} className="text-xs text-gray-600 hover:text-red-400 transition-all mt-0.5 shrink-0">✕</button>
               </div>
-            );
-          })}
-        </div>
+            )}
+            {freqType === "specific_days" && (
+              <div className="flex gap-1.5 flex-wrap pt-1">
+                {WEEKDAY_LABELS.map((lbl, i) => (
+                  <button type="button" key={i}
+                    onClick={() => setFreqDays(d => d.includes(i) ? d.filter(x => x !== i) : [...d, i].sort())}
+                    className={`px-2.5 py-1 rounded-lg text-xs border transition-all ${freqDays.includes(i) ? "bg-violet-600/20 border-violet-500/30 text-violet-300" : "border-white/10 text-gray-500 hover:text-gray-300"}`}>
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            )}
+            {freqType === "monthly" && (
+              <div className="flex items-center gap-3 pt-1">
+                <label className="text-xs text-gray-500">Day of month:</label>
+                <select value={freqMonthDay} onChange={e => setFreqMonthDay(Number(e.target.value))} className={selectCls}>
+                  {Array.from({ length: 31 }, (_, i) => i + 1).map(n => (
+                    <option key={n} value={n}>{ORDINAL(n)}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {freqType === "last_weekday_of_month" && (
+              <div className="flex items-center gap-3 pt-1">
+                <label className="text-xs text-gray-500">Last:</label>
+                <div className="flex gap-1.5 flex-wrap">
+                  {WEEKDAY_LABELS.map((lbl, i) => (
+                    <button type="button" key={i} onClick={() => setFreqWeekday(i)}
+                      className={`px-2.5 py-1 rounded-lg text-xs border transition-all ${freqWeekday === i ? "bg-violet-600/20 border-violet-500/30 text-violet-300" : "border-white/10 text-gray-500 hover:text-gray-300"}`}>
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <button type="submit" disabled={hSaving || !hTitle.trim()}
+            className="w-full py-2 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-all disabled:opacity-40">
+            {hSaving ? "Saving…" : "Create habit"}
+          </button>
+        </form>
+      )}
+
+      {habits.length === 0 && !showHabitForm && <p className="text-sm text-gray-600 text-center py-4">No habits yet.</p>}
+      <div className="space-y-2">
+        {habits.map(h => {
+          const doneToday = completions.some(c => c.habitId === h.id && c.completedDate === todayStr);
+          const streak = computeStreak(h, completions);
+          const isMulti = h.frequencyType === "multiple_weekly";
+          const targetCount = (h.frequencyConfig as { count?: number })?.count ?? 3;
+          return (
+            <div key={h.id} className={`bg-white/3 border rounded-xl px-4 py-3 flex items-start gap-3 transition-all ${doneToday ? "border-green-500/20 bg-green-500/5" : "border-white/8"}`}>
+              <button onClick={() => toggleComplete(h.id)}
+                className={`mt-0.5 shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${doneToday ? "border-green-500 bg-green-500 text-white" : "border-white/20 hover:border-violet-400"}`}>
+                {doneToday && <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7"/></svg>}
+              </button>
+              <div className="flex-1 min-w-0">
+                <p className={`text-sm font-medium transition-all ${doneToday ? "text-green-300" : "text-gray-200"}`}>{h.title}</p>
+                {h.description && <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">{h.description}</p>}
+                <div className="flex items-center gap-3 mt-1.5 flex-wrap">
+                  <span className="text-xs text-gray-600">{frequencyLabel(h)}</span>
+                  {isMulti ? (
+                    <span className="text-xs text-orange-400">🔥 {streak}/{targetCount} this week</span>
+                  ) : streak > 0 ? (
+                    <span className="text-xs text-orange-400">🔥 {streak} day streak</span>
+                  ) : null}
+                </div>
+              </div>
+              <button onClick={() => deleteHabit(h.id)} className="text-xs text-gray-600 hover:text-red-400 transition-all mt-0.5 shrink-0">✕</button>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -1795,7 +1770,8 @@ export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab,
     { id: "overview", label: "Overview" },
     { id: "todos", label: "To-dos" },
     { id: "schedule", label: "Schedule" },
-    { id: "goals", label: "Goals & Habits" },
+    { id: "goals", label: "Goals" },
+    { id: "habits", label: "Habits" },
     { id: "reminders", label: "Reminders" },
   ];
 
@@ -1803,9 +1779,10 @@ export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab,
     <div>
       {/* Sub-tab nav — hidden for self contact (sidebar drives navigation instead) */}
       {!hideTabs && (
-        <div className="flex items-center gap-1 mb-6 flex-wrap">
+        <div data-dev-id="People.ContactProfile.SubTabNav" className="flex items-center gap-1 mb-6 flex-wrap">
           {SUB_TABS.map(t => (
             <button key={t.id} onClick={() => setSubTab(t.id)}
+              data-dev-id={`People.ContactProfile.${t.id.charAt(0).toUpperCase() + t.id.slice(1)}Tab`}
               className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-all ${
                 subTab === t.id ? "bg-violet-600/30 text-violet-300 border border-violet-500/20" : "text-gray-500 hover:text-gray-200 hover:bg-white/5"
               }`}>
@@ -1816,11 +1793,12 @@ export function ContactProfile({ contact, BASE, onUpdated, onDeleted, activeTab,
       )}
 
       {/* Sub-tab content */}
-      <div className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
+      <div data-dev-id="People.ContactProfile.Content" className="bg-[#13182a] border border-white/8 rounded-2xl p-6">
         {subTab === "overview" && <OverviewTab contact={contact} BASE={BASE} onUpdated={onUpdated} onDeleted={onDeleted} />}
         {subTab === "todos" && <TodosTab contactId={contact.id} BASE={BASE} />}
         {subTab === "schedule" && <ScheduleTab contactId={contact.id} BASE={BASE} />}
-        {subTab === "goals" && <GoalsAndHabitsSubTab contactId={contact.id} BASE={BASE} />}
+        {subTab === "goals" && <GoalsSubTab contactId={contact.id} BASE={BASE} />}
+        {subTab === "habits" && <HabitsSubTab contactId={contact.id} BASE={BASE} />}
         {subTab === "reminders" && <RemindersSubTab contactId={contact.id} contact={contact} BASE={BASE} />}
       </div>
     </div>

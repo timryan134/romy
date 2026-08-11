@@ -174,15 +174,15 @@ export default function TasksTab({ contactId, BASE }: { contactId: number; BASE:
   }
 
   return (
-    <div className="space-y-6">
+    <div data-dev-id="Tasks.Page" className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div data-dev-id="Tasks.Header" className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-semibold text-white">Tasks</h2>
           <p className="text-xs text-gray-500 mt-0.5">To-dos and chores</p>
         </div>
         {!adding && (
-          <button onClick={() => setAdding(true)}
+          <button data-dev-id="Tasks.Header.AddTaskButton" onClick={() => setAdding(true)}
             className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-medium bg-violet-600/20 text-violet-300 border border-violet-500/20 hover:bg-violet-600/30 transition-all">
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4"/>
@@ -255,7 +255,7 @@ export default function TasksTab({ contactId, BASE }: { contactId: number; BASE:
 
       {/* Chores section */}
       {chores.length > 0 && (
-        <div className="space-y-2">
+        <div data-dev-id="Tasks.ChoresSection" className="space-y-2">
           <p className="text-[11px] uppercase tracking-widest text-gray-600 font-semibold flex items-center gap-2">
             <svg className="w-3.5 h-3.5 text-emerald-500/60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
@@ -270,7 +270,7 @@ export default function TasksTab({ contactId, BASE }: { contactId: number; BASE:
 
       {/* To Do section */}
       {pendingTodos.length > 0 && (
-        <div className="space-y-2">
+        <div data-dev-id="Tasks.TodoSection" className="space-y-2">
           <p className="text-[11px] uppercase tracking-widest text-gray-600 font-semibold flex items-center gap-2">
             <svg className="w-3.5 h-3.5 text-sky-500/60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
@@ -285,7 +285,7 @@ export default function TasksTab({ contactId, BASE }: { contactId: number; BASE:
 
       {/* Done section */}
       {doneTodos.length > 0 && (
-        <div className="space-y-2">
+        <div data-dev-id="Tasks.DoneSection" className="space-y-2">
           <p className="text-[11px] uppercase tracking-widest text-gray-600 font-semibold">Done</p>
           <div className="space-y-1 opacity-50">
             {doneTodos.map(t => <TaskRow key={t.id} task={t} />)}

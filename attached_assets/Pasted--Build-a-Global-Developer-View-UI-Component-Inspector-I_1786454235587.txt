@@ -1,0 +1,379 @@
+# Build a Global Developer View / UI Component Inspector
+
+I want to add a global feature to this application called **Developer View**.
+
+The purpose of Developer View is to create a shared visual vocabulary between me, Replit, and AI coding assistants. When I refer to something in the UI, I should be able to identify it by a precise, stable name instead of saying things like "the little button in the top right."
+
+This should work throughout the entire application.
+
+## Core Behavior
+
+Pressing the **Escape key** should toggle Developer View:
+
+* Press `Escape` → Developer View ON
+* Press `Escape` again → Developer View OFF
+* Continue toggling on/off with Escape
+
+There should also be a small **Developer View toggle/control in the top navigation** so I can see whether the mode is currently enabled and toggle it manually.
+
+The state should be global across the application.
+
+Do NOT require me to refresh the page.
+
+---
+
+# Developer View ON
+
+When Developer View is enabled:
+
+As I move my mouse around the application, identify the meaningful UI component currently under my cursor.
+
+Show a small floating tooltip near the cursor containing the canonical name of that component.
+
+Example:
+
+`ContactDetail.ContactHeader.StatusBadge`
+
+or
+
+`Messages.MessageComposer.SendButton`
+
+or
+
+`Contacts.ContactTable.CompanyColumn`
+
+The tooltip should follow the hovered component but should not interfere with normal mouse movement.
+
+The tooltip itself should use `pointer-events: none` so it never blocks the element underneath it.
+
+---
+
+# Component Naming System
+
+This is extremely important.
+
+Do NOT simply show DOM elements like:
+
+`div`
+`span`
+`button`
+`section`
+
+I want meaningful names based on the application's actual UI architecture.
+
+Use a naming hierarchy like:
+
+`Page.Section.Component`
+
+or, where useful:
+
+`Page.Section.Component.Subcomponent`
+
+Examples:
+
+`ContactDetail.ContactHeader`
+`ContactDetail.ContactHeader.EditButton`
+`ContactDetail.ContactProfile.CompanyName`
+`ContactDetail.ActivityTimeline`
+`Messages.ConversationThread.MessageBubble`
+`Messages.MessageComposer`
+`Messages.MessageComposer.SendButton`
+`Contacts.ContactTable`
+`Contacts.ContactTable.SearchInput`
+`Navigation.MainSidebar.SettingsButton`
+
+Names should be:
+
+* Human readable
+* Stable
+* Unique enough to identify the UI
+* Consistent throughout the application
+* Based on what the component actually represents
+
+Do not generate random IDs as the primary name.
+
+---
+
+# Explicit Developer IDs
+
+Create a reusable system for explicitly assigning developer names to components.
+
+For example, something conceptually similar to:
+
+`data-dev-id="ContactDetail.ContactHeader.EditButton"`
+
+I do not care whether the implementation uses `data-dev-id`, a React wrapper, a hook, context, or another clean architecture.
+
+Choose the implementation that fits this codebase best.
+
+However, there should ultimately be a reliable way for important UI components to declare:
+
+**"This is my canonical Developer View name."**
+
+Developer View should prioritize explicit developer IDs over inferred names.
+
+---
+
+# Automatic Fallback Detection
+
+Not every DOM element needs to be manually labeled.
+
+If the hovered DOM element does not have a developer ID:
+
+1. Walk upward through its ancestors.
+2. Find the closest parent with a developer ID.
+3. Display that component's name.
+
+For example, if I hover directly over an SVG icon inside:
+
+`ContactDetail.ContactHeader.EditButton`
+
+Developer View should display:
+
+`ContactDetail.ContactHeader.EditButton`
+
+NOT:
+
+`svg`
+`path`
+
+This is critical.
+
+---
+
+# Visual Highlighting
+
+When hovering over a recognized component in Developer View:
+
+Add a subtle outline around the component's actual bounding box.
+
+The highlight should make it obvious exactly which UI area the name refers to.
+
+Keep this visually lightweight.
+
+Do not permanently modify the component's normal styles.
+
+When the cursor moves away, the previous highlight should disappear immediately.
+
+---
+
+# Tooltip
+
+The floating developer tooltip should show:
+
+**Primary text:**
+`ContactDetail.ContactHeader.EditButton`
+
+Optionally, underneath in smaller text:
+
+`React: EditContactButton`
+
+if the React/component name can be reliably determined.
+
+If useful, it may also display the HTML element type in very small secondary text, but the human-readable developer ID must always be the primary identifier.
+
+Example:
+
+ContactDetail.ContactHeader.EditButton
+EditContactButton · button
+
+---
+
+# Click to Copy
+
+While Developer View is ON:
+
+Clicking a highlighted component while holding a modifier key should copy its canonical developer ID.
+
+Use:
+
+`Option + Click` on Mac
+`Alt + Click` on Windows
+
+Copy:
+
+`ContactDetail.ContactHeader.EditButton`
+
+Show a very small temporary confirmation:
+
+`Copied component name`
+
+Do NOT hijack normal clicks unless Alt/Option is being held.
+
+---
+
+# Developer View Indicator
+
+When Developer View is enabled, make it unmistakable that I am in Developer View.
+
+The top navigation control should visibly change state.
+
+Also add a small unobtrusive indicator somewhere on screen:
+
+`DEV VIEW`
+
+I should never accidentally forget that Developer View is active.
+
+---
+
+# Escape Key Behavior
+
+Escape is the global shortcut for Developer View.
+
+However, do not break expected application behavior.
+
+If Escape is currently needed to:
+
+* close an open modal
+* close a dropdown
+* close a popover
+* exit another temporary overlay
+
+allow that UI element to consume the first Escape normally.
+
+Once there is no active overlay consuming Escape, Escape should toggle Developer View.
+
+Do not trigger Developer View while the user is composing text with an IME or in another situation where Escape is already being explicitly handled.
+
+Otherwise Escape should work globally.
+
+---
+
+# Architecture
+
+Please build this as a reusable global system, NOT custom logic added independently to every page.
+
+Something conceptually like:
+
+`DeveloperViewProvider`
+`DeveloperViewOverlay`
+`useDeveloperView()`
+`DevIdentifiable`
+
+would make sense, but inspect the existing application architecture and implement this in the cleanest way possible.
+
+There should be one global Developer View state.
+
+---
+
+# Performance
+
+Developer View must not noticeably slow down the application.
+
+When Developer View is OFF:
+
+There should be essentially no mouse-tracking overhead.
+
+When Developer View is ON:
+
+Use efficient event delegation rather than attaching mouse listeners to hundreds or thousands of individual elements.
+
+The application may contain large tables and lists, so performance matters.
+
+---
+
+# Production Safety
+
+Developer View is an internal development tool.
+
+Structure it so we can later easily:
+
+* hide it for normal users
+* restrict it to admin users
+* disable it in production
+* enable it with a feature flag
+
+Do not implement complicated permissions right now unless the app already has an obvious admin role system.
+
+Just architect it so adding this later is easy.
+
+---
+
+# Naming Existing Components
+
+After building the Developer View infrastructure, go through the application's major existing screens and add meaningful developer IDs to the important UI components.
+
+Start with:
+
+* Main navigation
+* Page headers
+* Tabs
+* Cards
+* Tables
+* Table columns where appropriate
+* Search bars
+* Filters
+* Forms
+* Inputs
+* Buttons
+* Modals
+* Side panels
+* Drawers
+* Message interfaces
+* Contact interfaces
+* Company interfaces
+* Major status indicators
+* Major AI/Jane controls
+
+Do NOT label every meaningless wrapper div.
+
+Label UI concepts a human would reasonably point at and ask an AI to modify.
+
+---
+
+# Naming Philosophy
+
+Ask yourself:
+
+> "If Tim took a screenshot and pointed to this area, what precise name would let an AI immediately locate the correct code?"
+
+That is the developer ID it should receive.
+
+Prefer:
+
+`Contacts.ContactTable.FilterButton`
+
+over:
+
+`Contacts.TopRow.RightButton`
+
+because the name should describe what the component **is**, not merely where it happens to be positioned.
+
+Names should survive reasonable layout changes.
+
+---
+
+# Important Long-Term Goal
+
+This feature is specifically being built so I can communicate with coding AI more precisely.
+
+Eventually I want to be able to say:
+
+> Change `ContactDetail.ContactHeader.StatusBadge`
+
+and have the AI search the codebase for that exact developer identifier and immediately know which component I mean.
+
+Therefore the developer identifiers added to the UI should also be **searchable in the source code**.
+
+The visible Developer View name and the identifier appearing in the source code should match exactly.
+
+Do not create a separate invisible mapping that makes the visible name difficult to locate in the codebase.
+
+---
+
+# Definition of Done
+
+The feature is complete when I can:
+
+1. Navigate anywhere in the application.
+2. Press Escape.
+3. See that Developer View is ON.
+4. Hover over a meaningful UI component.
+5. See its canonical component name.
+6. See the exact area outlined.
+7. Move over child icons/text without losing the parent component identity.
+8. Alt/Option-click the component to copy its name.
+9. Search the copied name in the codebase and find the relevant implementation.
+10. Press Escape again and completely return the app to normal behavior.
+
+Please inspect the existing application architecture first, then implement this cleanly without unnecessarily rewriting unrelated UI.
