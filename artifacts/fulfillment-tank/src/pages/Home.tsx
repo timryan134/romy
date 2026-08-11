@@ -37,7 +37,6 @@ function UndoButton() {
 }
 
 const SUBTITLE_PHRASES = [
-  "The Ryan Household",
   "Romycule",
   "2nd Wife",
   "Household OS",
