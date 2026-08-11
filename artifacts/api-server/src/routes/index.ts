@@ -6,6 +6,7 @@ import healthRouter from "./health";
 import authRouter from "./auth";
 import configRouter from "./config";
 import costsRouter from "./costs";
+import adminSeedRouter from "./adminSeed";
 
 // ── Protected routes (requireAuth applied below) ───────────────────────────────
 import entriesRouter from "./entries";
@@ -41,6 +42,7 @@ const router: IRouter = Router();
 router.use(healthRouter);
 router.use(authRouter);
 router.use(configRouter);
+router.use(adminSeedRouter);
 
 // All routes below require an authenticated session
 router.use(requireAuth);
