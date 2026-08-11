@@ -11,6 +11,7 @@ import {
 import { db, otpCodesTable, householdsTable } from "@workspace/db";
 import { and, eq, gt, ne } from "drizzle-orm";
 import { sendEmail } from "../lib/mailgun";
+import { sendSms } from "../lib/openphone";
 import { ensureSelfContact } from "./profile";
 
 const router: IRouter = Router();
@@ -195,6 +196,21 @@ router.post("/auth/verify-otp", async (req: Request, res: Response) => {
 
 // POST /api/auth/logout
 router.post("/auth/logout", async (req: Request, res: Response) => {
+  // Fire goodbye SMS before the session is cleared
+  if (req.householdId) {
+    try {
+      const [household] = await db.select().from(householdsTable)
+        .where(eq(householdsTable.id, req.householdId)).limit(1);
+      if (household?.ownerPhone && household?.ownerEmail) {
+        sendSms({
+          to: household.ownerPhone,
+          content: `${household.ownerEmail} — that's the email for your account next time you log back in. See you soon 🖤`,
+        }).catch(() => {});
+      }
+    } catch {
+      // don't block logout on SMS failure
+    }
+  }
   const sid = getSessionId(req);
   await clearSession(res, sid);
   res.json({ success: true });
