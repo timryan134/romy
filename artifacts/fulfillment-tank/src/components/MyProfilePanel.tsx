@@ -17,9 +17,10 @@ interface Profile {
 
 interface Props {
   onClose?: () => void;
+  onLogout?: () => void;
 }
 
-export function MyProfilePanel({ onClose }: Props) {
+export function MyProfilePanel({ onClose, onLogout }: Props) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -272,6 +273,18 @@ export function MyProfilePanel({ onClose }: Props) {
             {saving ? "Saving…" : saved ? "✓ Saved" : "Save changes"}
           </button>
         </form>
+
+        {onLogout && (
+          <div className="mt-6 pt-6 border-t border-white/8">
+            <button
+              onClick={onLogout}
+              className="flex items-center gap-2 text-sm text-gray-500 hover:text-red-400 transition-colors"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+              Log out
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
