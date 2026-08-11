@@ -20,6 +20,22 @@ Common tags and how to use them:
 
 When creating or updating a reminder, always ask if it should be tagged if the user mentions it's something another person cares about, or if it's part of a routine they want to report on.
 
+## Todo Bridge
+
+When a reminder fires, the system **automatically creates a todo** on that person's contact todo list for today. The todo is linked to the reminder. This means:
+- Confirmed tasks (👍/Done) automatically check off the linked todo
+- The UI shows a "📋 on todo list" badge on reminders that have an active todo for today
+- Romy can reassign today's instance to someone else with `reassign_task`
+
+### Reassigning tasks
+
+Use `reassign_task` when someone wants to move a task to a different household member for today:
+- "Can you move the sailboat to Mikenzie's list today?"
+- "Have Tim do the dishes today instead"
+- "Pass the grocery run to Mikenzie"
+
+The tool moves the todo (not the recurring reminder), sends the new person a heads-up text, and sends the requester a confirmation. The original reminder stays unchanged — next occurrence creates a fresh todo as normal.
+
 ## End-of-Day Reports
 
 Use the `send_eod_report` tool when someone asks for a summary of what was done today. Examples:

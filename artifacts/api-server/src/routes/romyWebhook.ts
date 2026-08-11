@@ -22,6 +22,7 @@ import {
   householdContactsTable,
   remindersTable,
   taskCompletionsTable,
+  contactTodosTable,
 } from "@workspace/db";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
@@ -233,6 +234,24 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
   {
     type: "function",
     function: {
+      name: "reassign_task",
+      description: "Move today's todo for a reminder from one household member to another. Use when someone says 'can you move [task] to [person]' or 'can [person] do [task] today instead'. Sends the new owner a heads-up text if they have a phone number.",
+      parameters: {
+        type: "object",
+        properties: {
+          reminder_id: { type: "number", description: "The id of the reminder whose today-todo should be moved. Prefer this over description when you have the id." },
+          reminder_description: { type: "string", description: "Partial description to match the reminder (used if reminder_id is not known)." },
+          new_owner_name: { type: "string", description: "First name (or full name) of the household member who should take the task." },
+          note: { type: "string", description: "Optional short note to add to the todo when reassigning (e.g. 'Tim asked you to take this one today')." },
+          confirmation_message: { type: "string", description: "Short message to send to the requester confirming the reassignment." },
+        },
+        required: ["new_owner_name", "confirmation_message"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "send_eod_report",
       description: "Generate and send an end-of-day summary of completed tasks filtered by tag. Use when someone asks for their EOD report, daily summary, or wants to know what was done today.",
       parameters: {
@@ -333,10 +352,17 @@ router.post("/romy/webhook", async (req, res) => {
 
     if (pendingConfirmations.length > 0 && isConfirmationMessage(messageBody.trim())) {
       const now = new Date();
+      const todayStr = now.toISOString().slice(0, 10);
+
+      // Fetch contacts once for todo syncing
+      const allContacts = await db.select().from(householdContactsTable)
+        .where(eq(householdContactsTable.householdId, household.id));
+
       for (const r of pendingConfirmations) {
         await db.update(remindersTable)
           .set({ awaitingConfirmation: false, lastFollowupAt: null })
           .where(eq(remindersTable.id, r.id));
+
         // Log to task_completions for EOD reporting
         await db.insert(taskCompletionsTable).values({
           householdId: household.id,
@@ -346,6 +372,24 @@ router.post("/romy/webhook", async (req, res) => {
           completedBy: ownerName,
           completedAt: now,
         });
+
+        // Mark the linked todo as done (if one exists for today)
+        const contact = allContacts.find(c => {
+          const full = `${c.firstName} ${c.lastName ?? ""}`.trim().toLowerCase();
+          return full === r.owner.toLowerCase();
+        });
+        if (contact) {
+          await db.update(contactTodosTable)
+            .set({ done: true })
+            .where(
+              and(
+                eq(contactTodosTable.contactId, contact.id),
+                eq(contactTodosTable.reminderId, r.id),
+                eq(contactTodosTable.reminderDate, todayStr),
+                eq(contactTodosTable.done, false),
+              )
+            );
+        }
       }
       const tasks = pendingConfirmations.map(r => `"${r.description}"`).join(", ");
       const reply = `✓ Got it! Marked as done: ${tasks}`;
@@ -497,6 +541,100 @@ router.post("/romy/webhook", async (req, res) => {
       emitRomyEvent({ type: "done", reply: confirmation });
       conversations.delete(fromPhone);
       console.log(`[romy-webhook] reminder ${args.id} deleted for ${ownerName}`);
+
+    } else if (fnName === "reassign_task") {
+      const { reminder_id, reminder_description, new_owner_name, note, confirmation_message } = args;
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      // Find the reminder
+      let targetReminder = reminder_id
+        ? activeReminders.find(r => r.id === reminder_id)
+        : activeReminders.find(r => reminder_description && r.description.toLowerCase().includes((reminder_description as string).toLowerCase()));
+
+      if (!targetReminder) {
+        const msg = "I couldn't find that reminder. Can you describe it more specifically?";
+        await sendSms({ to: fromPhone, content: msg });
+        pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
+        emitRomyEvent({ type: "done", reply: msg });
+        return;
+      }
+
+      // Find the new owner contact
+      const allContacts = await db.select().from(householdContactsTable)
+        .where(eq(householdContactsTable.householdId, household.id));
+      const newContact = allContacts.find(c => {
+        const full = `${c.firstName} ${c.lastName ?? ""}`.trim().toLowerCase();
+        return full.includes((new_owner_name as string).toLowerCase()) ||
+          c.firstName.toLowerCase() === (new_owner_name as string).toLowerCase();
+      });
+      if (!newContact) {
+        const msg = `I couldn't find ${new_owner_name} in your household contacts. Check the spelling?`;
+        await sendSms({ to: fromPhone, content: msg });
+        pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
+        emitRomyEvent({ type: "done", reply: msg });
+        return;
+      }
+
+      // Find the current owner's contact to locate the todo
+      const currentContact = allContacts.find(c => {
+        const full = `${c.firstName} ${c.lastName ?? ""}`.trim().toLowerCase();
+        return full === targetReminder!.owner.toLowerCase();
+      });
+
+      let todoMoved = false;
+      if (currentContact) {
+        // Find the todo linked to this reminder for today
+        const [existingTodo] = await db.select().from(contactTodosTable)
+          .where(
+            and(
+              eq(contactTodosTable.contactId, currentContact.id),
+              eq(contactTodosTable.reminderId, targetReminder.id),
+              eq(contactTodosTable.reminderDate, todayStr),
+              eq(contactTodosTable.done, false),
+            )
+          ).limit(1);
+
+        if (existingTodo) {
+          // Move the todo to the new contact (and update its title with optional note)
+          const newTitle = note
+            ? `${existingTodo.title} (${note})`
+            : existingTodo.title;
+          await db.update(contactTodosTable)
+            .set({ contactId: newContact.id, title: newTitle })
+            .where(eq(contactTodosTable.id, existingTodo.id));
+          todoMoved = true;
+        }
+      }
+
+      // If no existing todo, create one for the new owner
+      if (!todoMoved) {
+        const title = note
+          ? `${targetReminder.description} (${note})`
+          : targetReminder.description;
+        await db.insert(contactTodosTable).values({
+          contactId: newContact.id,
+          title,
+          done: false,
+          priority: "normal",
+          dueDate: todayStr,
+          reminderId: targetReminder.id,
+          reminderDate: todayStr,
+        });
+      }
+
+      // Send heads-up to new owner if they have a phone
+      if (newContact.phone) {
+        const headsUp = note
+          ? `Hey ${newContact.firstName}! ${ownerName} asked if you could handle: "${targetReminder.description}" today. ${note}`
+          : `Hey ${newContact.firstName}! ${ownerName} is passing "${targetReminder.description}" to your list for today.`;
+        await sendSms({ to: newContact.phone, content: headsUp });
+      }
+
+      const confirmMsg = confirmation_message ?? `Done! Moved "${targetReminder.description}" to ${newContact.firstName}'s list.`;
+      await sendSms({ to: fromPhone, content: confirmMsg });
+      emitRomyEvent({ type: "done", reply: confirmMsg });
+      pushHistory(fromPhone, [userMsg, { role: "assistant", content: confirmMsg }]);
+      console.log(`[romy-webhook] reassign_task: "${targetReminder.description}" moved to ${newContact.firstName}`);
 
     } else if (fnName === "send_eod_report") {
       const { tag, recipient_name, recipient_phone, confirmation_message } = args;

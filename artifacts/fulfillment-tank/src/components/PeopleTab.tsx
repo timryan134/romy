@@ -112,7 +112,7 @@ export type Contact = {
 };
 export function fullName(c: Contact) { return [c.firstName, c.lastName].filter(Boolean).join(" "); }
 export type { ContactTab };
-type Todo = { id: number; contactId: number; title: string; done: boolean; priority: string; dueDate?: string; createdAt: string };
+type Todo = { id: number; contactId: number; title: string; done: boolean; priority: string; dueDate?: string; reminderId?: number | null; reminderDate?: string | null; createdAt: string };
 type Project = { id: number; contactId: number; name: string; description?: string; status: string; dueDate?: string; createdAt: string; updatedAt: string };
 type Goal = { id: number; contactId: number; title: string; description?: string; targetDate?: string; status: string; createdAt: string; updatedAt: string };
 type FrequencyType = "daily" | "weekly" | "multiple_weekly" | "specific_days" | "monthly" | "last_weekday_of_month";
@@ -1613,10 +1613,24 @@ function RemindersSubTab({ contactId, contact, BASE }: { contactId: number; cont
   const [showForm, setShowForm] = useState(false);
   const [deleting, setDeleting] = useState<number | null>(null);
   const [section, setSection] = useState<ReminderSection>("repeating");
+  // Set of reminder IDs that have an active (not done) todo for today
+  const [activeTodoReminderIds, setActiveTodoReminderIds] = useState<Set<number>>(new Set());
 
   useEffect(() => {
-    fetch(`${BASE}api/contacts/${contactId}/reminders`, { credentials: "include" })
-      .then(r => r.json()).then(d => setReminders(d.reminders ?? [])).finally(() => setLoading(false));
+    const todayStr = new Date().toISOString().slice(0, 10);
+    Promise.all([
+      fetch(`${BASE}api/contacts/${contactId}/reminders`, { credentials: "include" }).then(r => r.json()),
+      fetch(`${BASE}api/contacts/${contactId}/todos`, { credentials: "include" }).then(r => r.json()),
+    ]).then(([rd, td]) => {
+      setReminders(rd.reminders ?? []);
+      const todos: Todo[] = td.todos ?? [];
+      const activeIds = new Set(
+        todos
+          .filter(t => !t.done && t.reminderId != null && t.reminderDate === todayStr)
+          .map(t => t.reminderId as number)
+      );
+      setActiveTodoReminderIds(activeIds);
+    }).finally(() => setLoading(false));
   }, [contactId, BASE]);
 
   async function handleDelete(id: number) {
@@ -1642,10 +1656,18 @@ function RemindersSubTab({ contactId, contact, BASE }: { contactId: number; cont
 
   const ReminderRow = ({ r, compact = false }: { r: Reminder; compact?: boolean }) => {
     const tagList = r.tags ? r.tags.split(",").map(t => t.trim()).filter(Boolean) : [];
+    const hasActiveTodo = activeTodoReminderIds.has(r.id);
     return (
       <div className={`flex items-start gap-3 bg-white/3 border border-white/8 rounded-xl px-4 ${compact ? "py-2" : "py-3"}`}>
         <div className="flex-1 min-w-0">
-          <p className={compact ? "text-xs text-gray-400" : "text-sm text-gray-200 font-medium"}>{r.description}</p>
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className={compact ? "text-xs text-gray-400" : "text-sm text-gray-200 font-medium"}>{r.description}</p>
+            {hasActiveTodo && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-600/15 border border-emerald-500/20 rounded-full text-xs text-emerald-400">
+                📋 on todo list
+              </span>
+            )}
+          </div>
           <p className="text-xs text-gray-500 mt-0.5">{reminderScheduleLabel(r)}</p>
           {tagList.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-1.5">

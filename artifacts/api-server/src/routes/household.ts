@@ -15,6 +15,7 @@ import {
   contactScheduleItemsTable,
   contactHabitsTable,
   habitCompletionsTable,
+  taskCompletionsTable,
 } from "@workspace/db";
 import { eq, and, asc, inArray } from "drizzle-orm";
 
@@ -121,10 +122,17 @@ router.post("/contacts/:id/todos", async (req: Request, res: Response) => {
   if (!auth(req, res)) return;
   const contactId = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
-  const { title, priority, dueDate } = req.body ?? {};
+  const { title, priority, dueDate, reminderId, reminderDate } = req.body ?? {};
   if (!title?.trim()) { res.status(400).json({ error: "title required" }); return; }
   const [todo] = await db.insert(contactTodosTable)
-    .values({ contactId, title: title.trim(), priority: priority ?? "normal", dueDate })
+    .values({
+      contactId,
+      title: title.trim(),
+      priority: priority ?? "normal",
+      dueDate: dueDate ?? null,
+      reminderId: reminderId ?? null,
+      reminderDate: reminderDate ?? null,
+    })
     .returning();
   res.json({ todo });
 });
@@ -133,7 +141,8 @@ router.patch("/contacts/:contactId/todos/:id", async (req: Request, res: Respons
   if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
-  if (!await requireContact(contactId, req.householdId!, res)) return;
+  const contact = await requireContact(contactId, req.householdId!, res);
+  if (!contact) return;
   const { done, title, priority, dueDate } = req.body ?? {};
   const [todo] = await db.update(contactTodosTable)
     .set({
@@ -145,6 +154,19 @@ router.patch("/contacts/:contactId/todos/:id", async (req: Request, res: Respons
     .where(and(eq(contactTodosTable.id, id), eq(contactTodosTable.contactId, contactId)))
     .returning();
   if (!todo) { res.status(404).json({ error: "Todo not found for this contact" }); return; }
+
+  // If this todo is linked to a reminder and just got checked off, log a task completion
+  if (done === true && todo.reminderId) {
+    const ownerName = `${contact.firstName}${contact.lastName ? " " + contact.lastName : ""}`;
+    await db.insert(taskCompletionsTable).values({
+      householdId: req.householdId!,
+      reminderId: todo.reminderId,
+      description: todo.title,
+      completedBy: ownerName,
+      completedAt: new Date(),
+    }).onConflictDoNothing();
+  }
+
   res.json({ todo });
 });
 

@@ -12,7 +12,7 @@
  *   2. Fall back to household owner's phone / email if no contact match.
  */
 import cron from "node-cron";
-import { db, remindersTable, householdsTable, householdContactsTable } from "@workspace/db";
+import { db, remindersTable, householdsTable, householdContactsTable, contactTodosTable } from "@workspace/db";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
 import { sendEmail } from "../lib/mailgun";
@@ -144,6 +144,54 @@ function shouldFire(
   return false;
 }
 
+/**
+ * After firing a reminder, create or update a todo for the reminder's owner
+ * for today's date. Idempotent — if a todo already exists for this reminder + date,
+ * does nothing (so re-runs are safe).
+ */
+async function upsertReminderTodo(
+  reminder: typeof remindersTable.$inferSelect,
+  today: string, // YYYY-MM-DD
+): Promise<void> {
+  // Find the contact whose name matches reminder.owner
+  const contacts = await db.select().from(householdContactsTable)
+    .where(eq(householdContactsTable.householdId, reminder.householdId));
+
+  const contact = contacts.find(c => {
+    const full = `${c.firstName} ${c.lastName ?? ""}`.trim().toLowerCase();
+    return full === reminder.owner.toLowerCase();
+  });
+
+  if (!contact) {
+    console.warn(`[reminders] upsertReminderTodo: no contact found for owner "${reminder.owner}"`);
+    return;
+  }
+
+  // Check if a todo already exists for this reminder + date
+  const existing = await db.select().from(contactTodosTable)
+    .where(
+      and(
+        eq(contactTodosTable.contactId, contact.id),
+        eq(contactTodosTable.reminderId, reminder.id),
+        eq(contactTodosTable.reminderDate, today),
+      )
+    ).limit(1);
+
+  if (existing.length > 0) return; // already created
+
+  await db.insert(contactTodosTable).values({
+    contactId: contact.id,
+    title: reminder.description,
+    done: false,
+    priority: "normal",
+    dueDate: today,
+    reminderId: reminder.id,
+    reminderDate: today,
+  });
+
+  console.log(`[reminders] todo created for ${reminder.owner} → "${reminder.description}" (${today})`);
+}
+
 /** Fire due reminders and stamp confirmation state on any sent via text. */
 async function checkAndSend(now: Date): Promise<void> {
   const active = await db.select().from(remindersTable)
@@ -158,6 +206,12 @@ async function checkAndSend(now: Date): Promise<void> {
     } catch (err) {
       console.error(`[reminders] Unexpected error for reminder ${reminder.id}:`, err);
     }
+
+    // Create a linked todo for the owner (if reminder has an identifiable contact)
+    const todayStr = now.toISOString().slice(0, 10);
+    upsertReminderTodo(reminder, todayStr).catch(err =>
+      console.error(`[reminders] upsertReminderTodo failed for ${reminder.id}:`, err)
+    );
 
     // Start confirmation tracking if sent via SMS
     const updates: Record<string, unknown> = {};

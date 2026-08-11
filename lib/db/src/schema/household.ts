@@ -49,6 +49,9 @@ export const contactTodosTable = pgTable("contact_todos", {
   done: boolean("done").notNull().default(false),
   priority: varchar("priority", { length: 10 }).notNull().default("normal"), // "high" | "normal" | "low"
   dueDate: varchar("due_date", { length: 20 }), // ISO date string
+  // Reminder bridge — links this todo to the originating reminder
+  reminderId: integer("reminder_id"),          // FK to reminders.id — nullable for manual todos
+  reminderDate: varchar("reminder_date", { length: 20 }), // YYYY-MM-DD the reminder was fired (so next occurrence creates a fresh todo)
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
