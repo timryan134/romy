@@ -80,7 +80,14 @@ router.put("/profile", async (req: Request, res: Response) => {
   const updates: Record<string, unknown> = {};
   if (firstName !== undefined) updates.ownerFirstName = String(firstName).trim();
   if (lastName !== undefined)  updates.ownerLastName  = String(lastName).trim();
-  if (phone !== undefined)     updates.ownerPhone     = String(phone).trim();
+  if (phone !== undefined) {
+    // Always store phone in E.164 format so lookups are consistent
+    const raw = String(phone).trim();
+    const digits = raw.replace(/\D/g, "");
+    if (digits.length === 10) updates.ownerPhone = `+1${digits}`;
+    else if (digits.length === 11 && digits.startsWith("1")) updates.ownerPhone = `+${digits}`;
+    else updates.ownerPhone = raw; // already normalized or international
+  }
   if (address !== undefined)   updates.ownerAddress   = String(address).trim();
   if (birthday !== undefined)  updates.ownerBirthday  = String(birthday).trim();
   if (sex !== undefined)       updates.ownerSex       = String(sex).trim();

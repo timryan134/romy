@@ -9,7 +9,7 @@ import {
   type SessionData,
 } from "../lib/auth";
 import { db, otpCodesTable, householdsTable } from "@workspace/db";
-import { and, eq, gt, ne } from "drizzle-orm";
+import { and, desc, eq, gt, or } from "drizzle-orm";
 import { sendEmail } from "../lib/mailgun";
 import { sendSms } from "../lib/openphone";
 import { ensureSelfContact } from "./profile";
@@ -195,12 +195,33 @@ router.post("/auth/verify-otp", async (req: Request, res: Response) => {
 });
 
 // Normalise a phone string to E.164 (+1XXXXXXXXXX for US, or +XXXX for intl)
-function normalisePhone(raw: string): string {
+export function normalisePhone(raw: string): string {
   const digits = raw.replace(/\D/g, "");
   if (digits.length === 10) return `+1${digits}`;
   if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
   if (raw.trim().startsWith("+")) return `+${digits}`;
   return `+${digits}`;
+}
+
+/**
+ * Find a household by phone number regardless of how the number was stored.
+ * Matches +15127741575, 15127741575, and 5127741575 all against each other.
+ * Prefers the account with profileComplete=true when multiple rows exist.
+ */
+async function findHouseholdByPhone(normalised: string) {
+  const withoutPlus = normalised.startsWith("+") ? normalised.slice(1) : normalised;
+  const last10 = withoutPlus.slice(-10);
+  const [household] = await db
+    .select()
+    .from(householdsTable)
+    .where(or(
+      eq(householdsTable.ownerPhone, normalised),
+      eq(householdsTable.ownerPhone, withoutPlus),
+      eq(householdsTable.ownerPhone, last10),
+    ))
+    .orderBy(desc(householdsTable.profileComplete))
+    .limit(1);
+  return household ?? null;
 }
 
 // POST /api/auth/send-otp-phone  — open to anyone, including first-time users
@@ -271,9 +292,8 @@ router.post("/auth/verify-otp-phone", async (req: Request, res: Response) => {
 
   await db.update(otpCodesTable).set({ used: true }).where(eq(otpCodesTable.id, row.id));
 
-  // Find existing household by phone, or create one for first-time phone users
-  let [household] = await db.select().from(householdsTable)
-    .where(eq(householdsTable.ownerPhone, normalised)).limit(1);
+  // Find existing household by phone (format-agnostic), or create one for first-time users
+  let household = await findHouseholdByPhone(normalised);
 
   if (!household) {
     // First-time login via phone — create a new household (no email required)
