@@ -4,7 +4,8 @@
  * DELETE THIS FILE after the backfill is confirmed.
  */
 import { Router } from "express";
-import { db, costEventsTable } from "@workspace/db";
+import { db, costEventsTable, reportSchedulesTable, householdsTable } from "@workspace/db";
+import { count, eq } from "drizzle-orm";
 
 const router = Router();
 
@@ -49,6 +50,57 @@ router.post("/admin/seed-costs", async (req, res) => {
   await db.insert(costEventsTable).values(rows);
 
   res.json({ inserted: rows.length, total_usd: (rows.length * 0.01).toFixed(2) });
+});
+
+router.post("/admin/seed-reports", async (req, res) => {
+  if (req.headers["x-seed-token"] !== SEED_TOKEN) {
+    res.status(401).json({ error: "unauthorized" });
+    return;
+  }
+
+  const households = await db.select().from(householdsTable);
+  const results: { householdId: number; status: string }[] = [];
+
+  for (const h of households) {
+    const [{ value }] = await db
+      .select({ value: count() })
+      .from(reportSchedulesTable)
+      .where(eq(reportSchedulesTable.householdId, h.id));
+
+    if (Number(value) > 0) {
+      results.push({ householdId: h.id, status: "skipped (already has reports)" });
+      continue;
+    }
+
+    await db.insert(reportSchedulesTable).values([
+      {
+        householdId: h.id,
+        title: "Morning Briefing",
+        description: "Your schedule for today — reminders and tasks due today.",
+        frequency: "daily",
+        sendTime: "08:00",
+        deliveryChannel: "sms",
+        recipientPhone: h.ownerPhone ?? null,
+        sections: "reminders,tasks,events",
+        active: true,
+      },
+      {
+        householdId: h.id,
+        title: "Evening Preview",
+        description: "A heads-up on what's coming tomorrow.",
+        frequency: "daily",
+        sendTime: "20:00",
+        deliveryChannel: "sms",
+        recipientPhone: h.ownerPhone ?? null,
+        sections: "reminders,tasks,events",
+        active: true,
+      },
+    ]);
+
+    results.push({ householdId: h.id, status: "seeded 2 reports" });
+  }
+
+  res.json({ results });
 });
 
 export default router;
