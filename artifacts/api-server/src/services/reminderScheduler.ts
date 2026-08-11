@@ -2,6 +2,10 @@
  * Reminder scheduler — fires every 5 minutes and delivers due reminders
  * via SMS (OpenPhone) and/or email (Mailgun).
  *
+ * Also handles the confirmation loop:
+ *   • If a text reminder isn't acknowledged within 5 min → first nudge
+ *   • Every 30 min after that until confirmed
+ *
  * Delivery lookup order:
  *   1. Match reminder.owner (lowercase full name) against household_contacts
  *      to get the contact's phone / email.
@@ -9,7 +13,7 @@
  */
 import cron from "node-cron";
 import { db, remindersTable, householdsTable, householdContactsTable } from "@workspace/db";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
 import { sendEmail } from "../lib/mailgun";
 
@@ -17,7 +21,6 @@ async function resolveDelivery(
   householdId: number,
   owner: string,
 ): Promise<{ phone: string | null; email: string | null }> {
-  // Try to find a contact whose full name matches the owner field
   const contacts = await db.select().from(householdContactsTable)
     .where(eq(householdContactsTable.householdId, householdId));
 
@@ -30,7 +33,6 @@ async function resolveDelivery(
     return { phone: match.phone ?? null, email: match.email ?? null };
   }
 
-  // Fall back to household owner
   const [household] = await db.select().from(householdsTable)
     .where(eq(householdsTable.id, householdId)).limit(1);
   return {
@@ -39,16 +41,21 @@ async function resolveDelivery(
   };
 }
 
+/**
+ * Sends the reminder and returns the SMS phone used (or null if not sent via text).
+ */
 async function sendReminder(
   reminder: typeof remindersTable.$inferSelect,
-): Promise<void> {
+): Promise<string | null> {
   const { phone, email } = await resolveDelivery(reminder.householdId, reminder.owner);
   const channel = reminder.deliveryChannel ?? "email";
   const text = `Reminder: ${reminder.description}`;
 
   const promises: Promise<unknown>[] = [];
+  let smsPhone: string | null = null;
 
   if ((channel === "text" || channel === "both") && phone) {
+    smsPhone = phone;
     promises.push(
       sendSms({ to: phone, content: text }).catch(err =>
         console.error(`[reminders] SMS failed for reminder ${reminder.id}:`, err)
@@ -71,11 +78,12 @@ async function sendReminder(
 
   if (promises.length === 0) {
     console.warn(`[reminders] No delivery target for reminder ${reminder.id} (owner: ${reminder.owner}, channel: ${channel})`);
-    return;
+    return null;
   }
 
   await Promise.all(promises);
   console.log(`[reminders] Delivered reminder ${reminder.id} to ${reminder.owner} via ${channel}`);
+  return smsPhone;
 }
 
 function shouldFire(
@@ -87,10 +95,7 @@ function shouldFire(
   const todayDate = now.getDate();
 
   if (reminder.isOneTime && reminder.dueAt) {
-    // One-time: fire if dueAt is within the next 5 minutes
     const diff = reminder.dueAt.getTime() - now.getTime();
-    // Use strict < (not <=) so a reminder due at exactly :00 doesn't pass
-    // both the :55 run (diff = 5min exactly) and the :00 run (diff = 0).
     return diff >= 0 && diff < 5 * 60 * 1000;
   }
 
@@ -114,40 +119,133 @@ function shouldFire(
     return Math.abs(currentMinute - (rh * 60 + rm)) < 5;
   }
 
+  if (reminder.frequency === "specific_days") {
+    const days = (reminder.daysOfWeek ?? "").split(",").map(Number).filter(n => !isNaN(n));
+    if (!days.includes(today)) return false;
+    if (!reminder.reminderTime) return false;
+    const [rh, rm] = reminder.reminderTime.split(":").map(Number);
+    return Math.abs(currentMinute - (rh * 60 + rm)) < 5;
+  }
+
+  if (reminder.frequency === "biweekly") {
+    if (reminder.dayOfWeek !== today) return false;
+    if (!reminder.referenceDate || !reminder.reminderTime) return false;
+    // referenceDate is YYYY-MM-DD — the first intended firing day.
+    // Fire when (today − referenceDate) is a non-negative multiple of 14 days.
+    const ref = new Date(reminder.referenceDate + "T12:00:00"); // noon avoids DST edge cases
+    const todayNoon = new Date(now);
+    todayNoon.setHours(12, 0, 0, 0);
+    const diffDays = Math.round((todayNoon.getTime() - ref.getTime()) / (24 * 60 * 60 * 1000));
+    if (diffDays < 0 || diffDays % 14 !== 0) return false;
+    const [rh, rm] = reminder.reminderTime.split(":").map(Number);
+    return Math.abs(currentMinute - (rh * 60 + rm)) < 5;
+  }
+
   return false;
 }
 
-async function checkAndSend(): Promise<void> {
-  const now = new Date();
-
+/** Fire due reminders and stamp confirmation state on any sent via text. */
+async function checkAndSend(now: Date): Promise<void> {
   const active = await db.select().from(remindersTable)
     .where(eq(remindersTable.active, true));
 
   for (const reminder of active) {
     if (!shouldFire(reminder, now)) continue;
 
+    let smsPhone: string | null = null;
     try {
-      await sendReminder(reminder);
+      smsPhone = await sendReminder(reminder);
     } catch (err) {
       console.error(`[reminders] Unexpected error for reminder ${reminder.id}:`, err);
     }
 
+    // Start confirmation tracking if sent via SMS
+    const updates: Record<string, unknown> = {};
+    if (smsPhone) {
+      updates.awaitingConfirmation = true;
+      updates.confirmationPhone = smsPhone;
+      updates.confirmationSentAt = now;
+      updates.lastFollowupAt = null;
+    }
+
     // Deactivate one-time reminders after firing
     if (reminder.isOneTime) {
+      updates.active = false;
+    }
+
+    if (Object.keys(updates).length > 0) {
       await db.update(remindersTable)
-        .set({ active: false })
+        .set(updates)
         .where(eq(remindersTable.id, reminder.id));
     }
   }
 }
 
-export function startReminderScheduler(): void {
-  // Run every 5 minutes
-  cron.schedule("*/5 * * * *", async () => {
+const FIRST_NUDGE_MS  =  5 * 60 * 1000;  // 5 minutes
+const REPEAT_NUDGE_MS = 30 * 60 * 1000;  // 30 minutes
+
+const FIRST_NUDGE_TEMPLATE  = (desc: string) =>
+  `Hey — did you get a chance to: "${desc}"? Reply 👍 or "Done" to confirm.`;
+const REPEAT_NUDGE_TEMPLATE = (desc: string) =>
+  `Just checking in — were you able to: "${desc}"? Let me know when it's done!`;
+
+/** Send nudges for any SMS reminders still awaiting confirmation. */
+async function checkPendingConfirmations(now: Date): Promise<void> {
+  const pending = await db.select().from(remindersTable)
+    .where(eq(remindersTable.awaitingConfirmation, true));
+
+  for (const reminder of pending) {
+    if (!reminder.confirmationPhone || !reminder.confirmationSentAt) continue;
+
+    const sentAt    = reminder.confirmationSentAt.getTime();
+    const lastNudge = reminder.lastFollowupAt?.getTime() ?? null;
+
+    let shouldNudge = false;
+    let isFirstNudge = false;
+
+    if (lastNudge === null) {
+      // Haven't sent any follow-up yet — fire first nudge after 5 min
+      if (now.getTime() - sentAt >= FIRST_NUDGE_MS) {
+        shouldNudge  = true;
+        isFirstNudge = true;
+      }
+    } else {
+      // Already nudged — repeat every 30 min
+      if (now.getTime() - lastNudge >= REPEAT_NUDGE_MS) {
+        shouldNudge = true;
+      }
+    }
+
+    if (!shouldNudge) continue;
+
+    const message = isFirstNudge
+      ? FIRST_NUDGE_TEMPLATE(reminder.description)
+      : REPEAT_NUDGE_TEMPLATE(reminder.description);
+
     try {
-      await checkAndSend();
+      await sendSms({ to: reminder.confirmationPhone, content: message });
+      await db.update(remindersTable)
+        .set({ lastFollowupAt: now })
+        .where(eq(remindersTable.id, reminder.id));
+      console.log(`[reminders] Confirmation nudge sent for reminder ${reminder.id} (${isFirstNudge ? "first" : "repeat"})`);
+    } catch (err) {
+      console.error(`[reminders] Nudge failed for reminder ${reminder.id}:`, err);
+    }
+  }
+}
+
+export function startReminderScheduler(): void {
+  cron.schedule("*/5 * * * *", async () => {
+    const now = new Date();
+    try {
+      await checkAndSend(now);
     } catch (err) {
       console.error("[reminders] Scheduler error:", err);
+    }
+    try {
+      await checkPendingConfirmations(now);
+    } catch (err) {
+      console.error("[reminders] Confirmation check error:", err);
     }
   });
 

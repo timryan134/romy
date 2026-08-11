@@ -34,13 +34,16 @@ router.post("/reminders", async (req: Request, res: Response) => {
 
   const {
     owner, description, isOneTime, dueAt,
-    frequency, dayOfWeek, dayOfMonth, daysBefore, reminderTime,
-    intervalMinutes, deliveryChannel,
+    frequency, dayOfWeek, daysOfWeek, dayOfMonth, daysBefore, reminderTime,
+    intervalMinutes, deliveryChannel, referenceDate,
   } = req.body ?? {};
 
   if (!description || typeof description !== "string") {
     res.status(400).json({ error: "description is required" }); return;
   }
+
+  // daysOfWeek can be sent as an array [1,3,5] — store as "1,3,5"
+  const daysOfWeekStr = Array.isArray(daysOfWeek) ? daysOfWeek.join(",") : (daysOfWeek ?? null);
 
   const [reminder] = await db.insert(remindersTable).values({
     householdId: req.householdId!,
@@ -50,11 +53,13 @@ router.post("/reminders", async (req: Request, res: Response) => {
     dueAt: dueAt ? new Date(dueAt) : null,
     frequency: frequency ?? null,
     dayOfWeek: dayOfWeek ?? null,
+    daysOfWeek: daysOfWeekStr,
     dayOfMonth: dayOfMonth ?? null,
     daysBefore: daysBefore ?? 0,
     reminderTime: reminderTime ?? null,
     intervalMinutes: intervalMinutes ?? null,
     deliveryChannel: deliveryChannel ?? "email",
+    referenceDate: referenceDate ?? null,
     active: true,
   }).returning();
 
@@ -70,8 +75,8 @@ router.put("/reminders/:id", async (req: Request, res: Response) => {
 
   const {
     description, isOneTime, dueAt,
-    frequency, dayOfWeek, dayOfMonth, daysBefore, reminderTime,
-    intervalMinutes, deliveryChannel, active,
+    frequency, dayOfWeek, daysOfWeek, dayOfMonth, daysBefore, reminderTime,
+    intervalMinutes, deliveryChannel, referenceDate, active,
   } = req.body ?? {};
 
   const updates: Record<string, unknown> = {};
@@ -80,11 +85,13 @@ router.put("/reminders/:id", async (req: Request, res: Response) => {
   if (dueAt !== undefined) updates.dueAt = dueAt ? new Date(dueAt) : null;
   if (frequency !== undefined) updates.frequency = frequency;
   if (dayOfWeek !== undefined) updates.dayOfWeek = dayOfWeek;
+  if (daysOfWeek !== undefined) updates.daysOfWeek = Array.isArray(daysOfWeek) ? daysOfWeek.join(",") : daysOfWeek;
   if (dayOfMonth !== undefined) updates.dayOfMonth = dayOfMonth;
   if (daysBefore !== undefined) updates.daysBefore = daysBefore;
   if (reminderTime !== undefined) updates.reminderTime = reminderTime;
   if (intervalMinutes !== undefined) updates.intervalMinutes = intervalMinutes;
   if (deliveryChannel !== undefined) updates.deliveryChannel = deliveryChannel;
+  if (referenceDate !== undefined) updates.referenceDate = referenceDate;
   if (active !== undefined) updates.active = Boolean(active);
 
   const [reminder] = await db.update(remindersTable)

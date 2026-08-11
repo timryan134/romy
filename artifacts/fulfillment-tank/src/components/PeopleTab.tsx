@@ -120,7 +120,7 @@ type FrequencyConfig = { day?: number; days?: number[]; count?: number; weekday?
 type Habit = { id: number; contactId: number; title: string; description?: string; frequencyType: FrequencyType; frequencyConfig: FrequencyConfig; active: boolean; createdAt: string; updatedAt: string };
 type HabitCompletion = { id: number; habitId: number; completedDate: string; createdAt: string };
 type ScheduleItem = { id: number; contactId: number; title: string; dayOfWeek: number; startTime?: string; endTime?: string; color: string; recurring: boolean; weekOf?: string; notes?: string; done: boolean; priority?: string | null; createdAt: string };
-type Reminder = { id: number; owner: string; description: string; frequency?: string; intervalMinutes?: number; dayOfWeek?: number; dayOfMonth?: number; daysBefore: number; active: boolean; reminderTime?: string; isOneTime?: boolean; dueAt?: string; deliveryChannel?: string };
+type Reminder = { id: number; owner: string; description: string; frequency?: string; intervalMinutes?: number; dayOfWeek?: number; daysOfWeek?: string; dayOfMonth?: number; daysBefore: number; active: boolean; reminderTime?: string; isOneTime?: boolean; dueAt?: string; deliveryChannel?: string; referenceDate?: string };
 type ContactTab = "overview" | "todos" | "schedule" | "projects" | "goals" | "reminders";
 
 const AVATAR_COLORS = ["#7c3aed","#2563eb","#059669","#d97706","#dc2626","#db2777","#0891b2","#65a30d"];
@@ -1215,6 +1215,10 @@ function reminderScheduleLabel(r: Reminder): string {
   if (r.frequency === "daily") return `Daily${r.reminderTime ? ` at ${fmt12(r.reminderTime)}` : ""}`;
   if (r.frequency === "weekly" && r.dayOfWeek != null)
     return `Every ${DAY_NAMES[r.dayOfWeek]}${r.reminderTime ? ` at ${fmt12(r.reminderTime)}` : ""}`;
+  if (r.frequency === "biweekly" && r.dayOfWeek != null)
+    return `Every other ${DAY_NAMES[r.dayOfWeek]}${r.referenceDate ? ` (starting ${new Date(r.referenceDate + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })})` : ""}${r.reminderTime ? ` at ${fmt12(r.reminderTime)}` : ""}`;
+  if (r.frequency === "specific_days" && r.daysOfWeek)
+    return `${r.daysOfWeek.split(",").map(d => DAY_NAMES[Number(d)]?.slice(0,3)).join(" · ")}${r.reminderTime ? ` at ${fmt12(r.reminderTime)}` : ""}`;
   if (r.frequency === "monthly" && r.dayOfMonth != null)
     return `Monthly · day ${r.dayOfMonth}${r.reminderTime ? ` at ${fmt12(r.reminderTime)}` : ""}`;
   return r.frequency ?? "one-time";
@@ -1227,7 +1231,16 @@ function fmt12(hhmm: string) {
 }
 
 // ── Add Reminder Form ──────────────────────────────────────────────────────────
-type ReminderType = "once" | "daily" | "weekly" | "monthly";
+/** Returns the ISO date (YYYY-MM-DD) of the next occurrence of `weekday` (0=Sun). */
+function nextWeekday(weekday: number): string {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  const diff = (weekday - d.getDay() + 7) % 7 || 7; // 0 means today → push to next week
+  d.setDate(d.getDate() + diff);
+  return d.toISOString().slice(0, 10);
+}
+
+type ReminderType = "once" | "daily" | "weekly" | "biweekly" | "specific_days" | "monthly";
 
 function AddReminderForm({
   ownerName, BASE,
@@ -1241,7 +1254,10 @@ function AddReminderForm({
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [dayOfWeek, setDayOfWeek] = useState(1);
+  const [selectedDays, setSelectedDays] = useState<number[]>([1, 3, 5]); // Mon/Wed/Fri default
   const [dayOfMonth, setDayOfMonth] = useState(1);
+  const [biweeklyDay, setBiweeklyDay] = useState(2); // Tuesday default
+  const [biweeklyStart, setBiweeklyStart] = useState(() => nextWeekday(2)); // next Tuesday
   const [delivery, setDelivery] = useState<"text" | "email" | "both">("text");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1277,7 +1293,9 @@ function AddReminderForm({
 
     if (type === "once" && !resolvedDate) { setError("Please pick a date."); return; }
     if (type === "once" && !resolvedTime) { setError("Please set a time — use the offset or the time picker."); return; }
-    if ((type === "daily" || type === "weekly" || type === "monthly") && !resolvedTime) { setError("Please set a time of day."); return; }
+    if ((type === "daily" || type === "weekly" || type === "biweekly" || type === "specific_days" || type === "monthly") && !resolvedTime) { setError("Please set a time of day."); return; }
+    if (type === "specific_days" && selectedDays.length === 0) { setError("Please select at least one day."); return; }
+    if (type === "biweekly" && !biweeklyStart) { setError("Please choose a starting date."); return; }
     setSaving(true); setError(null);
 
     const body: Record<string, unknown> = {
@@ -1293,6 +1311,8 @@ function AddReminderForm({
       body.frequency = type;
       body.reminderTime = time;
       if (type === "weekly") body.dayOfWeek = dayOfWeek;
+      if (type === "biweekly") { body.dayOfWeek = biweeklyDay; body.referenceDate = biweeklyStart; }
+      if (type === "specific_days") body.daysOfWeek = selectedDays;
       if (type === "monthly") body.dayOfMonth = dayOfMonth;
     }
 
@@ -1335,10 +1355,17 @@ function AddReminderForm({
 
       <div>
         <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">When</label>
-        <div className="flex gap-1.5">
-          {(["once","daily","weekly","monthly"] as ReminderType[]).map(t => (
+        <div className="flex gap-1.5 flex-wrap">
+          {([
+            ["once", "One-time"],
+            ["daily", "Daily"],
+            ["weekly", "Weekly"],
+            ["biweekly", "Every other week"],
+            ["specific_days", "Specific days"],
+            ["monthly", "Monthly"],
+          ] as [ReminderType, string][]).map(([t, label]) => (
             <button key={t} type="button" className={typeBtnCls(type === t)} onClick={() => setType(t)}>
-              {t === "once" ? "One-time" : t.charAt(0).toUpperCase() + t.slice(1)}
+              {label}
             </button>
           ))}
         </div>
@@ -1413,6 +1440,70 @@ function AddReminderForm({
                 </button>
               ))}
             </div>
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Time</label>
+            <input type="time" className={selCls} value={time} onChange={e => setTime(e.target.value)} />
+          </div>
+        </div>
+      )}
+
+      {type === "biweekly" && (
+        <div className="space-y-3">
+          <div>
+            <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Day of week</label>
+            <div className="flex gap-1">
+              {DAY_NAMES.map((name, i) => (
+                <button key={i} type="button"
+                  className={`flex-1 py-1.5 text-xs rounded-lg transition-colors ${biweeklyDay === i ? "bg-purple-600 text-white" : "bg-white/5 text-gray-400 hover:bg-white/10"}`}
+                  onClick={() => { setBiweeklyDay(i); setBiweeklyStart(nextWeekday(i)); }}
+                >
+                  {name.slice(0,2)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">
+              Starting from <span className="normal-case text-gray-600">(first firing date)</span>
+            </label>
+            <input type="date" className={selCls} value={biweeklyStart}
+              min={new Date().toISOString().slice(0,10)}
+              onChange={e => setBiweeklyStart(e.target.value)} />
+            <p className="text-xs text-gray-600 mt-1.5">
+              Will fire every other {DAY_NAMES[biweeklyDay]} starting{" "}
+              {biweeklyStart ? new Date(biweeklyStart + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "—"}
+            </p>
+          </div>
+          <div>
+            <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Time</label>
+            <input type="time" className={selCls} value={time} onChange={e => setTime(e.target.value)} />
+          </div>
+        </div>
+      )}
+
+      {type === "specific_days" && (
+        <div className="space-y-3">
+          <div>
+            <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Days</label>
+            <div className="flex gap-1">
+              {DAY_NAMES.map((name, i) => {
+                const on = selectedDays.includes(i);
+                return (
+                  <button key={i} type="button"
+                    className={`flex-1 py-1.5 text-xs rounded-lg transition-colors ${on ? "bg-purple-600 text-white" : "bg-white/5 text-gray-400 hover:bg-white/10"}`}
+                    onClick={() => setSelectedDays(d => on ? d.filter(x => x !== i) : [...d, i].sort())}
+                  >
+                    {name.slice(0,2)}
+                  </button>
+                );
+              })}
+            </div>
+            {selectedDays.length > 0 && (
+              <p className="text-xs text-gray-500 mt-1.5">
+                Fires every {selectedDays.map(d => DAY_NAMES[d]).join(", ")}
+              </p>
+            )}
           </div>
           <div>
             <label className="block text-xs text-gray-400 uppercase tracking-wider mb-1.5">Time</label>

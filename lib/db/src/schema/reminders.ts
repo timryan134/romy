@@ -9,6 +9,7 @@ export const remindersTable = pgTable("reminders", {
   dueAt: timestamp("due_at"),
   frequency: varchar("frequency", { length: 20 }),
   dayOfWeek: integer("day_of_week"),
+  daysOfWeek: varchar("days_of_week", { length: 20 }), // comma-separated: "1,3,5" = Mon/Wed/Fri
   dayOfMonth: integer("day_of_month"),
   daysBefore: integer("days_before").default(0),
   reminderTime: varchar("reminder_time", { length: 5 }),
@@ -16,4 +17,12 @@ export const remindersTable = pgTable("reminders", {
   deliveryChannel: varchar("delivery_channel", { length: 20 }).default("email"),
   active: boolean("active").default(true),
   createdAt: timestamp("created_at").defaultNow(),
+  // Biweekly anchor: the date of the first intended firing (YYYY-MM-DD).
+  // Scheduler fires when dayOfWeek matches AND (today − referenceDate) % 14 === 0.
+  referenceDate: varchar("reference_date", { length: 20 }),
+  // ── Confirmation tracking ──────────────────────────────────────────────────
+  awaitingConfirmation: boolean("awaiting_confirmation").notNull().default(false),
+  confirmationPhone: varchar("confirmation_phone", { length: 30 }),   // phone the SMS was sent to
+  confirmationSentAt: timestamp("confirmation_sent_at", { withTimezone: true }), // when reminder fired
+  lastFollowupAt: timestamp("last_followup_at", { withTimezone: true }),          // when last nudge sent
 });

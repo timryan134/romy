@@ -22,7 +22,7 @@ import {
   householdContactsTable,
   remindersTable,
 } from "@workspace/db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
 import { emitRomyEvent } from "../lib/romyEvents";
 import fs from "node:fs/promises";
@@ -95,6 +95,25 @@ function normalizePhone(p: string) {
   const digits = p.replace(/\D/g, "");
   // Compare only the last 10 digits so "+15127741575" matches "5127741575"
   return digits.slice(-10);
+}
+
+/** Returns true if the message looks like a task-completion acknowledgement. */
+function isConfirmationMessage(text: string): boolean {
+  // Thumbs-up emoji variants (all skin tones)
+  if (/👍[\u{1F3FB}-\u{1F3FF}]?/u.test(text)) return true;
+  if (/✅|☑️|✔️|✓/.test(text)) return true;
+  const t = text.toLowerCase().trim().replace(/[!.]+$/, "");
+  const CONFIRMATIONS = [
+    "done", "done it", "did it", "finished", "complete", "completed",
+    "yes", "yep", "yup", "yeah", "ya", "yea",
+    "ok", "okay", "k", "kk",
+    "got it", "got it done", "took care of it", "took care",
+    "on it", "handled", "all set", "all done",
+    "task complete", "task done", "marked done",
+    "just did", "just done", "just finished",
+    "will do", "sure", "absolutely",
+  ];
+  return CONFIRMATIONS.includes(t) || CONFIRMATIONS.some(c => t.startsWith(c + " "));
 }
 
 // ── Fetch reminders for a household ──────────────────────────────────────────
@@ -276,6 +295,34 @@ router.post("/romy/webhook", async (req, res) => {
     }
     const { household, ownerName } = result;
     const timezone = household.timezone ?? "America/Chicago";
+
+    // ── Confirmation intercept ──────────────────────────────────────────────
+    // If the sender has reminders awaiting confirmation AND this message looks
+    // like an acknowledgement, mark them confirmed and skip the AI entirely.
+    const pendingConfirmations = await db.select().from(remindersTable)
+      .where(
+        and(
+          eq(remindersTable.householdId, household.id),
+          eq(remindersTable.awaitingConfirmation, true),
+        )
+      );
+
+    if (pendingConfirmations.length > 0 && isConfirmationMessage(messageBody.trim())) {
+      for (const r of pendingConfirmations) {
+        await db.update(remindersTable)
+          .set({ awaitingConfirmation: false, lastFollowupAt: null })
+          .where(eq(remindersTable.id, r.id));
+      }
+      const tasks = pendingConfirmations.map(r => `"${r.description}"`).join(", ");
+      const reply = pendingConfirmations.length === 1
+        ? `✓ Got it! Marked as done: ${tasks}`
+        : `✓ Got it! Marked as done: ${tasks}`;
+      await sendSms({ to: fromPhone, content: reply });
+      emitRomyEvent({ type: "done", body: `Confirmed: ${tasks}`, from: fromPhone });
+      console.log(`[romy-webhook] confirmation received for ${tasks}`);
+      return;
+    }
+    // ───────────────────────────────────────────────────────────────────────
 
     // Fetch current reminders for context
     const activeReminders = await fetchReminders(household.id);
