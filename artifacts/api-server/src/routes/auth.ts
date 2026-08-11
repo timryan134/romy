@@ -194,6 +194,119 @@ router.post("/auth/verify-otp", async (req: Request, res: Response) => {
   res.json({ success: true, householdName: household.name, profileComplete: household.profileComplete ?? false });
 });
 
+// Normalise a phone string to E.164 (+1XXXXXXXXXX for US, or +XXXX for intl)
+function normalisePhone(raw: string): string {
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
+  if (raw.trim().startsWith("+")) return `+${digits}`;
+  return `+${digits}`;
+}
+
+// POST /api/auth/send-otp-phone  — open to anyone
+router.post("/auth/send-otp-phone", async (req: Request, res: Response) => {
+  const { phone } = req.body ?? {};
+
+  if (!phone || typeof phone !== "string") {
+    res.status(400).json({ error: "Phone number is required" });
+    return;
+  }
+
+  const normalised = normalisePhone(phone);
+
+  // Only existing users can log in by phone
+  const [household] = await db.select().from(householdsTable)
+    .where(eq(householdsTable.ownerPhone, normalised)).limit(1);
+
+  if (!household) {
+    res.status(404).json({ error: "No account found for that number. Please log in with your email first." });
+    return;
+  }
+
+  const code = generateOtp();
+  const expiresAt = new Date(Date.now() + OTP_TTL_MINUTES * 60 * 1000);
+
+  // Store OTP keyed by the normalised phone (reusing the email column as a generic key)
+  await db
+    .update(otpCodesTable)
+    .set({ used: true })
+    .where(and(eq(otpCodesTable.email, normalised), eq(otpCodesTable.used, false)));
+
+  await db.insert(otpCodesTable).values({ email: normalised, code, expiresAt });
+
+  try {
+    await sendSms({
+      to: normalised,
+      content: `Your Romy login code is ${code}. Expires in ${OTP_TTL_MINUTES} minutes.`,
+    });
+  } catch (err) {
+    console.error("SMS send error:", err);
+    res.status(500).json({ error: "Failed to send SMS" });
+    return;
+  }
+
+  res.json({ sent: true });
+});
+
+// POST /api/auth/verify-otp-phone
+router.post("/auth/verify-otp-phone", async (req: Request, res: Response) => {
+  const { phone, code } = req.body ?? {};
+
+  if (!phone || !code) {
+    res.status(400).json({ error: "Phone and code are required" });
+    return;
+  }
+
+  const normalised = normalisePhone(phone);
+  const now = new Date();
+
+  const [row] = await db
+    .select()
+    .from(otpCodesTable)
+    .where(
+      and(
+        eq(otpCodesTable.email, normalised),
+        eq(otpCodesTable.code, String(code).trim()),
+        eq(otpCodesTable.used, false),
+        gt(otpCodesTable.expiresAt, now),
+      ),
+    )
+    .limit(1);
+
+  if (!row) {
+    res.status(401).json({ error: "Invalid or expired code" });
+    return;
+  }
+
+  await db.update(otpCodesTable).set({ used: true }).where(eq(otpCodesTable.id, row.id));
+
+  const [household] = await db.select().from(householdsTable)
+    .where(eq(householdsTable.ownerPhone, normalised)).limit(1);
+
+  if (!household) {
+    res.status(404).json({ error: "Account not found" });
+    return;
+  }
+
+  const profile = USER_DISPLAY_NAMES[household.ownerEmail ?? ""];
+  const sessionData: SessionData = {
+    user: {
+      id: household.ownerEmail ?? normalised,
+      email: household.ownerEmail ?? "",
+      firstName: profile?.firstName ?? null,
+      lastName: profile?.lastName ?? null,
+      profileImageUrl: null,
+    },
+    householdId: household.id,
+    householdName: household.name,
+    access_token: "",
+  };
+
+  const sid = await createSession(sessionData);
+  setSessionCookie(res, sid);
+  res.json({ success: true, householdName: household.name, profileComplete: household.profileComplete ?? false });
+});
+
 // POST /api/auth/logout
 router.post("/auth/logout", async (req: Request, res: Response) => {
   // Fire goodbye SMS before the session is cleared

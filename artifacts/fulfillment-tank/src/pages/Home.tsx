@@ -224,12 +224,18 @@ function LiveClock() {
 function LoginScreen({
   sendOtp,
   verifyOtp,
+  sendOtpPhone,
+  verifyOtpPhone,
 }: {
   sendOtp: (email: string) => Promise<boolean>;
   verifyOtp: (email: string, code: string) => Promise<{ ok: boolean; profileComplete: boolean }>;
+  sendOtpPhone: (phone: string) => Promise<{ ok: boolean; error?: string }>;
+  verifyOtpPhone: (phone: string, code: string) => Promise<{ ok: boolean; profileComplete: boolean }>;
 }) {
-  const [step, setStep] = useState<"email" | "code">("email");
+  const [mode, setMode] = useState<"email" | "phone">("email");
+  const [step, setStep] = useState<"input" | "code">("input");
   const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -242,18 +248,29 @@ function LoginScreen({
     return () => clearTimeout(t);
   }, [resendCooldown]);
 
+  const switchMode = (m: "email" | "phone") => {
+    setMode(m);
+    setStep("input");
+    setCode("");
+    setError(null);
+  };
+
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) return;
     setLoading(true);
     setError(null);
-    const ok = await sendOtp(email.trim());
-    setLoading(false);
-    if (ok) {
-      setStep("code");
-      setResendCooldown(60);
+    if (mode === "email") {
+      if (!email.trim()) { setLoading(false); return; }
+      const ok = await sendOtp(email.trim());
+      setLoading(false);
+      if (ok) { setStep("code"); setResendCooldown(60); }
+      else setError("Couldn't send code. Please try again.");
     } else {
-      setError("Couldn't send code. Please try again.");
+      if (!phone.trim()) { setLoading(false); return; }
+      const result = await sendOtpPhone(phone.trim());
+      setLoading(false);
+      if (result.ok) { setStep("code"); setResendCooldown(60); }
+      else setError(result.error ?? "Couldn't send code. Please try again.");
     }
   };
 
@@ -262,7 +279,9 @@ function LoginScreen({
     if (!code.trim()) return;
     setLoading(true);
     setError(null);
-    const result = await verifyOtp(email.trim(), code.trim());
+    const result = mode === "email"
+      ? await verifyOtp(email.trim(), code.trim())
+      : await verifyOtpPhone(phone.trim(), code.trim());
     setLoading(false);
     if (!result.ok) {
       setError("Invalid or expired code — try again.");
@@ -275,7 +294,8 @@ function LoginScreen({
     setLoading(true);
     setError(null);
     setCode("");
-    await sendOtp(email.trim());
+    if (mode === "email") await sendOtp(email.trim());
+    else await sendOtpPhone(phone.trim());
     setLoading(false);
     setResendCooldown(60);
   };
@@ -315,36 +335,69 @@ function LoginScreen({
             <p className="text-gray-500 text-sm">AI for your home life</p>
           </div>
 
-          {step === "email" ? (
+          {/* Mode toggle */}
+          {step === "input" && (
+            <div className="flex gap-1 mb-7 bg-white/5 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => switchMode("email")}
+                className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${mode === "email" ? "bg-purple-600 text-white shadow" : "text-gray-500 hover:text-gray-300"}`}
+              >
+                Email
+              </button>
+              <button
+                type="button"
+                onClick={() => switchMode("phone")}
+                className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${mode === "phone" ? "bg-purple-600 text-white shadow" : "text-gray-500 hover:text-gray-300"}`}
+              >
+                Phone
+              </button>
+            </div>
+          )}
+
+          {step === "input" ? (
             <>
               <div className="mb-7">
                 <h2 className="text-xl font-semibold text-white mb-1">Get started</h2>
                 <p className="text-gray-500 text-sm">
-                  Enter your email — we'll send a code. No password needed.
+                  {mode === "email"
+                    ? "Enter your email — we'll send a code. No password needed."
+                    : "Enter your phone number — we'll text you a code."}
                 </p>
               </div>
 
               <form onSubmit={handleSendOtp} className="flex flex-col gap-3">
                 <div>
                   <label className="block text-xs font-medium text-gray-400 mb-1.5 uppercase tracking-wider">
-                    Email address
+                    {mode === "email" ? "Email address" : "Phone number"}
                   </label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => { setEmail(e.target.value); setError(null); }}
-                    placeholder="you@example.com"
-                    autoFocus
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/30 transition-all placeholder:text-gray-600"
-                  />
+                  {mode === "email" ? (
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => { setEmail(e.target.value); setError(null); }}
+                      placeholder="you@example.com"
+                      autoFocus
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/30 transition-all placeholder:text-gray-600"
+                    />
+                  ) : (
+                    <input
+                      type="tel"
+                      value={phone}
+                      onChange={(e) => { setPhone(e.target.value); setError(null); }}
+                      placeholder="+1 (555) 000-0000"
+                      autoFocus
+                      className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/30 transition-all placeholder:text-gray-600"
+                    />
+                  )}
                 </div>
                 {error && <p className="text-red-400 text-xs">{error}</p>}
                 <button
                   type="submit"
-                  disabled={loading || !email.trim()}
+                  disabled={loading || (mode === "email" ? !email.trim() : !phone.trim())}
                   className="w-full py-3 bg-purple-600 hover:bg-purple-500 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-sm font-semibold transition-colors shadow-lg shadow-purple-900/40 mt-1"
                 >
-                  {loading ? "Sending…" : "Continue with email →"}
+                  {loading ? "Sending…" : mode === "email" ? "Continue with email →" : "Text me a code →"}
                 </button>
               </form>
 
@@ -367,10 +420,12 @@ function LoginScreen({
           ) : (
             <>
               <div className="mb-7">
-                <h2 className="text-xl font-semibold text-white mb-1">Check your email</h2>
+                <h2 className="text-xl font-semibold text-white mb-1">
+                  {mode === "email" ? "Check your email" : "Check your texts"}
+                </h2>
                 <p className="text-gray-500 text-sm">
                   We sent a 6-digit code to{" "}
-                  <span className="text-purple-300 font-medium">{email}</span>
+                  <span className="text-purple-300 font-medium">{mode === "email" ? email : phone}</span>
                 </p>
               </div>
 
@@ -413,10 +468,10 @@ function LoginScreen({
                 <span className="text-gray-700 text-xs">·</span>
                 <button
                   type="button"
-                  onClick={() => { setStep("email"); setCode(""); setError(null); }}
+                  onClick={() => { setStep("input"); setCode(""); setError(null); }}
                   className="text-xs text-gray-500 hover:text-gray-300 transition-colors"
                 >
-                  Change email
+                  {mode === "email" ? "Change email" : "Change number"}
                 </button>
               </div>
             </>
@@ -461,7 +516,7 @@ function getInitialMemberId(): number | null {
 }
 
 export default function Home() {
-  const { isLoading: authLoading, isAuthenticated, householdName, profileComplete, sendOtp, verifyOtp, logout, refreshProfile } = useAuth();
+  const { isLoading: authLoading, isAuthenticated, householdName, profileComplete, sendOtp, verifyOtp, sendOtpPhone, verifyOtpPhone, logout, refreshProfile } = useAuth();
 
   // ── Romy real-time events ─────────────────────────────────────────────────
   const { status: romyStatus } = useRomyEvents({
@@ -593,6 +648,8 @@ export default function Home() {
           if (result.ok) setLoginEmail(email);
           return result;
         }}
+        sendOtpPhone={sendOtpPhone}
+        verifyOtpPhone={verifyOtpPhone}
       />
     );
   }

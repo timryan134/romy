@@ -7,6 +7,8 @@ interface AuthState {
   profileComplete: boolean;
   sendOtp: (email: string) => Promise<boolean>;
   verifyOtp: (email: string, code: string) => Promise<{ ok: boolean; profileComplete: boolean }>;
+  sendOtpPhone: (phone: string) => Promise<{ ok: boolean; error?: string }>;
+  verifyOtpPhone: (phone: string, code: string) => Promise<{ ok: boolean; profileComplete: boolean }>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -36,6 +38,39 @@ export function useAuth(): AuthState {
   const refreshProfile = useCallback(async () => {
     await fetchUser();
   }, [fetchUser]);
+
+  const sendOtpPhone = useCallback(async (phone: string): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const res = await fetch("/api/auth/send-otp-phone", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ phone }),
+      });
+      const data = await res.json();
+      if (!res.ok) return { ok: false, error: data.error ?? "Failed to send code" };
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Failed to send code" };
+    }
+  }, []);
+
+  const verifyOtpPhone = useCallback(async (phone: string, code: string): Promise<{ ok: boolean; profileComplete: boolean }> => {
+    const res = await fetch("/api/auth/verify-otp-phone", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ phone, code }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setIsAuthenticated(true);
+      setHouseholdName(data.householdName ?? null);
+      setProfileComplete(data.profileComplete === true);
+      return { ok: true, profileComplete: data.profileComplete === true };
+    }
+    return { ok: false, profileComplete: false };
+  }, []);
 
   const sendOtp = useCallback(async (email: string): Promise<boolean> => {
     const res = await fetch("/api/auth/send-otp", {
@@ -74,5 +109,5 @@ export function useAuth(): AuthState {
     setProfileComplete(false);
   }, []);
 
-  return { isAuthenticated, isLoading, householdName, profileComplete, sendOtp, verifyOtp, logout, refreshProfile };
+  return { isAuthenticated, isLoading, householdName, profileComplete, sendOtp, verifyOtp, sendOtpPhone, verifyOtpPhone, logout, refreshProfile };
 }

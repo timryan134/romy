@@ -31,11 +31,9 @@ import { and, eq, isNotNull, or } from "drizzle-orm";
 import { sendSms, sendGroupSms } from "../lib/openphone";
 import { webhookContext, logSmsCost, logAiCost } from "../lib/costTracking";
 
-const ROMY_SIGNATURE = "\n\u2014 Romy ✦";
-
-/** Send an SMS from Romy, appending her signature and logging the $0.01 cost. */
+/** Send an SMS from Romy and log the $0.01 cost. */
 async function romySend(to: string, content: string): Promise<void> {
-  await sendSms({ to, content: content + ROMY_SIGNATURE });
+  await sendSms({ to, content });
   const ctx = webhookContext.getStore();
   if (ctx) logSmsCost(ctx.householdId).catch(() => {});
 }
@@ -449,6 +447,7 @@ async function buildSystemPrompt(
   remindersText: string,
   shoppingText: string,
   groupContext?: { speakerName: string; otherParticipants: string; membersText: string },
+  accountInfo?: { email?: string | null; phone?: string | null },
 ): Promise<string> {
   const now = new Date();
   const localNow = now.toLocaleString("en-US", {
@@ -475,8 +474,19 @@ ${groupContext.membersText}
 When a task request is detected, use \`create_group_task\` (not \`create_reminder\`).
 ` : "";
 
+  const accountSection = accountInfo ? `
+---
+
+## Account Info (this household)
+
+- Login email: ${accountInfo.email ?? "not set"}
+- Phone on file: ${accountInfo.phone ?? "not set"}
+
+If the user asks what email or phone is on their account, tell them directly from the above.
+` : "";
+
   return `${brainDocs}
-${groupSection}
+${groupSection}${accountSection}
 ---
 
 ## Active Reminders (this household)
@@ -727,7 +737,7 @@ router.post("/romy/webhook", async (req, res) => {
       : { role: "user", content: userMsg.content };
 
     const allMsgs: OpenAI.Chat.ChatCompletionMessageParam[] = [
-      { role: "system", content: await buildSystemPrompt(timezone, remindersText, shoppingText, groupContext) },
+      { role: "system", content: await buildSystemPrompt(timezone, remindersText, shoppingText, groupContext, { email: household.ownerEmail, phone: household.ownerPhone }) },
       ...history,
       userMsgForAI,
     ];
