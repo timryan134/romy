@@ -443,6 +443,9 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
   const [items, setItems] = useState<ScheduleItem[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [loading, setLoading] = useState(true);
+  const [calView, setCalView] = useState<"day" | "week" | "month">("week");
+  const [dayOffset, setDayOffset] = useState(0);
+  const [monthOffset, setMonthOffset] = useState(0);
   const [addingDay, setAddingDay] = useState<number | null>(null);
   const [form, setForm] = useState({ title: "", startTime: "", endTime: "" });
   const [saving, setSaving] = useState(false);
@@ -623,136 +626,212 @@ function ScheduleTab({ contactId, BASE }: { contactId: number; BASE: string }) {
 
   if (loading) return <p className="text-sm text-gray-600 text-center py-8">Loading…</p>;
 
+  // ── Shared derived data ───────────────────────────────────────────────────────
   const byDay: Record<number, ScheduleItem[]> = {};
   for (const item of items) { (byDay[item.dayOfWeek] ??= []).push(item); }
-
   const remindersByDay: Record<number, Reminder[]> = {};
   for (const r of reminders) {
-    for (const day of reminderScheduleDays(r)) {
-      (remindersByDay[day] ??= []).push(r);
-    }
+    for (const day of reminderScheduleDays(r)) { (remindersByDay[day] ??= []).push(r); }
   }
 
   const inp = "bg-white/5 border border-white/10 rounded-lg px-2.5 py-1.5 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:border-violet-500 transition-colors";
 
-  return (
-    <>
-    {celebrating && <CelebrationOverlay onDone={() => setCelebrating(false)} />}
-    <div className="space-y-0">
-      {[1,2,3,4,5,6,7].map(day => (
-        <div key={day}
-          onDragOver={e => onDayDragOver(e, day)}
-          onDrop={e => onDrop(e, day)}
-          className={`rounded-xl transition-colors ${dragOverDay === day && dragId.current !== null ? "bg-violet-500/8 ring-1 ring-violet-500/20" : ""}`}>
-          {/* Day label row */}
-          <div className="flex items-center justify-between py-2">
-            <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{DOW_LABELS[day]}</p>
-            {addingDay !== day && (
-              <button onClick={() => openForm(day)}
-                className="w-5 h-5 mr-3 flex items-center justify-center rounded-full text-gray-600 hover:text-violet-400 hover:bg-violet-500/10 transition-all text-base leading-none">
-                +
-              </button>
-            )}
+  // ── Plain function (not a component) — renders one day's reminders + items ───
+  function renderDay(day: number, showAddForm = false) {
+    return (
+      <>
+        {(remindersByDay[day] ?? []).map(r => (
+          <div key={`r-${r.id}`} className="flex items-center gap-2 mb-1 pl-2 pr-3 py-1.5 rounded-r-lg bg-amber-500/6 border-l-2 border-amber-500/40">
+            <svg className="w-3 h-3 shrink-0 text-amber-500/70" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+            </svg>
+            <p className="text-xs text-amber-200/70 truncate flex-1">{r.description}</p>
+            {r.reminderTime && <p className="text-xs text-amber-500/50 shrink-0 tabular-nums">{fmt12(r.reminderTime)}</p>}
           </div>
-
-          {/* Reminders for this day */}
-          {(remindersByDay[day] ?? []).map(r => (
-            <div key={`r-${r.id}`} className="flex items-center gap-2 mb-1 pl-2 pr-3 py-1.5 rounded-r-lg bg-amber-500/6 border-l-2 border-amber-500/40">
-              <svg className="w-3 h-3 shrink-0 text-amber-500/70" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-              </svg>
-              <p className="text-xs text-amber-200/70 truncate flex-1">{r.description}</p>
-              {r.reminderTime && (
-                <p className="text-xs text-amber-500/50 shrink-0 tabular-nums">{fmt12(r.reminderTime)}</p>
+        ))}
+        <div className="mb-1" onDragOver={e => e.preventDefault()} onDrop={e => onDrop(e, day)}>
+          {(byDay[day] ?? []).map(item => (
+            <div key={item.id} className="relative mb-1">
+              {dropIndicator?.id === item.id && dropIndicator.position === 'before' && (
+                <div className="absolute -top-0.5 left-0 right-0 h-0.5 bg-violet-400 rounded-full z-10" style={{ boxShadow: "0 0 8px 2px rgba(167,139,250,0.8)" }} />
+              )}
+              <div draggable onDragStart={() => onDragStart(item.id)} onDragOver={e => onDragOver(e, item.id)} onDragEnd={cleanup}
+                style={{ borderLeft: `2px solid ${item.priority ? PRIORITY_META[item.priority].color : "#7c3aed"}` }}
+                className="flex items-center gap-2 bg-white/4 hover:bg-white/6 rounded-r-lg pl-2 pr-3 py-2 group transition-colors cursor-grab active:cursor-grabbing">
+                <svg viewBox="0 0 8 14" className="w-2.5 h-3.5 shrink-0 text-gray-700 opacity-0 group-hover:opacity-100 transition-opacity" fill="currentColor">
+                  <circle cx="2" cy="2" r="1.1"/><circle cx="6" cy="2" r="1.1"/>
+                  <circle cx="2" cy="7" r="1.1"/><circle cx="6" cy="7" r="1.1"/>
+                  <circle cx="2" cy="12" r="1.1"/><circle cx="6" cy="12" r="1.1"/>
+                </svg>
+                <button onClick={() => cyclePriority(item)} title={item.priority ? `Priority: ${PRIORITY_META[item.priority].label}` : "Set priority"}
+                  className="shrink-0 w-4 h-4 flex items-center justify-center rounded-sm transition-all hover:scale-110"
+                  style={item.priority ? { color: PRIORITY_META[item.priority].color } : { color: "rgba(255,255,255,0.15)" }}>
+                  <svg viewBox="0 0 16 16" fill="currentColor" className="w-3 h-3"><path d="M2 2h10l-3 4 3 4H2V2z"/></svg>
+                </button>
+                <div className="flex-1 min-w-0">
+                  <p className={`text-sm truncate ${item.done ? "line-through text-gray-500" : "text-gray-200"}`}>{item.title}</p>
+                  {(item.startTime || item.endTime) && (
+                    <p className="text-xs text-gray-600 mt-0.5">{[item.startTime, item.endTime].filter(Boolean).join(" – ")}</p>
+                  )}
+                </div>
+                <button onClick={() => del(item.id)} className="text-gray-700 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all text-xs shrink-0">✕</button>
+                <button onClick={() => toggleDone(item)} title={item.done ? "Mark incomplete" : "Mark complete"}
+                  className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${item.done ? "bg-violet-600 border-violet-600" : "border-white/25 hover:border-violet-400"}`}>
+                  {item.done && <svg className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7"/></svg>}
+                </button>
+              </div>
+              {dropIndicator?.id === item.id && dropIndicator.position === 'after' && (
+                <div className="absolute -bottom-0.5 left-0 right-0 h-0.5 bg-violet-400 rounded-full z-10" style={{ boxShadow: "0 0 8px 2px rgba(167,139,250,0.8)" }} />
               )}
             </div>
           ))}
+          {showAddForm && addingDay === day && (
+            <form onSubmit={save} className="flex flex-wrap gap-2 items-center py-1">
+              <input autoFocus value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Event name" className={`${inp} flex-1 min-w-32`} />
+              <input type="time" value={form.startTime} onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))} className={`${inp} [color-scheme:dark]`} />
+              <input type="time" value={form.endTime} onChange={e => setForm(f => ({ ...f, endTime: e.target.value }))} className={`${inp} [color-scheme:dark]`} />
+              <div className="flex gap-1.5">
+                <button type="button" onClick={() => setAddingDay(null)} className="px-3 py-1.5 rounded-lg text-xs text-gray-500 hover:text-white bg-white/5 hover:bg-white/10 transition-colors">Cancel</button>
+                <button type="submit" disabled={saving || !form.title.trim()} className="px-3 py-1.5 rounded-lg text-xs font-medium text-white bg-violet-600 hover:bg-violet-500 disabled:opacity-40 transition-colors">{saving ? "…" : "Add"}</button>
+              </div>
+            </form>
+          )}
+        </div>
+      </>
+    );
+  }
 
-          {/* Items directly under the day label */}
-          <div className="mb-1" onDragOver={e => e.preventDefault()} onDrop={e => onDrop(e, day)}>
-            {(byDay[day] ?? []).map(item => (
-              <div key={item.id} className="relative mb-1">
-                {/* Drop line — BEFORE */}
-                {dropIndicator?.id === item.id && dropIndicator.position === 'before' && (
-                  <div className="absolute -top-0.5 left-0 right-0 h-0.5 bg-violet-400 rounded-full z-10"
-                    style={{ boxShadow: "0 0 8px 2px rgba(167,139,250,0.8)" }} />
-                )}
-                <div
-                  draggable
-                  onDragStart={() => onDragStart(item.id)}
-                  onDragOver={e => onDragOver(e, item.id)}
-                  onDragEnd={cleanup}
-                  style={{ borderLeft: `2px solid ${item.priority ? PRIORITY_META[item.priority].color : "#7c3aed"}` }}
-                  className="flex items-center gap-2 bg-white/4 hover:bg-white/6 rounded-r-lg pl-2 pr-3 py-2 group transition-colors cursor-grab active:cursor-grabbing">
-                  {/* Drag handle — visible on hover */}
-                  <svg viewBox="0 0 8 14" className="w-2.5 h-3.5 shrink-0 text-gray-700 opacity-0 group-hover:opacity-100 transition-opacity" fill="currentColor">
-                    <circle cx="2" cy="2" r="1.1"/><circle cx="6" cy="2" r="1.1"/>
-                    <circle cx="2" cy="7" r="1.1"/><circle cx="6" cy="7" r="1.1"/>
-                    <circle cx="2" cy="12" r="1.1"/><circle cx="6" cy="12" r="1.1"/>
-                  </svg>
-                  {/* Priority flag — click to cycle */}
-                  <button
-                    onClick={() => cyclePriority(item)}
-                    title={item.priority ? `Priority: ${PRIORITY_META[item.priority].label} — click to change` : "Set priority"}
-                    className="shrink-0 w-4 h-4 flex items-center justify-center rounded-sm transition-all hover:scale-110"
-                    style={item.priority ? { color: PRIORITY_META[item.priority].color } : { color: "rgba(255,255,255,0.15)" }}>
-                    <svg viewBox="0 0 16 16" fill="currentColor" className="w-3 h-3">
-                      <path d="M2 2h10l-3 4 3 4H2V2z"/>
-                    </svg>
-                  </button>
-                  <div className="flex-1 min-w-0">
-                    <p className={`text-sm truncate transition-colors ${item.done ? "line-through text-gray-500" : "text-gray-200"}`}>
-                      {item.title}
-                    </p>
-                    {(item.startTime || item.endTime) && (
-                      <p className="text-xs text-gray-600 mt-0.5">
-                        {[item.startTime, item.endTime].filter(Boolean).join(" – ")}
-                      </p>
-                    )}
-                  </div>
-                  <button onClick={() => del(item.id)}
-                    className="text-gray-700 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all text-xs shrink-0">✕</button>
-                  <button onClick={() => toggleDone(item)}
-                    title={item.done ? "Mark incomplete" : "Mark complete"}
-                    className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
-                      item.done ? "bg-violet-600 border-violet-600" : "border-white/25 hover:border-violet-400"
-                    }`}>
-                    {item.done && (
-                      <svg className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                      </svg>
-                    )}
-                  </button>
-                </div>
-                {/* Drop line — AFTER */}
-                {dropIndicator?.id === item.id && dropIndicator.position === 'after' && (
-                  <div className="absolute -bottom-0.5 left-0 right-0 h-0.5 bg-violet-400 rounded-full z-10"
-                    style={{ boxShadow: "0 0 8px 2px rgba(167,139,250,0.8)" }} />
+  // ── Derived values for day/month views ────────────────────────────────────────
+  const todayJs = new Date();
+  const todaySchedDay = jsToScheduleDay(todayJs.getDay());
+
+  const viewDate = new Date();
+  viewDate.setDate(viewDate.getDate() + dayOffset);
+  const viewSchedDay = jsToScheduleDay(viewDate.getDay());
+  const isToday = dayOffset === 0;
+  const dayLabel = isToday ? "Today" : viewDate.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+
+  const monthBase = new Date(todayJs.getFullYear(), todayJs.getMonth() + monthOffset, 1);
+  const monthYear = monthBase.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const firstDow = monthBase.getDay();
+  const daysInMonth = new Date(monthBase.getFullYear(), monthBase.getMonth() + 1, 0).getDate();
+  const gridStart = (firstDow + 6) % 7; // Mon-aligned
+  const totalCells = Math.ceil((gridStart + daysInMonth) / 7) * 7;
+
+  const tabBtn = (id: "day" | "week" | "month", label: string) => (
+    <button key={id} onClick={() => setCalView(id)}
+      className={`px-3 py-1 rounded-lg text-xs font-medium transition-all ${calView === id ? "bg-violet-600/30 text-violet-300 border border-violet-500/20" : "text-gray-500 hover:text-gray-200 hover:bg-white/5"}`}>
+      {label}
+    </button>
+  );
+
+  const navBtn = (onClick: () => void, dir: "left" | "right") => (
+    <button onClick={onClick} className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-500 hover:text-white hover:bg-white/8 transition-all">
+      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        {dir === "left"
+          ? <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7"/>
+          : <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7"/>}
+      </svg>
+    </button>
+  );
+
+  return (
+    <>
+    {celebrating && <CelebrationOverlay onDone={() => setCelebrating(false)} />}
+    <div className="space-y-3">
+      {/* ── View switcher ── */}
+      <div className="flex items-center gap-1 border-b border-white/8 pb-3">
+        {tabBtn("day", "Day")}
+        {tabBtn("week", "Week")}
+        {tabBtn("month", "Month")}
+      </div>
+
+      {/* ── DAY VIEW ── */}
+      {calView === "day" && (
+        <div>
+          <div className="flex items-center justify-between mb-4">
+            {navBtn(() => setDayOffset(dayOffset - 1), "left")}
+            <div className="text-center">
+              <p className="text-sm font-semibold text-white">{dayLabel}</p>
+              {!isToday && <button onClick={() => setDayOffset(0)} className="text-xs text-violet-400 hover:text-violet-300 transition-all">← Today</button>}
+            </div>
+            {navBtn(() => setDayOffset(dayOffset + 1), "right")}
+          </div>
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{DOW_LABELS[viewSchedDay]}</p>
+            <button onClick={() => openForm(viewSchedDay)} className="w-5 h-5 flex items-center justify-center rounded-full text-gray-600 hover:text-violet-400 hover:bg-violet-500/10 transition-all text-base leading-none">+</button>
+          </div>
+          {((byDay[viewSchedDay] ?? []).length > 0 || (remindersByDay[viewSchedDay] ?? []).length > 0)
+            ? renderDay(viewSchedDay, true)
+            : <p className="text-sm text-gray-600 text-center py-8 italic">Nothing scheduled</p>}
+        </div>
+      )}
+
+      {/* ── WEEK VIEW ── */}
+      {calView === "week" && (
+        <div className="space-y-0">
+          {[1,2,3,4,5,6,7].map(day => (
+            <div key={day} onDragOver={e => onDayDragOver(e, day)} onDrop={e => onDrop(e, day)}
+              className={`rounded-xl transition-colors ${dragOverDay === day && dragId.current !== null ? "bg-violet-500/8 ring-1 ring-violet-500/20" : ""}`}>
+              <div className="flex items-center justify-between py-2">
+                <p className={`text-xs font-semibold uppercase tracking-wider ${day === todaySchedDay ? "text-violet-400" : "text-gray-400"}`}>
+                  {DOW_LABELS[day]}{day === todaySchedDay ? " · today" : ""}
+                </p>
+                {addingDay !== day && (
+                  <button onClick={() => openForm(day)} className="w-5 h-5 mr-3 flex items-center justify-center rounded-full text-gray-600 hover:text-violet-400 hover:bg-violet-500/10 transition-all text-base leading-none">+</button>
                 )}
               </div>
-            ))}
+              {renderDay(day, true)}
+            </div>
+          ))}
+        </div>
+      )}
 
-            {addingDay === day && (
-              <form onSubmit={save} className="flex flex-wrap gap-2 items-center py-1">
-                <input autoFocus value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
-                  placeholder="Event name" className={`${inp} flex-1 min-w-32`} />
-                <input type="time" value={form.startTime} onChange={e => setForm(f => ({ ...f, startTime: e.target.value }))}
-                  className={`${inp} [color-scheme:dark]`} />
-                <input type="time" value={form.endTime} onChange={e => setForm(f => ({ ...f, endTime: e.target.value }))}
-                  className={`${inp} [color-scheme:dark]`} />
-                <div className="flex gap-1.5">
-                  <button type="button" onClick={() => setAddingDay(null)}
-                    className="px-3 py-1.5 rounded-lg text-xs text-gray-500 hover:text-white bg-white/5 hover:bg-white/10 transition-colors">Cancel</button>
-                  <button type="submit" disabled={saving || !form.title.trim()}
-                    className="px-3 py-1.5 rounded-lg text-xs font-medium text-white bg-violet-600 hover:bg-violet-500 disabled:opacity-40 transition-colors">
-                    {saving ? "…" : "Add"}
-                  </button>
+      {/* ── MONTH VIEW ── */}
+      {calView === "month" && (
+        <div>
+          <div className="flex items-center justify-between mb-4">
+            {navBtn(() => setMonthOffset(monthOffset - 1), "left")}
+            <p className="text-sm font-semibold text-white">{monthYear}</p>
+            {navBtn(() => setMonthOffset(monthOffset + 1), "right")}
+          </div>
+          <div className="grid grid-cols-7 mb-1">
+            {["M","T","W","T","F","S","S"].map((d, i) => (
+              <p key={i} className="text-center text-xs text-gray-600 font-medium py-1">{d}</p>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-px">
+            {Array.from({ length: totalCells }).map((_, idx) => {
+              const dayNum = idx - gridStart + 1;
+              if (dayNum < 1 || dayNum > daysInMonth) return <div key={idx} />;
+              const cellDate = new Date(monthBase.getFullYear(), monthBase.getMonth(), dayNum);
+              const cellSched = jsToScheduleDay(cellDate.getDay());
+              const cellItems = byDay[cellSched] ?? [];
+              const cellRems = remindersByDay[cellSched] ?? [];
+              const isCurrentDay = monthOffset === 0 && dayNum === todayJs.getDate();
+              const total = cellItems.length + cellRems.length;
+              return (
+                <div key={idx} className={`min-h-[64px] rounded-lg p-1.5 ${isCurrentDay ? "bg-violet-600/10 ring-1 ring-violet-500/30" : "bg-white/2 hover:bg-white/4"}`}>
+                  <p className={`text-xs font-medium mb-1 ${isCurrentDay ? "text-violet-400" : "text-gray-500"}`}>{dayNum}</p>
+                  <div className="space-y-0.5">
+                    {cellRems.slice(0, 2).map(r => (
+                      <p key={`r-${r.id}`} className="text-[10px] leading-tight text-amber-300/70 truncate">{r.description}</p>
+                    ))}
+                    {cellItems.slice(0, Math.max(0, 3 - cellRems.length)).map(it => (
+                      <p key={it.id} className={`text-[10px] leading-tight truncate ${it.done ? "text-gray-600 line-through" : "text-gray-300/80"}`}>{it.title}</p>
+                    ))}
+                    {total > 3 && <p className="text-[10px] text-gray-600">+{total - 3} more</p>}
+                  </div>
                 </div>
-              </form>
-            )}
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-4 mt-3 pt-3 border-t border-white/5">
+            <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400/60 shrink-0"/><p className="text-xs text-gray-600">Reminders</p></div>
+            <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-gray-400/40 shrink-0"/><p className="text-xs text-gray-600">Schedule items</p></div>
           </div>
         </div>
-      ))}
+      )}
     </div>
     </>
   );
