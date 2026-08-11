@@ -6,13 +6,11 @@ import { randomUUID } from "crypto";
 const router: IRouter = Router();
 
 router.get("/email-schedule", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const [row] = await db.select().from(emailScheduleTable).where(eq(emailScheduleTable.userId, req.user.id));
   res.json({ schedule: row ?? null });
 });
 
 router.put("/email-schedule", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { frequency, sendTime, dayOfWeek, enabled } = req.body;
   const userId = req.user.id;
   const now = Date.now();

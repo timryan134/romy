@@ -28,6 +28,13 @@ import {
 } from "@workspace/db";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
+
+const ROMY_SIGNATURE = "\n\u2014 Romy ✦";
+
+/** Send an SMS from Romy, appending her signature to every message. */
+async function romySend(to: string, content: string): Promise<void> {
+  await sendSms({ to, content: content + ROMY_SIGNATURE });
+}
 import { emitRomyEvent } from "../lib/romyEvents";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -74,13 +81,22 @@ function pushHistory(phone: string, msgs: Msg[]) {
 }
 
 // ── Household lookup by phone ─────────────────────────────────────────────────
+// Normalise before querying: DB phones may have different formatting.
+// Two-pass: contacts first (most common), then household owner phone.
 async function findHousehold(fromPhone: string) {
-  // 1. Check household contacts
-  const contacts = await db.select().from(householdContactsTable);
-  const contact = contacts.find(c => c.phone && normalizePhone(c.phone) === normalizePhone(fromPhone));
+  const normalized = normalizePhone(fromPhone);
+
+  // 1. Contact match — fetch only contacts that have a phone stored.
+  //    We cannot do SQL LIKE on normalised digits without a computed column,
+  //    so we pull only rows where phone IS NOT NULL and filter the small set.
+  const contacts = await db.select().from(householdContactsTable)
+    .where(isNotNull(householdContactsTable.phone));
+  const contact = contacts.find(c => c.phone && normalizePhone(c.phone) === normalized);
+
   if (contact) {
     const [household] = await db.select().from(householdsTable)
       .where(eq(householdsTable.id, contact.householdId)).limit(1);
+    if (!household) return null;
     return {
       household,
       ownerName: `${contact.firstName} ${contact.lastName ?? ""}`.trim(),
@@ -88,9 +104,10 @@ async function findHousehold(fromPhone: string) {
     };
   }
 
-  // 2. Check household owner phone
-  const households = await db.select().from(householdsTable);
-  const matched = households.find(h => h.ownerPhone && normalizePhone(h.ownerPhone) === normalizePhone(fromPhone));
+  // 2. Household owner phone — fetch only households that have ownerPhone set.
+  const households = await db.select().from(householdsTable)
+    .where(isNotNull(householdsTable.ownerPhone));
+  const matched = households.find(h => h.ownerPhone && normalizePhone(h.ownerPhone) === normalized);
   if (matched) {
     const ownerName = [matched.ownerFirstName, matched.ownerLastName]
       .filter(Boolean).join(" ") || matched.ownerEmail || "you";
@@ -489,7 +506,7 @@ router.post("/romy/webhook", async (req, res) => {
       }
       const tasks = pendingConfirmations.map(r => `"${r.description}"`).join(", ");
       const reply = `✓ Got it! Marked as done: ${tasks}`;
-      await sendSms({ to: fromPhone, content: reply });
+      await romySend(fromPhone, reply);
       emitRomyEvent({ type: "done", body: `Confirmed: ${tasks}`, from: fromPhone });
       console.log(`[romy-webhook] confirmation received for ${tasks}`);
       return;
@@ -535,7 +552,7 @@ router.post("/romy/webhook", async (req, res) => {
     const args = JSON.parse(toolCall.function.arguments);
 
     if (fnName === "reply") {
-      await sendSms({ to: fromPhone, content: args.message });
+      await romySend(fromPhone, args.message);
       pushHistory(fromPhone, [userMsg, { role: "assistant", content: args.message }]);
       emitRomyEvent({ type: "done", reply: args.message });
 
@@ -545,7 +562,7 @@ router.post("/romy/webhook", async (req, res) => {
         const dueAt = new Date(args.dueAt);
         if (dueAt.getTime() < Date.now() - 60_000) {
           const msg = `That time has already passed. Did you mean a different time?`;
-          await sendSms({ to: fromPhone, content: msg });
+          await romySend(fromPhone, msg);
           pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
           emitRomyEvent({ type: "done", reply: msg });
           return;
@@ -571,7 +588,7 @@ router.post("/romy/webhook", async (req, res) => {
       });
 
       const confirmation = args.confirmationMessage ?? "Got it! Reminder set.";
-      await sendSms({ to: fromPhone, content: confirmation });
+      await romySend(fromPhone, confirmation);
       emitRomyEvent({ type: "done", reply: confirmation });
       conversations.delete(fromPhone);
       console.log(`[romy-webhook] reminder created for ${ownerName}: "${args.description}"`);
@@ -581,7 +598,7 @@ router.post("/romy/webhook", async (req, res) => {
       const existing = activeReminders.find(r => r.id === args.id);
       if (!existing) {
         const msg = "I couldn't find that reminder. Can you describe it again?";
-        await sendSms({ to: fromPhone, content: msg });
+        await romySend(fromPhone, msg);
         pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
         emitRomyEvent({ type: "done", reply: msg });
         return;
@@ -592,7 +609,7 @@ router.post("/romy/webhook", async (req, res) => {
         const dueAt = new Date(args.dueAt);
         if (dueAt.getTime() < Date.now() - 60_000) {
           const msg = `That time has already passed. Did you mean a different time?`;
-          await sendSms({ to: fromPhone, content: msg });
+          await romySend(fromPhone, msg);
           pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
           emitRomyEvent({ type: "done", reply: msg });
           return;
@@ -617,7 +634,7 @@ router.post("/romy/webhook", async (req, res) => {
         .where(and(eq(remindersTable.id, args.id), eq(remindersTable.householdId, household.id)));
 
       const confirmation = args.confirmationMessage ?? "Done! Reminder updated.";
-      await sendSms({ to: fromPhone, content: confirmation });
+      await romySend(fromPhone, confirmation);
       emitRomyEvent({ type: "done", reply: confirmation });
       conversations.delete(fromPhone);
       console.log(`[romy-webhook] reminder ${args.id} updated for ${ownerName}`);
@@ -626,7 +643,7 @@ router.post("/romy/webhook", async (req, res) => {
       const existing = activeReminders.find(r => r.id === args.id);
       if (!existing) {
         const msg = "I couldn't find that reminder. Can you describe it again?";
-        await sendSms({ to: fromPhone, content: msg });
+        await romySend(fromPhone, msg);
         pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
         emitRomyEvent({ type: "done", reply: msg });
         return;
@@ -636,7 +653,7 @@ router.post("/romy/webhook", async (req, res) => {
         .where(and(eq(remindersTable.id, args.id), eq(remindersTable.householdId, household.id)));
 
       const confirmation = args.confirmationMessage ?? "Done! Reminder deleted.";
-      await sendSms({ to: fromPhone, content: confirmation });
+      await romySend(fromPhone, confirmation);
       emitRomyEvent({ type: "done", reply: confirmation });
       conversations.delete(fromPhone);
       console.log(`[romy-webhook] reminder ${args.id} deleted for ${ownerName}`);
@@ -649,11 +666,11 @@ router.post("/romy/webhook", async (req, res) => {
         .returning();
       if (!item) {
         const msg = "I couldn't find that item. Want me to create it?";
-        await sendSms({ to: fromPhone, content: msg });
+        await romySend(fromPhone, msg);
         pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
         emitRomyEvent({ type: "done", reply: msg });
       } else {
-        await sendSms({ to: fromPhone, content: confirmation_message });
+        await romySend(fromPhone, confirmation_message);
         emitRomyEvent({ type: "done", reply: confirmation_message });
         conversations.delete(fromPhone);
       }
@@ -688,7 +705,7 @@ router.post("/romy/webhook", async (req, res) => {
         addedByContactId: (addToCart !== false) ? (contactId ?? null) : null,
       });
 
-      await sendSms({ to: fromPhone, content: confirmation_message });
+      await romySend(fromPhone, confirmation_message);
       emitRomyEvent({ type: "done", reply: confirmation_message });
       conversations.delete(fromPhone);
       console.log(`[romy-webhook] shopping item created: "${name}"${store_name ? ` at ${store_name}` : ""}`);
@@ -698,7 +715,7 @@ router.post("/romy/webhook", async (req, res) => {
       await db.update(shoppingItemsTable)
         .set({ inCart: false, updatedAt: new Date() })
         .where(and(eq(shoppingItemsTable.id, item_id), eq(shoppingItemsTable.householdId, household.id)));
-      await sendSms({ to: fromPhone, content: confirmation_message });
+      await romySend(fromPhone, confirmation_message);
       emitRomyEvent({ type: "done", reply: confirmation_message });
       conversations.delete(fromPhone);
 
@@ -711,7 +728,7 @@ router.post("/romy/webhook", async (req, res) => {
         await db.insert(shoppingStoresTable)
           .values({ householdId: household.id, name: name as string });
       }
-      await sendSms({ to: fromPhone, content: confirmation_message });
+      await romySend(fromPhone, confirmation_message);
       emitRomyEvent({ type: "done", reply: confirmation_message });
       conversations.delete(fromPhone);
 
@@ -726,7 +743,7 @@ router.post("/romy/webhook", async (req, res) => {
 
       if (!targetReminder) {
         const msg = "I couldn't find that reminder. Can you describe it more specifically?";
-        await sendSms({ to: fromPhone, content: msg });
+        await romySend(fromPhone, msg);
         pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
         emitRomyEvent({ type: "done", reply: msg });
         return;
@@ -742,7 +759,7 @@ router.post("/romy/webhook", async (req, res) => {
       });
       if (!newContact) {
         const msg = `I couldn't find ${new_owner_name} in your household contacts. Check the spelling?`;
-        await sendSms({ to: fromPhone, content: msg });
+        await romySend(fromPhone, msg);
         pushHistory(fromPhone, [userMsg, { role: "assistant", content: msg }]);
         emitRomyEvent({ type: "done", reply: msg });
         return;
@@ -800,11 +817,11 @@ router.post("/romy/webhook", async (req, res) => {
         const headsUp = note
           ? `Hey ${newContact.firstName}! ${ownerName} asked if you could handle: "${targetReminder.description}" today. ${note}`
           : `Hey ${newContact.firstName}! ${ownerName} is passing "${targetReminder.description}" to your list for today.`;
-        await sendSms({ to: newContact.phone, content: headsUp });
+        await romySend(newContact.phone, headsUp);
       }
 
       const confirmMsg = confirmation_message ?? `Done! Moved "${targetReminder.description}" to ${newContact.firstName}'s list.`;
-      await sendSms({ to: fromPhone, content: confirmMsg });
+      await romySend(fromPhone, confirmMsg);
       emitRomyEvent({ type: "done", reply: confirmMsg });
       pushHistory(fromPhone, [userMsg, { role: "assistant", content: confirmMsg }]);
       console.log(`[romy-webhook] reassign_task: "${targetReminder.description}" moved to ${newContact.firstName}`);
@@ -851,10 +868,10 @@ router.post("/romy/webhook", async (req, res) => {
       const confirmMsg = confirmation_message ?? `EOD report sent!`;
       if (recipient_phone && normalizePhone(recipient_phone) !== normalizePhone(fromPhone)) {
         // Send report to recipient, confirmation to requester
-        await sendSms({ to: recipient_phone, content: reportText });
-        await sendSms({ to: fromPhone, content: `${confirmMsg}\n\n${reportText}` });
+        await romySend(recipient_phone, reportText);
+        await romySend(fromPhone, `${confirmMsg}\n\n${reportText}`);
       } else {
-        await sendSms({ to: fromPhone, content: reportText });
+        await romySend(fromPhone, reportText);
       }
 
       emitRomyEvent({ type: "done", reply: reportText });

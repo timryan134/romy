@@ -5,14 +5,12 @@ import { eq, and } from "drizzle-orm";
 const router: IRouter = Router();
 
 router.get("/link-categories", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const categories = await db.select().from(linkCategoriesTable).where(eq(linkCategoriesTable.userId, userId));
   res.json({ categories });
 });
 
 router.post("/link-categories", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id, name, createdAt } = req.body;
   const [cat] = await db.insert(linkCategoriesTable).values({ id, userId, name, createdAt }).returning();
@@ -20,7 +18,6 @@ router.post("/link-categories", async (req, res) => {
 });
 
 router.put("/link-categories/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id } = req.params;
   const { name } = req.body;
@@ -34,7 +31,6 @@ router.put("/link-categories/:id", async (req, res) => {
 });
 
 router.delete("/link-categories/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id } = req.params;
   await db.update(linksTable).set({ categoryId: null }).where(and(eq(linksTable.categoryId, id), eq(linksTable.userId, userId)));

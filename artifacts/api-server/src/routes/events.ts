@@ -6,7 +6,6 @@ const router: IRouter = Router();
 
 // GET /api/contacts/:contactId/events
 router.get("/contacts/:contactId/events", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const contactId = parseInt(req.params.contactId, 10);
   const events = await db.select().from(contactEventsTable)
     .where(eq(contactEventsTable.contactId, contactId))
@@ -16,7 +15,6 @@ router.get("/contacts/:contactId/events", async (req, res) => {
 
 // POST /api/contacts/:contactId/events
 router.post("/contacts/:contactId/events", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const contactId = parseInt(req.params.contactId, 10);
   const { title, location, startTime, endTime, isRepeating, dayOfWeek, eventDate, notes } = req.body;
   if (!title?.trim()) { res.status(400).json({ error: "title required" }); return; }
@@ -36,7 +34,6 @@ router.post("/contacts/:contactId/events", async (req, res) => {
 
 // PATCH /api/contacts/:contactId/events/:eventId
 router.patch("/contacts/:contactId/events/:eventId", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const eventId = parseInt(req.params.eventId, 10);
   const contactId = parseInt(req.params.contactId, 10);
   const updates: Record<string, any> = { updatedAt: new Date() };
@@ -58,7 +55,6 @@ router.patch("/contacts/:contactId/events/:eventId", async (req, res) => {
 
 // DELETE /api/contacts/:contactId/events/:eventId
 router.delete("/contacts/:contactId/events/:eventId", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const eventId = parseInt(req.params.eventId, 10);
   const contactId = parseInt(req.params.contactId, 10);
   await db.delete(contactEventsTable)

@@ -1,6 +1,11 @@
 import { Router, type IRouter } from "express";
+import { requireAuth } from "../middleware/requireAuth";
+
+// ── Public routes (no session required) ───────────────────────────────────────
 import healthRouter from "./health";
 import authRouter from "./auth";
+
+// ── Protected routes (requireAuth applied below) ───────────────────────────────
 import entriesRouter from "./entries";
 import ideasRouter from "./ideas";
 import categoriesRouter from "./categories";
@@ -30,8 +35,13 @@ import eventsRouter from "./events";
 
 const router: IRouter = Router();
 
+// Public — must come before requireAuth
 router.use(healthRouter);
 router.use(authRouter);
+
+// All routes below require an authenticated session
+router.use(requireAuth);
+
 router.use(entriesRouter);
 router.use(ideasRouter);
 router.use(categoriesRouter);

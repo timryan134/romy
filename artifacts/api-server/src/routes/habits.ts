@@ -5,14 +5,12 @@ import { eq, and } from "drizzle-orm";
 const router: IRouter = Router();
 
 router.get("/habits", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const habits = await db.select().from(habitsTable).where(eq(habitsTable.userId, req.user.id));
   const logs = await db.select().from(habitLogsTable).where(eq(habitLogsTable.userId, req.user.id));
   res.json({ habits, logs });
 });
 
 router.post("/habits", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { id, name, emoji, color, createdAt } = req.body;
   const [habit] = await db.insert(habitsTable).values({
     id, userId: req.user.id, name, emoji: emoji ?? "🔥", color: color ?? "purple", createdAt,
@@ -21,7 +19,6 @@ router.post("/habits", async (req, res) => {
 });
 
 router.put("/habits/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { name, emoji, color } = req.body;
   const [habit] = await db.update(habitsTable)
     .set({ name, emoji, color })
@@ -32,7 +29,6 @@ router.put("/habits/:id", async (req, res) => {
 });
 
 router.delete("/habits/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   await db.delete(habitLogsTable).where(and(eq(habitLogsTable.habitId, req.params.id), eq(habitLogsTable.userId, req.user.id)));
   const deleted = await db.delete(habitsTable)
     .where(and(eq(habitsTable.id, req.params.id), eq(habitsTable.userId, req.user.id)))
@@ -42,7 +38,6 @@ router.delete("/habits/:id", async (req, res) => {
 });
 
 router.post("/habit-logs", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { id, habitId, date, createdAt } = req.body;
   const [log] = await db.insert(habitLogsTable).values({
     id, userId: req.user.id, habitId, date, createdAt,
@@ -51,7 +46,6 @@ router.post("/habit-logs", async (req, res) => {
 });
 
 router.delete("/habit-logs/:habitId/:date", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const deleted = await db.delete(habitLogsTable)
     .where(and(
       eq(habitLogsTable.habitId, req.params.habitId),

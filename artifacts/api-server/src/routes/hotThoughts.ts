@@ -5,13 +5,11 @@ import { eq, and } from "drizzle-orm";
 const router: IRouter = Router();
 
 router.get("/hot-thoughts", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const thoughts = await db.select().from(hotThoughtsTable).where(eq(hotThoughtsTable.userId, req.user.id));
   res.json({ thoughts });
 });
 
 router.post("/hot-thoughts", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { id, text, videoPath, sortOrder, createdAt } = req.body;
   const [thought] = await db.insert(hotThoughtsTable).values({
     id, userId: req.user.id, text, videoPath: videoPath ?? null, sortOrder: sortOrder ?? 0, createdAt,
@@ -20,7 +18,6 @@ router.post("/hot-thoughts", async (req, res) => {
 });
 
 router.put("/hot-thoughts/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { text, videoPath } = req.body;
   const [thought] = await db.update(hotThoughtsTable)
     .set({ text, videoPath: videoPath ?? null })
@@ -31,7 +28,6 @@ router.put("/hot-thoughts/:id", async (req, res) => {
 });
 
 router.delete("/hot-thoughts/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const deleted = await db.delete(hotThoughtsTable)
     .where(and(eq(hotThoughtsTable.id, req.params.id), eq(hotThoughtsTable.userId, req.user.id)))
     .returning();

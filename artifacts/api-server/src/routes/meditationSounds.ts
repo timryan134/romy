@@ -9,13 +9,11 @@ const VALID_TYPES = ["begin", "stage_switch", "end"] as const;
 type SoundType = (typeof VALID_TYPES)[number];
 
 router.get("/meditation-sounds", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const sounds = await db.select().from(meditationSoundsTable).where(eq(meditationSoundsTable.userId, req.user.id));
   res.json({ sounds });
 });
 
 router.put("/meditation-sounds/:type", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const soundType = req.params.type as SoundType;
   if (!VALID_TYPES.includes(soundType)) { res.status(400).json({ error: "Invalid sound type" }); return; }
   const { objectPath, originalName } = req.body;
@@ -41,7 +39,6 @@ router.put("/meditation-sounds/:type", async (req, res) => {
 });
 
 router.delete("/meditation-sounds/:type", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const soundType = req.params.type as SoundType;
   if (!VALID_TYPES.includes(soundType)) { res.status(400).json({ error: "Invalid sound type" }); return; }
   await db.delete(meditationSoundsTable)

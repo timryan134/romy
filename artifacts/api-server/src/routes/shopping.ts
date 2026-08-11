@@ -18,11 +18,6 @@ import { eq, and, asc } from "drizzle-orm";
 
 const router: IRouter = Router();
 
-const auth = (req: Request, res: Response): boolean => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return false; }
-  return true;
-};
-
 function param(v: string | string[]): number {
   const s = Array.isArray(v) ? v[0] : v;
   return parseInt(s ?? "0", 10);
@@ -31,7 +26,6 @@ function param(v: string | string[]): number {
 // ── Stores ────────────────────────────────────────────────────────────────────
 
 router.get("/shopping/stores", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const stores = await db.select().from(shoppingStoresTable)
     .where(eq(shoppingStoresTable.householdId, req.householdId!))
     .orderBy(asc(shoppingStoresTable.name));
@@ -39,7 +33,6 @@ router.get("/shopping/stores", async (req: Request, res: Response) => {
 });
 
 router.post("/shopping/stores", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const { name } = req.body ?? {};
   if (!name?.trim()) { res.status(400).json({ error: "name required" }); return; }
 
@@ -56,7 +49,6 @@ router.post("/shopping/stores", async (req: Request, res: Response) => {
 });
 
 router.delete("/shopping/stores/:id", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const id = param(req.params.id);
   await db.delete(shoppingStoresTable)
     .where(and(eq(shoppingStoresTable.id, id), eq(shoppingStoresTable.householdId, req.householdId!)));
@@ -66,7 +58,6 @@ router.delete("/shopping/stores/:id", async (req: Request, res: Response) => {
 // ── Items ─────────────────────────────────────────────────────────────────────
 
 router.get("/shopping/items", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const items = await db.select().from(shoppingItemsTable)
     .where(eq(shoppingItemsTable.householdId, req.householdId!))
     .orderBy(asc(shoppingItemsTable.name));
@@ -74,7 +65,6 @@ router.get("/shopping/items", async (req: Request, res: Response) => {
 });
 
 router.post("/shopping/items", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const { name, storeId, notes, quantity, inCart } = req.body ?? {};
   if (!name?.trim()) { res.status(400).json({ error: "name required" }); return; }
   const [item] = await db.insert(shoppingItemsTable)
@@ -91,7 +81,6 @@ router.post("/shopping/items", async (req: Request, res: Response) => {
 });
 
 router.patch("/shopping/items/:id", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const id = param(req.params.id);
   const { name, storeId, notes, quantity, inCart } = req.body ?? {};
   const updates: Record<string, unknown> = { updatedAt: new Date() };
@@ -110,7 +99,6 @@ router.patch("/shopping/items/:id", async (req: Request, res: Response) => {
 });
 
 router.delete("/shopping/items/:id", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const id = param(req.params.id);
   await db.delete(shoppingItemsTable)
     .where(and(eq(shoppingItemsTable.id, id), eq(shoppingItemsTable.householdId, req.householdId!)));
@@ -119,7 +107,6 @@ router.delete("/shopping/items/:id", async (req: Request, res: Response) => {
 
 // Toggle in_cart status
 router.post("/shopping/items/:id/cart", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const id = param(req.params.id);
   const [current] = await db.select().from(shoppingItemsTable)
     .where(and(eq(shoppingItemsTable.id, id), eq(shoppingItemsTable.householdId, req.householdId!)))

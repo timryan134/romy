@@ -6,7 +6,6 @@ const router: IRouter = Router();
 
 // ── GET /api/contacts/:contactId/reminders ────────────────────────────────────
 router.get("/contacts/:contactId/reminders", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const contactId = Number(req.params.contactId);
   if (isNaN(contactId)) { res.status(400).json({ error: "Invalid contact id" }); return; }
@@ -30,7 +29,6 @@ router.get("/contacts/:contactId/reminders", async (req: Request, res: Response)
 
 // ── POST /api/reminders ───────────────────────────────────────────────────────
 router.post("/reminders", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const {
     owner, description, isOneTime, dueAt,
@@ -71,7 +69,6 @@ router.post("/reminders", async (req: Request, res: Response) => {
 
 // ── PUT /api/reminders/:id ────────────────────────────────────────────────────
 router.put("/reminders/:id", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const id = Number(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
@@ -112,7 +109,6 @@ router.put("/reminders/:id", async (req: Request, res: Response) => {
 // Returns today's completions by default; pass ?date=YYYY-MM-DD for a specific day
 // or ?tag=xxx to filter by tag.
 router.get("/task-completions", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const dateParam = req.query.date as string | undefined;
   const tagParam  = req.query.tag  as string | undefined;
@@ -142,7 +138,6 @@ router.get("/task-completions", async (req: Request, res: Response) => {
 
 // ── DELETE /api/reminders/:id ─────────────────────────────────────────────────
 router.delete("/reminders/:id", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const id = Number(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }

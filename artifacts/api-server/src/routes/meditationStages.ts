@@ -5,13 +5,11 @@ import { eq, and } from "drizzle-orm";
 const router: IRouter = Router();
 
 router.get("/meditation-stages", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const stages = await db.select().from(meditationStagesTable).where(eq(meditationStagesTable.userId, req.user.id));
   res.json({ stages });
 });
 
 router.post("/meditation-stages", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { id, prompt, durationSeconds, stageType, contentTypes, sortOrder, createdAt } = req.body;
   const [stage] = await db.insert(meditationStagesTable).values({
     id, userId: req.user.id, prompt, durationSeconds,
@@ -22,7 +20,6 @@ router.post("/meditation-stages", async (req, res) => {
 });
 
 router.put("/meditation-stages/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { prompt, durationSeconds, stageType, contentTypes } = req.body;
   const [stage] = await db.update(meditationStagesTable)
     .set({ prompt, durationSeconds, stageType: stageType ?? "standard", contentTypes: contentTypes ?? "[]" })
@@ -33,7 +30,6 @@ router.put("/meditation-stages/:id", async (req, res) => {
 });
 
 router.patch("/meditation-stages/reorder", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { ids } = req.body as { ids: string[] };
   await Promise.all(ids.map((id, index) =>
     db.update(meditationStagesTable)
@@ -44,7 +40,6 @@ router.patch("/meditation-stages/reorder", async (req, res) => {
 });
 
 router.delete("/meditation-stages/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const deleted = await db.delete(meditationStagesTable)
     .where(and(eq(meditationStagesTable.id, req.params.id), eq(meditationStagesTable.userId, req.user.id)))
     .returning();

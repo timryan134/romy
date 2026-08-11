@@ -5,14 +5,12 @@ import { eq, and } from "drizzle-orm";
 const router: IRouter = Router();
 
 router.get("/ideas", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const ideas = await db.select().from(ideasTable).where(eq(ideasTable.userId, userId));
   res.json({ ideas });
 });
 
 router.post("/ideas", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id, title, details, categoryId, worth, createdAt } = req.body;
   const [idea] = await db
@@ -23,7 +21,6 @@ router.post("/ideas", async (req, res) => {
 });
 
 router.put("/ideas/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id } = req.params;
   const { title, details, categoryId, worth } = req.body;
@@ -37,7 +34,6 @@ router.put("/ideas/:id", async (req, res) => {
 });
 
 router.patch("/ideas/:id/use", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id } = req.params;
   const usedAt = Date.now();
@@ -51,7 +47,6 @@ router.patch("/ideas/:id/use", async (req, res) => {
 });
 
 router.delete("/ideas/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id } = req.params;
   const deleted = await db

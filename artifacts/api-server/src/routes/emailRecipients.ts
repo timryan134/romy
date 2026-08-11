@@ -9,13 +9,11 @@ const router: IRouter = Router();
 // ── CRUD for email recipients ──────────────────────────────────────────────────
 
 router.get("/email-recipients", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const recipients = await db.select().from(emailRecipientsTable).where(eq(emailRecipientsTable.userId, req.user.id));
   res.json({ recipients });
 });
 
 router.post("/email-recipients", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { id, email, createdAt } = req.body;
   const [recipient] = await db.insert(emailRecipientsTable).values({
     id, userId: req.user.id, email: email.trim().toLowerCase(), createdAt,
@@ -24,7 +22,6 @@ router.post("/email-recipients", async (req, res) => {
 });
 
 router.delete("/email-recipients/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const deleted = await db.delete(emailRecipientsTable)
     .where(and(eq(emailRecipientsTable.id, req.params.id), eq(emailRecipientsTable.userId, req.user.id)))
     .returning();
@@ -35,7 +32,6 @@ router.delete("/email-recipients/:id", async (req, res) => {
 // ── Send summary email ─────────────────────────────────────────────────────────
 
 router.post("/email-summary/send", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   try {
     const { sent } = await sendSummaryEmails(req.user.id, req.householdId);
     if (sent === 0) { res.status(400).json({ error: "No recipients configured" }); return; }
@@ -48,7 +44,6 @@ router.post("/email-summary/send", async (req, res) => {
 // ── Send test email ────────────────────────────────────────────────────────────
 
 router.post("/email-summary/test", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { email } = req.body;
   if (!email || !email.includes("@")) { res.status(400).json({ error: "Invalid email address" }); return; }
 

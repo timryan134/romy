@@ -4,14 +4,8 @@ import { eq, and } from "drizzle-orm";
 
 const router: IRouter = Router();
 
-// ── Auth helper ───────────────────────────────────────────────────────────────
-function getHouseholdId(req: any): number | null {
-  return (req.user as any)?.householdId ?? null;
-}
-
 // GET /api/contacts/:contactId/tasks
 router.get("/contacts/:contactId/tasks", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const contactId = parseInt(req.params.contactId, 10);
   const tasks = await db.select().from(contactTasksTable)
     .where(eq(contactTasksTable.contactId, contactId))
@@ -21,7 +15,6 @@ router.get("/contacts/:contactId/tasks", async (req, res) => {
 
 // POST /api/contacts/:contactId/tasks
 router.post("/contacts/:contactId/tasks", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const contactId = parseInt(req.params.contactId, 10);
   const { title, location, isChore, dayOfWeek, dueDate, priority, notes } = req.body;
   if (!title?.trim()) { res.status(400).json({ error: "title required" }); return; }
@@ -40,7 +33,6 @@ router.post("/contacts/:contactId/tasks", async (req, res) => {
 
 // PATCH /api/contacts/:contactId/tasks/:taskId
 router.patch("/contacts/:contactId/tasks/:taskId", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const taskId = parseInt(req.params.taskId, 10);
   const contactId = parseInt(req.params.contactId, 10);
   const updates: Record<string, any> = { updatedAt: new Date() };
@@ -62,7 +54,6 @@ router.patch("/contacts/:contactId/tasks/:taskId", async (req, res) => {
 
 // DELETE /api/contacts/:contactId/tasks/:taskId
 router.delete("/contacts/:contactId/tasks/:taskId", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const taskId = parseInt(req.params.taskId, 10);
   const contactId = parseInt(req.params.contactId, 10);
   await db.delete(contactTasksTable)

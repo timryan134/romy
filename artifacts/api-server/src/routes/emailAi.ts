@@ -11,13 +11,11 @@ function parsePrompts(raw: string): string[] {
 }
 
 router.get("/email-ai/settings", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const [row] = await db.select().from(emailAiSettingsTable).where(eq(emailAiSettingsTable.userId, USER_ID));
   res.json({ prompts: parsePrompts(row?.prompts ?? "[]") });
 });
 
 router.put("/email-ai/settings", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { prompts } = req.body;
   if (!Array.isArray(prompts)) { res.status(400).json({ error: "prompts array required" }); return; }
   const promptsJson = JSON.stringify(prompts.filter((p: unknown) => typeof p === "string" && p.trim()));
@@ -33,7 +31,6 @@ router.put("/email-ai/settings", async (req, res) => {
 });
 
 router.post("/email-ai/generate", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const { selectedPrompt } = req.body;
   if (!selectedPrompt || typeof selectedPrompt !== "string" || !selectedPrompt.trim()) {

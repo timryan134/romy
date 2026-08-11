@@ -22,11 +22,6 @@ const router: IRouter = Router();
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-const auth = (req: Request, res: Response): boolean => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return false; }
-  return true;
-};
-
 /** Safely parse a route param that Express types as `string | string[]`. */
 function param(v: string | string[]): number {
   const s = Array.isArray(v) ? v[0] : v;
@@ -52,7 +47,6 @@ async function requireContact(contactId: number, householdId: number, res: Respo
 // ── Contacts ──────────────────────────────────────────────────────────────────
 
 router.get("/contacts", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const householdId = req.householdId!;
   const contacts = await db.select().from(householdContactsTable)
     .where(eq(householdContactsTable.householdId, householdId))
@@ -61,7 +55,6 @@ router.get("/contacts", async (req: Request, res: Response) => {
 });
 
 router.post("/contacts", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const householdId = req.householdId!;
   const { firstName, lastName, phone, email, address, birthday, relationship, notes, avatarColor } = req.body ?? {};
   if (!firstName?.trim()) { res.status(400).json({ error: "firstName required" }); return; }
@@ -72,7 +65,6 @@ router.post("/contacts", async (req: Request, res: Response) => {
 });
 
 router.put("/contacts/:id", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const householdId = req.householdId!;
   const id = param(req.params.id);
   if (!await requireContact(id, householdId, res)) return;
@@ -85,7 +77,6 @@ router.put("/contacts/:id", async (req: Request, res: Response) => {
 });
 
 router.delete("/contacts/:id", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const householdId = req.householdId!;
   const id = param(req.params.id);
   if (!await requireContact(id, householdId, res)) return;
@@ -107,7 +98,6 @@ router.delete("/contacts/:id", async (req: Request, res: Response) => {
 // ── Todos ─────────────────────────────────────────────────────────────────────
 
 router.get("/contacts/:id/todos", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
   const todos = await db.select().from(contactTodosTable)
@@ -117,7 +107,6 @@ router.get("/contacts/:id/todos", async (req: Request, res: Response) => {
 });
 
 router.post("/contacts/:id/todos", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
   const { title, priority, dueDate, reminderId, reminderDate } = req.body ?? {};
@@ -136,7 +125,6 @@ router.post("/contacts/:id/todos", async (req: Request, res: Response) => {
 });
 
 router.patch("/contacts/:contactId/todos/:id", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
   const contact = await requireContact(contactId, req.householdId!, res);
@@ -169,7 +157,6 @@ router.patch("/contacts/:contactId/todos/:id", async (req: Request, res: Respons
 });
 
 router.delete("/contacts/:contactId/todos/:id", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
@@ -183,7 +170,6 @@ router.delete("/contacts/:contactId/todos/:id", async (req: Request, res: Respon
 // ── Goals ─────────────────────────────────────────────────────────────────────
 
 router.get("/contacts/:id/goals", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
   const goals = await db.select().from(contactGoalsTable)
@@ -193,7 +179,6 @@ router.get("/contacts/:id/goals", async (req: Request, res: Response) => {
 });
 
 router.post("/contacts/:id/goals", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
   const { title, description, targetDate } = req.body ?? {};
@@ -205,7 +190,6 @@ router.post("/contacts/:id/goals", async (req: Request, res: Response) => {
 });
 
 router.patch("/contacts/:contactId/goals/:id", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
@@ -225,7 +209,6 @@ router.patch("/contacts/:contactId/goals/:id", async (req: Request, res: Respons
 });
 
 router.delete("/contacts/:contactId/goals/:id", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
@@ -239,7 +222,6 @@ router.delete("/contacts/:contactId/goals/:id", async (req: Request, res: Respon
 // ── Schedule ──────────────────────────────────────────────────────────────────
 
 router.get("/contacts/:id/schedule", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
   const items = await db.select().from(contactScheduleItemsTable)
@@ -249,7 +231,6 @@ router.get("/contacts/:id/schedule", async (req: Request, res: Response) => {
 });
 
 router.post("/contacts/:id/schedule", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
   const { title, dayOfWeek, startTime, endTime, color, recurring, weekOf, notes, priority } = req.body ?? {};
@@ -266,7 +247,6 @@ router.post("/contacts/:id/schedule", async (req: Request, res: Response) => {
 });
 
 router.patch("/contacts/:contactId/schedule/:id", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
@@ -291,7 +271,6 @@ router.patch("/contacts/:contactId/schedule/:id", async (req: Request, res: Resp
 });
 
 router.delete("/contacts/:contactId/schedule/:id", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
@@ -305,7 +284,6 @@ router.delete("/contacts/:contactId/schedule/:id", async (req: Request, res: Res
 // ── Habits ────────────────────────────────────────────────────────────────────
 
 router.get("/contacts/:id/habits", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
   const habits = await db.select().from(contactHabitsTable)
@@ -320,7 +298,6 @@ router.get("/contacts/:id/habits", async (req: Request, res: Response) => {
 });
 
 router.post("/contacts/:id/habits", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
   const { title, description, frequencyType, frequencyConfig } = req.body ?? {};
@@ -332,7 +309,6 @@ router.post("/contacts/:id/habits", async (req: Request, res: Response) => {
 });
 
 router.patch("/contacts/:contactId/habits/:id", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
@@ -352,7 +328,6 @@ router.patch("/contacts/:contactId/habits/:id", async (req: Request, res: Respon
 });
 
 router.delete("/contacts/:contactId/habits/:id", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const id = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;
@@ -367,7 +342,6 @@ router.delete("/contacts/:contactId/habits/:id", async (req: Request, res: Respo
 
 // Toggle completion for today (or a given date)
 router.post("/contacts/:contactId/habits/:id/complete", async (req: Request, res: Response) => {
-  if (!auth(req, res)) return;
   const contactId = param(req.params.contactId);
   const habitId = param(req.params.id);
   if (!await requireContact(contactId, req.householdId!, res)) return;

@@ -5,7 +5,6 @@ import { eq, and } from "drizzle-orm";
 const router: IRouter = Router();
 
 router.get("/entries", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const owner = (req.query.owner as string) || "tim";
   const householdId = req.householdId;
@@ -17,7 +16,6 @@ router.get("/entries", async (req, res) => {
 });
 
 router.post("/entries", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id, date, eventType, label, value, note, ideaId, owner } = req.body;
   const ownerVal = owner || "tim";
@@ -33,7 +31,6 @@ router.post("/entries", async (req, res) => {
 });
 
 router.put("/entries/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const householdId = req.householdId;
   const { id } = req.params;
@@ -55,7 +52,6 @@ router.put("/entries/:id", async (req, res) => {
 });
 
 router.delete("/entries/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const householdId = req.householdId;
   const { id } = req.params;

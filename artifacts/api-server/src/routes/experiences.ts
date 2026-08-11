@@ -5,14 +5,12 @@ import { eq, and } from "drizzle-orm";
 const router: IRouter = Router();
 
 router.get("/experiences", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const experiences = await db.select().from(experiencesTable).where(eq(experiencesTable.userId, userId));
   res.json({ experiences });
 });
 
 router.post("/experiences", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id, title, description, rating, categoryId, onTable, sortOrder, createdAt } = req.body;
   const [exp] = await db.insert(experiencesTable).values({
@@ -28,7 +26,6 @@ router.post("/experiences", async (req, res) => {
 });
 
 router.put("/experiences/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id } = req.params;
   const { title, description, rating, categoryId, onTable } = req.body;
@@ -41,7 +38,6 @@ router.put("/experiences/:id", async (req, res) => {
 });
 
 router.patch("/experiences/:id/table", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id } = req.params;
   const { onTable } = req.body;
@@ -54,7 +50,6 @@ router.patch("/experiences/:id/table", async (req, res) => {
 });
 
 router.patch("/experiences/reorder", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { ids } = req.body as { ids: string[] };
   await Promise.all(ids.map((id, index) =>
@@ -66,7 +61,6 @@ router.patch("/experiences/reorder", async (req, res) => {
 });
 
 router.delete("/experiences/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id } = req.params;
   const deleted = await db.delete(experiencesTable)

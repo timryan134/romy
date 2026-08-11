@@ -5,14 +5,12 @@ import { eq, and } from "drizzle-orm";
 const router: IRouter = Router();
 
 router.get("/stories", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const stories = await db.select().from(storiesTable).where(eq(storiesTable.userId, userId));
   res.json({ stories });
 });
 
 router.post("/stories", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id, title, description, body, categoryId, createdAt } = req.body;
   const [story] = await db
@@ -23,7 +21,6 @@ router.post("/stories", async (req, res) => {
 });
 
 router.put("/stories/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id } = req.params;
   const { title, description, body, categoryId } = req.body;
@@ -38,7 +35,6 @@ router.put("/stories/:id", async (req, res) => {
 });
 
 router.delete("/stories/:id", async (req, res) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const userId = req.user.id;
   const { id } = req.params;
   const deleted = await db

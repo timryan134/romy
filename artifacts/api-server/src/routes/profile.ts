@@ -51,7 +51,6 @@ function generateOtp(): string {
 
 // ── GET /api/profile ──────────────────────────────────────────────────────────
 router.get("/profile", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const [row] = await db.select().from(householdsTable)
     .where(eq(householdsTable.id, req.householdId!)).limit(1);
   if (!row) { res.status(404).json({ error: "Household not found" }); return; }
@@ -76,7 +75,6 @@ router.get("/profile", async (req: Request, res: Response) => {
 
 // ── PUT /api/profile ──────────────────────────────────────────────────────────
 router.put("/profile", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { firstName, lastName, phone, address, birthday, sex, householdName, markComplete, timezone } = req.body ?? {};
 
   const updates: Record<string, unknown> = {};
@@ -117,7 +115,6 @@ router.put("/profile", async (req: Request, res: Response) => {
 
 // ── POST /api/profile/send-phone-otp ─────────────────────────────────────────
 router.post("/profile/send-phone-otp", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { phone } = req.body ?? {};
   if (!phone || typeof phone !== "string") {
     res.status(400).json({ error: "Phone number is required" }); return;
@@ -137,7 +134,6 @@ router.post("/profile/send-phone-otp", async (req: Request, res: Response) => {
 
 // ── POST /api/profile/verify-phone ────────────────────────────────────────────
 router.post("/profile/verify-phone", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
   const { phone, code } = req.body ?? {};
   const entry = phoneOtpStore.get(req.householdId!);
 

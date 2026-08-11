@@ -36,7 +36,6 @@ const FILE_META: Record<string, { title: string; description: string; icon: stri
 
 // ── GET /api/romy/brain ───────────────────────────────────────────────────────
 router.get("/romy/brain", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   try {
     const files = await fs.readdir(BRAIN_DIR);
@@ -63,7 +62,6 @@ router.get("/romy/brain", async (req: Request, res: Response) => {
 
 // ── PUT /api/romy/brain/:file ─────────────────────────────────────────────────
 router.put("/romy/brain/:file", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Unauthorized" }); return; }
 
   const filename = req.params.file;
 

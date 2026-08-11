@@ -3,6 +3,7 @@ import { fileURLToPath } from "url";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import app from "./app";
 import { logger } from "./lib/logger";
+import { validateConfig } from "./lib/config";
 import { db } from "@workspace/db";
 import { startEmailScheduler } from "./services/emailScheduler";
 import { startReminderScheduler } from "./services/reminderScheduler";
@@ -20,6 +21,9 @@ const port = Number(rawPort);
 if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
+
+// ── Validate environment configuration ───────────────────────────────────────
+validateConfig();
 
 // ── Run pending DB migrations at startup ──────────────────────────────────────
 // Resolve the migrations folder relative to the compiled bundle file
