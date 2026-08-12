@@ -333,7 +333,7 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
     type: "function",
     function: {
       name: "create_shopping_item",
-      description: "Create a new shopping item the household buys. Optionally associate it with a store (creates the store if it doesn't exist). Use when the user mentions a product that isn't in the known items list yet.",
+      description: "Create a new shopping item the household buys. Optionally associate it with a store (creates the store if it doesn't exist). Use when the user mentions a product that isn't in the known items list yet AND there is NO timing qualifier (no 'tomorrow', 'Friday', 'next week', etc.). If the user mentions WHEN they want to buy the item, use buy_item_on_date instead.",
       parameters: {
         type: "object",
         properties: {
@@ -344,6 +344,24 @@ const TOOLS: OpenAI.Chat.ChatCompletionTool[] = [
           confirmation_message: { type: "string", description: "Short confirmation to send." },
         },
         required: ["name", "confirmation_message"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "buy_item_on_date",
+      description: "Add an item to the shopping list AND create a one-time reminder to buy it on a specific date. Use this — not create_shopping_item — whenever the user mentions WHEN they want to buy something ('cones tomorrow', 'milk on Friday', 'get batteries next week'). This is the right tool any time a shopping request has a timing qualifier.",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "Name of the item, e.g. 'Cones'." },
+          store_name: { type: "string", description: "Store name, e.g. 'Planet K'. Creates the store if it doesn't exist." },
+          quantity: { type: "string", description: "Optional quantity, e.g. '2 boxes'." },
+          due_date: { type: "string", description: "YYYY-MM-DD date the user wants to buy the item. Required." },
+          confirmation_message: { type: "string", description: "Short confirmation that covers both actions, e.g. 'Added Cones to the Planet K list and set a reminder for tomorrow 🛒'" },
+        },
+        required: ["name", "due_date", "confirmation_message"],
       },
     },
   },
@@ -1062,6 +1080,77 @@ router.post("/romy/webhook", async (req, res) => {
       emitRomyEvent({ type: "done", reply: confirmation_message });
       conversations.delete(fromPhone);
       console.log(`[romy-webhook] shopping item created: "${name}"${store_name ? ` at ${store_name}` : ""}`);
+
+    } else if (fnName === "buy_item_on_date") {
+      const { name, store_name, quantity, due_date, confirmation_message } = args as {
+        name: string;
+        store_name?: string;
+        quantity?: string;
+        due_date: string; // YYYY-MM-DD
+        confirmation_message: string;
+      };
+
+      // ── 1. Find or create store ───────────────────────────────────────────
+      let storeId: number | null = null;
+      if (store_name) {
+        const existingStores = await db.select().from(shoppingStoresTable)
+          .where(eq(shoppingStoresTable.householdId, household.id));
+        const existingStore = existingStores.find(s =>
+          s.name.toLowerCase() === store_name.toLowerCase()
+        );
+        if (existingStore) {
+          storeId = existingStore.id;
+        } else {
+          const [newStore] = await db.insert(shoppingStoresTable)
+            .values({ householdId: household.id, name: store_name })
+            .returning();
+          storeId = newStore.id;
+        }
+      }
+
+      // ── 2. Add to shopping list ───────────────────────────────────────────
+      await db.insert(shoppingItemsTable).values({
+        householdId: household.id,
+        name,
+        storeId,
+        quantity: quantity ?? null,
+        inCart: true,
+        addedByContactId: contactId ?? null,
+      });
+
+      // ── 3. Create one-time reminder for the target date ───────────────────
+      // Set dueAt to 9 AM in the household's timezone on the specified date
+      const tz = household.timezone ?? "America/Chicago";
+      const dueAt = new Date(`${due_date}T09:00:00`);
+      // Adjust for timezone offset so it fires at 9am local time
+      const tzOffset = new Intl.DateTimeFormat("en-US", {
+        timeZone: tz, timeZoneName: "shortOffset",
+      }).formatToParts(dueAt).find(p => p.type === "timeZoneName")?.value ?? "";
+      const offsetMatch = tzOffset.match(/([+-])(\d+)(?::(\d+))?/);
+      const offsetMinutes = offsetMatch
+        ? (parseInt(offsetMatch[2]) * 60 + parseInt(offsetMatch[3] ?? "0")) * (offsetMatch[1] === "+" ? -1 : 1)
+        : 0;
+      dueAt.setMinutes(dueAt.getMinutes() + offsetMinutes);
+
+      const reminderDescription = store_name
+        ? `Buy ${name} at ${store_name}`
+        : `Buy ${name}`;
+
+      await db.insert(remindersTable).values({
+        householdId: household.id,
+        owner: ownerName.toLowerCase(),
+        description: reminderDescription,
+        isOneTime: true,
+        dueAt,
+        deliveryChannel: "text",
+        active: true,
+        daysBefore: 0,
+      });
+
+      await romySend(fromPhone, confirmation_message);
+      emitRomyEvent({ type: "done", reply: confirmation_message });
+      conversations.delete(fromPhone);
+      console.log(`[romy-webhook] buy_item_on_date: "${name}"${store_name ? ` at ${store_name}` : ""} on ${due_date}`);
 
     } else if (fnName === "remove_from_cart") {
       const { item_id, confirmation_message } = args;
