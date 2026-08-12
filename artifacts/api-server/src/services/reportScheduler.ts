@@ -10,7 +10,7 @@
  */
 
 import cron from "node-cron";
-import { db, reportSchedulesTable, remindersTable, householdsTable } from "@workspace/db";
+import { db, reportSchedulesTable, remindersTable, householdsTable, shoppingItemsTable, shoppingStoresTable } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
 import { sendSms } from "../lib/openphone";
 
@@ -91,6 +91,7 @@ async function buildSms(
   const isMorning = report.sendTime < "12:00";
   const targetDateStr = isMorning ? todayStr : dateOffset(tz, 1);
 
+  // ── Reminders firing on target date ────────────────────────────────────────
   const allReminders = await db
     .select()
     .from(remindersTable)
@@ -98,8 +99,31 @@ async function buildSms(
 
   const firing = allReminders.filter(r => firesOnDate(r, targetDateStr));
 
+  // Exclude reminders that are linked to a shopping item — those show up in
+  // the shopping section instead so we don't duplicate them.
+  const linkedShoppingIds = new Set(
+    firing.filter(r => r.linkedShoppingItemId != null).map(r => r.linkedShoppingItemId!)
+  );
+  const standaloneReminders = firing.filter(r => r.linkedShoppingItemId == null);
+
+  // ── Shopping items linked to a reminder firing today/tomorrow ──────────────
+  // Also grab any shopping item whose linked reminder fires on the target date.
+  const shoppingDue = linkedShoppingIds.size > 0
+    ? await db
+        .select({ item: shoppingItemsTable, store: shoppingStoresTable })
+        .from(shoppingItemsTable)
+        .leftJoin(shoppingStoresTable, eq(shoppingItemsTable.storeId, shoppingStoresTable.id))
+        .where(and(
+          eq(shoppingItemsTable.householdId, household.id),
+          eq(shoppingItemsTable.inCart, true),
+        ))
+        .then(rows => rows.filter(r => linkedShoppingIds.has(r.item.id)))
+    : [];
+
+  const hasContent = standaloneReminders.length > 0 || shoppingDue.length > 0;
+
   // Don't send a quiet evening report with nothing to say
-  if (!isMorning && firing.length === 0) return null;
+  if (!isMorning && !hasContent) return null;
 
   const greeting = isMorning
     ? `Good morning! ☀️ Here's your day, ${friendlyDate(todayStr)}`
@@ -107,9 +131,9 @@ async function buildSms(
 
   let msg = greeting + "\n\n";
 
-  if (firing.length > 0) {
+  if (standaloneReminders.length > 0) {
     msg += isMorning ? "📋 On your schedule:\n" : "📋 Coming up:\n";
-    for (const r of firing) {
+    for (const r of standaloneReminders) {
       let line = `• ${r.description}`;
       if (r.isOneTime && r.dueAt) {
         const time = r.dueAt.toLocaleTimeString("en-US", {
@@ -119,7 +143,21 @@ async function buildSms(
       }
       msg += line + "\n";
     }
-  } else {
+    msg += "\n";
+  }
+
+  if (shoppingDue.length > 0) {
+    msg += "🛒 Pick up:\n";
+    for (const { item, store } of shoppingDue) {
+      let line = `• ${item.name}`;
+      if (item.quantity) line += ` (${item.quantity})`;
+      if (store) line += ` — ${store.name}`;
+      msg += line + "\n";
+    }
+    msg += "\n";
+  }
+
+  if (!hasContent) {
     msg += "✨ Nothing on the schedule — enjoy your day!\n";
   }
 

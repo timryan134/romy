@@ -795,6 +795,16 @@ router.post("/romy/webhook", async (req, res) => {
             );
         }
 
+        // Auto-mark linked shopping item as purchased
+        if (r.linkedShoppingItemId) {
+          await db.update(shoppingItemsTable)
+            .set({ inCart: false, updatedAt: new Date() })
+            .where(and(
+              eq(shoppingItemsTable.id, r.linkedShoppingItemId),
+              eq(shoppingItemsTable.householdId, household.id),
+            ));
+        }
+
         // ── Group task cross-notification ─────────────────────────────────
         // If this reminder was created from a group thread request, text the
         // requester back so they know it's done.
@@ -1109,14 +1119,14 @@ router.post("/romy/webhook", async (req, res) => {
       }
 
       // ── 2. Add to shopping list ───────────────────────────────────────────
-      await db.insert(shoppingItemsTable).values({
+      const [insertedItem] = await db.insert(shoppingItemsTable).values({
         householdId: household.id,
         name,
         storeId,
         quantity: quantity ?? null,
         inCart: true,
         addedByContactId: contactId ?? null,
-      });
+      }).returning();
 
       // ── 3. Create one-time reminder for the target date ───────────────────
       // Set dueAt to 9 AM in the household's timezone on the specified date
@@ -1145,6 +1155,7 @@ router.post("/romy/webhook", async (req, res) => {
         deliveryChannel: "text",
         active: true,
         daysBefore: 0,
+        linkedShoppingItemId: insertedItem?.id ?? null,
       });
 
       await romySend(fromPhone, confirmation_message);

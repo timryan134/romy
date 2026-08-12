@@ -30,4 +30,7 @@ export const remindersTable = pgTable("reminders", {
   // Group thread cross-notification — when set, Romy texts requesterPhone when task is confirmed
   requesterPhone: varchar("requester_phone", { length: 30 }),
   requesterMessage: varchar("requester_message", { length: 500 }),
+  // Shopping link — when this reminder was created alongside a shopping item,
+  // completing it auto-marks the item as purchased.
+  linkedShoppingItemId: integer("linked_shopping_item_id"),
 });
